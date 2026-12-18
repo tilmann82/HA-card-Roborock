@@ -1,0 +1,38 @@
+name: Release HA Card
+
+# Auslösen mit Tag "v1.2.3". Jeder Tag startet den Lauf; die Vorprüfung bricht vor Installation
+# und Build ab, wenn Tag-Muster, Version, Karte oder Platzhalter nicht stimmen. Veröffentlicht wird
+# genau die gebaute Datei der Karte, die die Vorprüfung als Ausgabe "asset" nennt.
+on:
+  push:
+    tags: ["**"]
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Release vorprüfen
+        id: preflight
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/release-preflight.mjs
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          files: ${{ steps.preflight.outputs.asset }}
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false
+          generate_release_notes: true

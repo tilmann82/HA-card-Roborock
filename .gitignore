@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+.DS_Store
+# HA (Home Assistant): Testinstanz: nur die Konfiguration versionieren, alles andere erzeugt HA zur Laufzeit
+dev/homeassistant/config/*
+dev/homeassistant/config/.*
+!dev/homeassistant/config/configuration.yaml
+!dev/homeassistant/config/.gitkeep
+.claude/settings.local.json

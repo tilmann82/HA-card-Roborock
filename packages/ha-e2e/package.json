@@ -1,0 +1,28 @@
+{
+  "name": "@factory/ha-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "ha-e2e": "bin/run.mjs"
+  },
+  "scripts": {
+    "test": "playwright test -c playwright.ha.config.ts --project=harness",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "happy-dom": "^21.0.0",
+    "lit": "^3.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.0"
+  },
+  "dependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0"
+  }
+}

@@ -1,0 +1,21 @@
+# Dateien, die in beiden Template-Repos byte-identisch sein müssen.
+# Prüfung von Hand: pnpm compare:shared <Pfad-zum-Schwester-Repo>
+.claude/agents/implementer.md
+.claude/agents/reviewer.md
+.claude/commands/architect.md
+.claude/commands/discover.md
+.claude/commands/spec-review.md
+.claude/commands/tdd.md
+.claude/settings.json
+.editorconfig
+.nvmrc
+.github/ISSUE_TEMPLATE/bug.yml
+.github/PULL_REQUEST_TEMPLATE.md
+.github/dependabot.yml
+.github/workflows/codeql.yml
+docs/adr/0000-template.md
+scripts/format-hook.mjs
+tsconfig.base.json
+scripts/shared-files.txt
+scripts/compare-shared.mjs
+scripts/compare-shared.test.mjs

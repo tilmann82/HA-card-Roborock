@@ -1,0 +1,25 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
+
+# CodeQL braucht bei privaten Repos ein kostenpflichtiges GitHub Code Security.
+# Daher standardmäßig aus. Einschalten: Settings → Secrets and variables → Actions → Variables
+# → neue Variable ENABLE_CODEQL = true (kostenlos bei öffentlichen Repos).
+jobs:
+  analyze:
+    if: ${{ vars.ENABLE_CODEQL == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+      - uses: github/codeql-action/analyze@v3

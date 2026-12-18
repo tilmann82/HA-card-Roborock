@@ -1,0 +1,28 @@
+default_config:
+
+homeassistant:
+  name: Software Factory Dev
+
+# Simulierte Entitäten, damit Karten ohne echte Geräte getestet werden können
+input_boolean:
+  demo_light:
+    name: Demo Licht
+input_number:
+  demo_temperature:
+    name: Demo Temperatur
+    min: -10
+    max: 40
+    step: 0.5
+    initial: 21
+    unit_of_measurement: "°C"
+
+# Simulierter Temperatursensor (Domäne sensor, device_class temperature),
+# gespeist aus dem Schieberegler input_number.demo_temperature.
+template:
+  - sensor:
+      - name: "Demo Raumtemperatur"
+        unique_id: demo_room_temperature
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        state: "{{ states('input_number.demo_temperature') }}"

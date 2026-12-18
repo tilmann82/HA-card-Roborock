@@ -1,0 +1,29 @@
+{
+  "name": "ha-card-factory-template",
+  "private": true,
+  "version": "1.0.0",
+  "license": "MIT",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": "^22.23.4 || ^24.22.1 || >=26.12.1"
+  },
+  "scripts": {
+    "new:card": "node scripts/new.mjs card",
+    "dev": "pnpm -r --parallel --if-present dev",
+    "build": "pnpm -r --if-present build",
+    "test": "node --test scripts/*.test.mjs && pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "biome check .",
+    "audit": "pnpm audit --audit-level=high",
+    "lint:fix": "biome check --write .",
+    "check:hacs": "node scripts/check-hacs.mjs",
+    "compare:shared": "node scripts/compare-shared.mjs",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:hacs",
+    "ha:up": "docker compose -f dev/homeassistant/docker-compose.yml up -d",
+    "ha:down": "docker compose -f dev/homeassistant/docker-compose.yml down"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.0.0",
+    "typescript": "^7.0.2"
+  }
+}

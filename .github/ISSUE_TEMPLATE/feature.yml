@@ -1,0 +1,19 @@
+name: Feature / Idee
+description: Neue Funktion oder neues Projekt (wird zuerst per /discover geklärt)
+labels: [feature]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Welches Problem soll gelöst werden?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Woran erkenne ich, dass es gelöst ist?
+  - type: dropdown
+    id: type
+    attributes:
+      label: Art
+      options: [HA-Karte, Shared Package, Sonstiges]

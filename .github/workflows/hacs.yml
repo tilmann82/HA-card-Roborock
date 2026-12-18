@@ -1,0 +1,70 @@
+name: HACS Validation
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: hacs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      validate: ${{ steps.decide.outputs.validate }}
+    steps:
+      - name: Prüfen, ob die HACS-Validierung laufen kann
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          skip() {
+            echo "::notice::HACS-Validierung übersprungen: $1"
+            echo "HACS-Validierung übersprungen: $1" >> "$GITHUB_STEP_SUMMARY"
+            echo "validate=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          if ! private=$(gh api "repos/$REPO" --jq .private); then
+            skip "Das Repo ist nicht öffentlich lesbar (privat oder nicht erreichbar)."
+          fi
+          if [ "$private" != "false" ]; then
+            skip "Das Repo ist privat; HACS prüft nur öffentliche Repos."
+          fi
+
+          if ! cards=$(gh api "repos/$REPO/contents/cards" --jq '[.[] | select(.type == "dir")] | length' 2>/dev/null); then
+            cards=0
+          fi
+          [[ "$cards" =~ ^[0-9]+$ ]] || cards=0
+          if [ "$cards" -gt 1 ]; then
+            echo "::error::Unter cards/ liegen $cards Karten, HACS erlaubt genau eine Karte pro Repo."
+            exit 1
+          fi
+          if [ "$cards" -eq 0 ]; then
+            skip "Es gibt noch keine Karte unter cards/."
+          fi
+
+          if ! gh api "repos/$REPO/releases/latest" --jq .tag_name > /dev/null 2>&1; then
+            skip "Es gibt noch kein veröffentlichtes Release."
+          fi
+
+          echo "validate=true" >> "$GITHUB_OUTPUT"
+
+  hacs:
+    needs: gate
+    if: needs.gate.outputs.validate == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: HACS-Validierung
+        uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
+        with:
+          category: plugin
+          ignore: brands
+          comment: false
