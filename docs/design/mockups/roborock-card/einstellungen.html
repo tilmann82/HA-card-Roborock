@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roborock-Karte · Entwurf v0.4 Einstellungen</title>
+<style>
+/* ---- Harness: simuliert das HA-Theme (nur im Mock-up, nicht Teil der Karte) ---- */
+:root{--primary-color:#0a64c8;--text-primary-color:#fff;--primary-text-color:#1c1c1e;--secondary-text-color:#5c5c61;
+--card-background-color:#fff;--divider-color:rgba(60,60,67,.18);--error-color:#c62828;--ha-card-border-radius:16px;--page:#f2f2f7}
+[data-theme=dark]{--primary-color:#5aa9ff;--text-primary-color:#001a33;--primary-text-color:#f2f2f7;--secondary-text-color:#a1a1a8;
+--card-background-color:#1c1c1e;--divider-color:rgba(255,255,255,.16);--error-color:#ff8a80;--page:#000;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--primary-text-color);font:400 1rem/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+.top{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:12px 24px;
+background:color-mix(in srgb,var(--page) 80%,transparent);backdrop-filter:blur(20px) saturate(180%);border-bottom:1px solid var(--divider-color)}
+.top h1{font-size:1.0625rem;margin:0;font-weight:600}
+.seg{display:flex;flex-wrap:wrap;gap:4px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--primary-text-color) 8%,transparent)}
+.seg button{min-height:44px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--primary-text-color);font:inherit;font-size:.9375rem;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--card-background-color);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+button:focus-visible{outline:3px solid var(--primary-color);outline-offset:2px}
+.frames{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start;padding:24px}
+.frame h2{margin:0 0 8px;font-size:.8125rem;font-weight:600;color:var(--secondary-text-color);text-transform:uppercase;letter-spacing:.04em}
+.note{margin:0 24px 32px;max-width:70ch;font-size:.8125rem;color:var(--secondary-text-color)}
+
+/* ---- Karte ---- */
+.card{container-type:inline-size;max-width:100%;overflow:hidden;
+--rc-accent:var(--primary-color,#0a64c8);--rc-on-accent:var(--text-primary-color,#fff);
+--rc-text:var(--primary-text-color,#1c1c1e);--rc-text2:var(--secondary-text-color,#5c5c61);
+--rc-line:var(--divider-color,rgba(60,60,67,.18));--rc-error:var(--error-color,#c62828);--rc-bg:var(--card-background-color,#fff);
+--rc-fill:color-mix(in srgb,var(--rc-text) 6%,transparent);--rc-ease:cubic-bezier(.32,.72,0,1);
+background:var(--rc-bg);color:var(--rc-text);border-radius:var(--ha-card-border-radius,16px);box-shadow:0 0 0 1px var(--rc-line)}
+.inner{padding:16px;display:grid;gap:16px}
+.disc{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:0;border:0;background:none;color:var(--rc-text);
+font:700 1.375rem/1.2 inherit;font-family:inherit;letter-spacing:-.01em;text-align:left;cursor:pointer;border-radius:10px}
+.disc .ic{transition:transform .25s var(--rc-ease);color:var(--rc-text2)}
+.disc[aria-expanded=false] .ic{transform:rotate(-90deg)}
+.cols{display:grid;gap:24px}
+.sec{display:flex;flex-direction:column;gap:8px;min-width:0}
+.sec h3{margin:0 0 0 16px;font-size:.8125rem;font-weight:400;text-transform:uppercase;letter-spacing:.04em;color:var(--rc-text2)}
+.group{list-style:none;margin:0;padding:0;border-radius:14px;background:var(--rc-fill);overflow:hidden}
+.set{position:relative;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
+.set+.set::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--rc-line)}
+.lab{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-height:24px}
+.lab b{font-weight:600;font-size:1.0625rem}
+.lab span{font-size:.9375rem;color:var(--rc-text2)}
+.hint{margin:0 16px;font-size:.8125rem;line-height:1.35;color:var(--rc-text2)}
+/* Segmented Control (2-4 Optionen) */
+.sc{display:flex;gap:2px;padding:2px;border-radius:11px;background:color-mix(in srgb,var(--rc-text) 9%,transparent)}
+.sc button{flex:1;min-height:44px;padding:0 6px;border:0;border-radius:9px;background:transparent;color:var(--rc-text);font:500 .9375rem/1.1 inherit;font-family:inherit;cursor:pointer;
+transition:background-color .2s,box-shadow .2s}
+.sc button[aria-checked=true]{background:var(--rc-bg);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+/* Kacheln (viele Optionen, z. B. Saugstärke) */
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.tiles button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 12px;border:0;border-radius:12px;background:var(--rc-bg);color:var(--rc-text);
+font:500 .9375rem/1.1 inherit;font-family:inherit;cursor:pointer;text-align:left;transition:background-color .2s,transform .2s var(--rc-ease)}
+.tiles button:active{transform:scale(.97)}
+.tiles button[aria-checked=true]{background:color-mix(in srgb,var(--rc-accent) 16%,var(--rc-bg));color:var(--rc-accent);font-weight:600;box-shadow:inset 0 0 0 1.5px var(--rc-accent)}
+.tiles .raw{font-style:italic}
+.sc button:disabled,.tiles button:disabled{opacity:.45;cursor:not-allowed}
+.set.off .lab b{color:var(--rc-text2)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sk{border-radius:10px;background:color-mix(in srgb,var(--rc-text) 14%,transparent);animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
+@container (min-width:480px){.inner{padding:20px;gap:20px}.tiles{grid-template-columns:repeat(4,1fr)}}
+@container (min-width:800px){.inner{padding:24px}.cols{grid-template-columns:1fr 1fr;gap:24px;align-items:start}.tiles{grid-template-columns:repeat(2,1fr)}}
+@container (max-width:419px){.sc.four button{font-size:.8125rem}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (prefers-contrast:more){.card{box-shadow:0 0 0 2px var(--rc-text)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Entwurf v0.4 · Einstellungen</h1>
+  <div class="seg" id="states" role="group" aria-label="Zustand"></div>
+  <div class="seg" id="themes" role="group" aria-label="Thema"></div>
+</header>
+<main class="frames" id="frames"></main>
+<p class="note">Platzhalter-Mock-up. Optionen sind tippbar (Feedback sofort, wie nach „Auswahl bestätigt"). Segmented Control für 2 bis 4 Optionen, Kacheln für längere Listen wie die acht Saugstärken (aus fan_speed_list, nie fest verdrahtet).</p>
+<script>
+const chev='<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const chk='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const V={mode:['Saugen','Wischen','Saugen und Wischen'],fan:['Leise','Standard','Turbo','Max','Max+','Aus','Smart','Benutzerdefiniert'],
+ wmode:['Standard','Tief','Schnell'],wint:['Aus','Niedrig','Mittel','Hoch']};
+const V_short={'Saugen und Wischen':'Beides'};
+let val={mode:'Saugen und Wischen',fan:'Standard',wmode:'Standard',wint:'Mittel'};
+const S={
+ normal:{n:'Normal'},
+ vac:{n:'Nur Saugen',pre:{mode:'Saugen'},wetOff:'Nur verfügbar, wenn Wischen aktiv ist.'},
+ raw:{n:'Unbekannter Wert',pre:{fan:'max_plus_x'},extra:'max_plus_x',nofan:0},
+ part:{n:'Teilweise nicht verfügbar',unav:'wmode'},
+ nofan:{n:'Ohne Saugstärke',nofan:1},
+ load:{n:'Lädt',load:1}};
+function seg(key,opts,dis,four){return `<div class="sc ${four?'four':''}" role="radiogroup" aria-label="${LAB[key]}">${opts.map(o=>`<button role="radio" data-k="${key}" data-v="${o}" aria-checked="${val[key]===o}" ${dis?'disabled':''}>${V_short[o]||o}</button>`).join('')}</div>`}
+const LAB={mode:'Reinigungsmodus',fan:'Saugstärke',wmode:'Wisch-Modus',wint:'Wisch-Intensität'};
+function tiles(opts,extra){const all=extra?[...opts,extra]:opts;
+ return `<div class="tiles" role="radiogroup" aria-label="Saugstärke">${all.map(o=>`<button role="radio" data-k="fan" data-v="${o}" aria-checked="${val.fan===o}" class="${o===extra?'raw':''}">${o}${val.fan===o?chk:''}</button>`).join('')}</div>`}
+function card(w,k){const s=S[k];
+ if(s.load)return `<div class="card" style="width:${w}px" role="group" aria-label="Reinigungseinstellungen" aria-busy="true"><div class="inner"><span class="sr" role="status">Lädt …</span><div class="sk" style="height:32px;width:50%"></div><div class="cols"><div class="sk" style="height:200px"></div><div class="sk" style="height:140px"></div></div></div></div>`;
+ const wetOff=val.mode==='Saugen',un=s.unav;
+ const cur=val.fan||'–';
+ const vac=`<section class="sec"><h3>Saugen</h3><ul class="group">
+  <li class="set"><div class="lab"><b id="l-mode">Reinigungsmodus</b><span>${V_short[val.mode]||val.mode}</span></div>${seg('mode',V.mode)}</li>
+  ${s.nofan?'':`<li class="set"><div class="lab"><b>Saugstärke</b><span>${s.extra&&val.fan===s.extra?s.extra+' (Rohwert)':cur}</span></div>${tiles(V.fan,s.extra)}</li>`}</ul></section>`;
+ const wet=`<section class="sec"><h3>Wischen</h3><ul class="group">
+  <li class="set ${un?'off':''}"><div class="lab"><b>Wisch-Modus</b><span>${un?'Nicht verfügbar':val.wmode}</span></div>${seg('wmode',V.wmode,un)}</li>
+  <li class="set ${wetOff?'off':''}"><div class="lab"><b>Wisch-Intensität</b><span>${wetOff?'Nicht aktiv':val.wint}</span></div>${seg('wint',V.wint,wetOff,true)}</li></ul>
+  ${wetOff?`<p class="hint">${s.wetOff||'Nur verfügbar, wenn Wischen aktiv ist.'}</p>`:''}
+  ${un?'<p class="hint">Die Entität für den Wisch-Modus ist gerade nicht erreichbar. Die übrigen Einstellungen bleiben nutzbar.</p>':''}</section>`;
+ return `<div class="card" style="width:${w}px" role="group" aria-label="Reinigungseinstellungen"><div class="inner">
+ <button class="disc" aria-expanded="true">Einstellungen${chev}</button><div class="cols">${vac}${wet}</div></div></div>`}
+const sizes=[['Schmal',360],['Mittel',600],['Breit',960]];let cur='normal';
+function reset(){val={mode:'Saugen und Wischen',fan:'Standard',wmode:'Standard',wint:'Mittel',...(S[cur].pre||{})}}
+function draw(){document.getElementById('frames').innerHTML=sizes.map(([l,w])=>`<section class="frame"><h2>${l} · ${w} px</h2>${card(w,cur)}</section>`).join('');
+ document.querySelectorAll('#states button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===cur))}
+document.getElementById('states').innerHTML=Object.keys(S).map(k=>`<button data-k="${k}">${S[k].n}</button>`).join('');
+document.getElementById('states').onclick=e=>{const k=e.target.dataset.k;if(k){cur=k;reset();draw()}};
+document.getElementById('frames').onclick=e=>{const b=e.target.closest('[data-v]');if(b&&!b.disabled){val[b.dataset.k]=b.dataset.v;draw()}
+ const d=e.target.closest('.disc');if(d){const o=d.getAttribute('aria-expanded')==='true';d.setAttribute('aria-expanded',!o);d.nextElementSibling.hidden=o}};
+const th=document.getElementById('themes');th.innerHTML='<button data-t="light">Hell</button><button data-t="dark">Dunkel</button>';
+function setTheme(t){document.documentElement.dataset.theme=t;th.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t))}
+th.onclick=e=>{if(e.target.dataset.t)setTheme(e.target.dataset.t)};
+setTheme(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');reset();draw();
+</script>
+</body>
+</html>

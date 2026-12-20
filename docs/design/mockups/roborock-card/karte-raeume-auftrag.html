@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="de" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roborock-Karte · Entwurf v0.2/v0.3 Karte, Räume, Auftrag</title>
+<style>
+/* ---- Harness: simuliert das HA-Theme (nur im Mock-up, nicht Teil der Karte) ---- */
+:root{--primary-color:#0a64c8;--text-primary-color:#fff;--primary-text-color:#1c1c1e;--secondary-text-color:#5c5c61;
+--card-background-color:#fff;--divider-color:rgba(60,60,67,.18);--error-color:#c62828;--success-color:#2e7d32;
+--ha-card-border-radius:16px;--page:#f2f2f7}
+[data-theme=dark]{--primary-color:#5aa9ff;--text-primary-color:#001a33;--primary-text-color:#f2f2f7;--secondary-text-color:#a1a1a8;
+--card-background-color:#1c1c1e;--divider-color:rgba(255,255,255,.16);--error-color:#ff8a80;--success-color:#6fcf7f;--page:#000;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--primary-text-color);font:400 1rem/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+.top{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:12px 24px;
+background:color-mix(in srgb,var(--page) 80%,transparent);backdrop-filter:blur(20px) saturate(180%);border-bottom:1px solid var(--divider-color)}
+.top h1{font-size:1.0625rem;margin:0;font-weight:600}
+.seg{display:flex;flex-wrap:wrap;gap:4px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--primary-text-color) 8%,transparent)}
+.seg button{min-height:44px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--primary-text-color);font:inherit;font-size:.9375rem;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--card-background-color);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.seg button:focus-visible,.btn:focus-visible,.chip:focus-visible{outline:3px solid var(--primary-color);outline-offset:2px}
+.frames{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start;padding:24px}
+.frame h2{margin:0 0 8px;font-size:.8125rem;font-weight:600;color:var(--secondary-text-color);text-transform:uppercase;letter-spacing:.04em}
+.note{margin:0 24px 32px;max-width:70ch;font-size:.8125rem;color:var(--secondary-text-color)}
+
+/* ---- Karte ---- */
+.card{container-type:inline-size;max-width:100%;overflow:hidden;
+--rc-accent:var(--primary-color,#0a64c8);--rc-on-accent:var(--text-primary-color,#fff);
+--rc-text:var(--primary-text-color,#1c1c1e);--rc-text2:var(--secondary-text-color,#5c5c61);
+--rc-line:var(--divider-color,rgba(60,60,67,.18));--rc-error:var(--error-color,#c62828);--rc-ok:var(--success-color,#2e7d32);
+--rc-bg:var(--card-background-color,#fff);
+--rc-fill:color-mix(in srgb,var(--rc-text) 6%,transparent);--rc-ease:cubic-bezier(.32,.72,0,1);
+background:var(--rc-bg);color:var(--rc-text);border-radius:var(--ha-card-border-radius,16px);box-shadow:0 0 0 1px var(--rc-line)}
+.inner{display:grid;gap:16px;padding:16px;grid-template-areas:"hero" "head" "ctrl" "side"}
+.hero{grid-area:hero;position:relative;border-radius:12px;background:var(--rc-fill);overflow:hidden}
+.hero svg{display:block;width:100%;height:auto}
+.badge{position:absolute;left:8px;top:8px;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:14px;
+font-size:.8125rem;font-weight:600;background:color-mix(in srgb,var(--rc-bg) 72%,transparent);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%)}
+.head{grid-area:head;display:flex;flex-direction:column;gap:6px;min-width:0}
+.eyebrow{font-size:.8125rem;line-height:1.35;color:var(--rc-text2)}
+h2.title{margin:0;font-size:1.75rem;line-height:1.2;font-weight:700;letter-spacing:-.02em}
+.sub{margin:0;font-size:1rem;color:var(--rc-text2);font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:4px;background:var(--rc-fill);overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;border-radius:4px;background:var(--rc-accent);transition:width .25s var(--rc-ease)}
+.ctrl{grid-area:ctrl;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
+.side{grid-area:side;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;border:0;border-radius:14px;
+font:600 1.0625rem/1.2 inherit;font-family:inherit;cursor:pointer;background:color-mix(in srgb,var(--rc-accent) 12%,transparent);color:var(--rc-accent);
+transition:transform .2s var(--rc-ease),background-color .2s,opacity .2s}
+.btn:hover{background:color-mix(in srgb,var(--rc-accent) 20%,transparent)}
+.btn:active{transform:scale(.97)}
+.btn.primary{grid-column:1/-1;min-height:56px;background:var(--rc-accent);color:var(--rc-on-accent)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.sechead{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.sechead h3{margin:0;font-size:1.0625rem;font-weight:600}
+.sechead span{font-size:.9375rem;color:var(--rc-text2);font-variant-numeric:tabular-nums}
+/* Raum-Chips */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--rc-fill);color:var(--rc-text);
+font:500 1rem/1 inherit;font-family:inherit;cursor:pointer;transition:background-color .2s,transform .2s var(--rc-ease)}
+.chip:active{transform:scale(.97)}
+.chip[aria-pressed=true]{background:color-mix(in srgb,var(--rc-accent) 16%,transparent);color:var(--rc-accent);font-weight:600}
+.chip .n{display:grid;place-items:center;width:22px;height:22px;border-radius:11px;background:var(--rc-accent);color:var(--rc-on-accent);font-size:.8125rem;font-variant-numeric:tabular-nums}
+/* Auftrag: gruppierte Liste */
+.group{list-style:none;margin:0;padding:0;border-radius:14px;background:var(--rc-fill);overflow:hidden}
+.row{display:grid;grid-template-columns:28px 1fr auto;align-items:center;gap:12px;min-height:52px;padding:6px 16px;position:relative}
+.row+.row::before{content:"";position:absolute;top:0;left:56px;right:0;height:1px;background:var(--rc-line)}
+.nopos .row{grid-template-columns:1fr auto}.nopos .row+.row::before{left:16px}.nopos .pos{display:none}
+.pos{font-size:.9375rem;font-variant-numeric:tabular-nums;color:var(--rc-text2);text-align:center}
+.name{min-width:0;font-size:1.0625rem}
+.name small{display:block;font-size:.8125rem;color:var(--rc-text2)}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:.9375rem;color:var(--rc-text2);white-space:nowrap}
+.row.done .name{color:var(--rc-text2)}
+.row.done .st{color:var(--rc-text2)}
+.row.active{background:color-mix(in srgb,var(--rc-accent) 12%,transparent)}
+.row.active .name{font-weight:600}.row.active .st,.row.active .pos{color:var(--rc-accent);font-weight:600}
+.tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;font-size:.75rem;font-weight:600;border:1px solid var(--rc-line);color:var(--rc-text);vertical-align:2px}
+.hint{display:flex;gap:8px;font-size:.8125rem;line-height:1.35;color:var(--rc-text2);padding:0 4px}
+.hint.warn{color:var(--rc-text)}
+.note-card{display:flex;gap:12px;padding:12px 16px;border-radius:14px;background:var(--rc-fill);font-size:.9375rem}
+.note-card.err{background:color-mix(in srgb,var(--rc-error) 12%,var(--rc-bg))}
+.note-card.err strong{color:var(--rc-error)}
+.ic{flex:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sk{border-radius:10px;background:color-mix(in srgb,var(--rc-text) 14%,transparent);animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
+.compact{display:none}
+/* Raum-Karte (SVG-Platzhalter) */
+.rm{fill:color-mix(in srgb,var(--rc-text) 5%,transparent);stroke:var(--rc-line);stroke-width:1.5}
+.rm.done{fill:color-mix(in srgb,var(--rc-text) 12%,transparent)}
+.rm.active{fill:color-mix(in srgb,var(--rc-accent) 30%,transparent);stroke:var(--rc-accent);stroke-width:2.5}
+.rm.sel{stroke:var(--rc-accent);stroke-width:2;stroke-dasharray:5 3;fill:color-mix(in srgb,var(--rc-accent) 10%,transparent)}
+.lbl{font:600 11px -apple-system,system-ui,sans-serif;fill:var(--rc-text)}
+.lbl.dim{fill:var(--rc-text2);font-weight:500}
+.rbt{fill:var(--rc-accent);stroke:var(--rc-bg);stroke-width:2}
+.dk{fill:var(--rc-text2)}
+@container (min-width:480px){
+ .inner{padding:20px;gap:20px}
+ .ctrl{grid-template-columns:2fr 1fr 1fr}.btn.primary{grid-column:auto}
+}
+@container (min-width:800px){
+ .inner{grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr);grid-template-areas:"hero head" "hero ctrl" "hero side";grid-template-rows:auto auto 1fr;gap:20px 24px;padding:24px;align-items:start}
+ .ctrl{grid-template-columns:1fr 1fr}.btn.primary{grid-column:1/-1}
+ h2.title{font-size:2rem}
+}
+@container (max-width:319px){
+ .hero,.full{display:none}
+ .compact{display:flex;flex-direction:column;gap:6px;padding:12px 16px;border-radius:14px;background:var(--rc-fill)}
+ .compact b{font-size:1.0625rem}.compact span{font-size:.9375rem;color:var(--rc-text2)}
+ .inner{grid-template-areas:"head" "side" "ctrl"}.btn span.l{display:none}
+ .ctrl{grid-template-columns:2fr 1fr 1fr}.btn.primary{grid-column:auto}.btn{padding:0 8px}
+ h2.title{font-size:1.375rem}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (prefers-contrast:more){.card{box-shadow:0 0 0 2px var(--rc-text)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Entwurf v0.2/v0.3 · Karte, Räume, Auftrag</h1>
+  <div class="seg" id="states" role="group" aria-label="Zustand"></div>
+  <div class="seg" id="themes" role="group" aria-label="Thema"></div>
+</header>
+<main class="frames" id="frames"></main>
+<p class="note">Platzhalter-Mock-up ohne echte Daten (Kartenbild = neutrales SVG). Der vierte Rahmen zeigt die Kompaktdarstellung für sehr kleine Kartengrößen im Abschnitts-Raster (AC-85). Im Zustand „Auswahl" lassen sich Chips antippen.</p>
+<script>
+const I={play:'<path d="M8 5.5v13l11-6.5z"/>',pause:'<path d="M9 5v14M15 5v14"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
+dock:'<path d="M4 11l8-7 8 7M6 10v9h12v-9M10 19v-5h4v5"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',run:'<circle cx="12" cy="12" r="5" fill="currentColor"/>',
+open:'<circle cx="12" cy="12" r="6"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',alert:'<path d="M12 4l9 16H3zM12 10v4M12 17v.01"/>',
+clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',cross:'<circle cx="12" cy="12" r="8"/><path d="M9 9l6 6M15 9l-6 6"/>'};
+const ic=(n,s=18)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="ic">${I[n]}</svg>`;
+const ROOMS={Kueche:[10,10,110,80,'Küche'],Wohn:[124,10,186,110,'Wohnzimmer'],Flur:[10,94,110,44,'Flur'],Bad:[10,142,110,68,'Bad'],Schlaf:[124,124,186,86,'Schlafzimmer']};
+const ST={done:['check','Erledigt'],active:['run','Läuft'],open:['open','Offen']};
+let sel=['Kueche','Wohn'];
+/* Zustände: plan = [[Raum, Status, Hinweis]] */
+const PLAN=[['Kueche','done'],['Wohn','active'],['Flur','open'],['Schlaf','open','2 Durchgänge']];
+const S={
+ select:{n:'Auswahl',t:'Angedockt',sub:'Akku 100 %',idle:1,p:['play','']},
+ run:{n:'Läuft (Plan)',t:'Reinigt',sub:'Wohnzimmer · Akku 82 %',prog:46,plan:PLAN,state:'Läuft',p:['pause','Pause'],run:1},
+ dev:{n:'Abweichend',t:'Reinigt',sub:'Schlafzimmer · Akku 80 %',prog:52,state:'Läuft',run:1,p:['pause','Pause'],
+  plan:[['Kueche','done'],['Wohn','open'],['Flur','open'],['Schlaf','active','2 Durchgänge']],warn:'Abweichend von der Reihenfolge: Das Schlafzimmer wird vor dem Wohnzimmer gereinigt.'},
+ done:{n:'Abgeschlossen',t:'Angedockt',sub:'Akku 74 %',state:'Abgeschlossen',p:['play','Neu starten'],stop:0,dock:0,
+  plan:[['Kueche','done'],['Wohn','done'],['Flur','done'],['Schlaf','done','2 Durchgänge']]},
+ abort:{n:'Abgebrochen',t:'Fehler',sub:'Wohnzimmer · Akku 61 %',prog:46,state:'Abgebrochen',p:['play','Start'],stop:1,dock:1,
+  err:['Hauptbürste blockiert','Bürste prüfen, dann erneut starten.'],
+  plan:[['Kueche','done'],['Wohn','open'],['Flur','open'],['Schlaf','open','2 Durchgänge']],nonext:1,abortRoom:'Wohn'},
+ fb:{n:'Fremdstart (Rückfall)',t:'Reinigt',sub:'Küche · Akku 88 %',prog:20,run:1,p:['pause','Pause'],fb:[['Flur','done'],['Kueche','active']],
+  fbHint:'Reihenfolge nicht bekannt. Gestartet über die Roborock-App oder eine Automation.'},
+ fb2:{n:'Rückfall ohne Verlauf',t:'Reinigt',sub:'Küche · Akku 88 %',prog:20,run:1,p:['pause','Pause'],fb:[['Kueche','active']],
+  fbHint:'Erledigte Räume können nicht ermittelt werden.'},
+ stale:{n:'Nicht aktuell',t:'Reinigt',sub:'Wohnzimmer · zuletzt bekannt',prog:46,plan:PLAN,state:'Läuft',run:1,p:['pause','Pause'],stale:'Stand 12:41 · Sensor nicht verfügbar'},
+ load:{n:'Lädt',load:1}};
+function map(s){const m={};
+ if(s.idle)sel.forEach(k=>m[k]='sel');
+ (s.plan||s.fb||[]).forEach(([k,v])=>m[k]=v);
+ const order=s.plan?Object.fromEntries(s.plan.map(([k],i)=>[k,i+1])):(s.idle?Object.fromEntries(sel.map((k,i)=>[k,i+1])):{});
+ const g=Object.entries(ROOMS).map(([k,[x,y,w,h,n]])=>{const c=m[k]||'';
+  const mark=c==='done'?' ✓':'';const num=order[k]?order[k]+' · ':'';
+  return `<rect class="rm ${c}" x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/><text class="lbl ${c?'':'dim'}" x="${x+10}" y="${y+20}">${num}${n}${mark}</text>`}).join('');
+ const act=Object.keys(m).find(k=>m[k]==='active');const [rx,ry]=act?[ROOMS[act][0]+ROOMS[act][2]/2,ROOMS[act][1]+ROOMS[act][3]/2+10]:[0,0];
+ return `<svg viewBox="0 0 320 220" role="img" aria-label="Kartenbild (Platzhalter)">${g}<rect class="dk" x="296" y="196" width="10" height="8" rx="2"/>${act?`<circle class="rbt" cx="${rx}" cy="${ry}" r="9"/>`:''}</svg>`}
+function row(r,i,n,s){const [k,v,sub]=r;const [ico,txt]=ST[v];
+ const next=!s.nonext&&v==='open'&&!s.plan.slice(0,i).some(x=>x[1]==='open');
+ const aborted=s.abortRoom===k;
+ return `<li class="row ${v}" aria-label="${ROOMS[k][4]}, ${txt.toLowerCase()}, ${i+1} von ${n}${next?', nächster':''}"><span class="pos">${i+1}</span>
+ <span class="name">${ROOMS[k][4]}${next?'<span class="tag">Nächster</span>':''}${sub?`<small>${sub}</small>`:''}${aborted?'<small>Hier unterbrochen</small>':''}</span>
+ <span class="st">${aborted?ic('cross')+'Offen':ic(ico)+txt}</span></li>`}
+function side(s){
+ if(s.load)return `<div class="sechead"><h3>Auftrag</h3></div><div class="sk" style="height:156px"></div>`;
+ if(s.idle){const ch=Object.entries(ROOMS).map(([k,r])=>{const i=sel.indexOf(k);return `<button class="chip" data-room="${k}" aria-pressed="${i>=0}">${i>=0?`<span class="n">${i+1}</span>`:''}${r[4]}</button>`}).join('');
+  return `<div class="sechead"><h3>Räume</h3><span>${sel.length} gewählt</span></div><div class="chips" role="group" aria-label="Räume wählen">${ch}</div><p class="hint">${ic('info',16)}Kein Reinigungsauftrag aktiv. Wähle Räume in der gewünschten Reihenfolge.</p>`}
+ if(s.fb){const n=s.fb.length;const rows=s.fb.map(([k,v],i)=>{const [ico,txt]=ST[v];return `<li class="row ${v}" aria-label="${ROOMS[k][4]}, ${txt.toLowerCase()}"><span class="pos"></span><span class="name">${ROOMS[k][4]}</span><span class="st">${ic(ico)}${txt}</span></li>`}).join('');
+  return `<div class="sechead"><h3>Auftrag</h3><span>Läuft</span></div><ul class="group nopos" aria-label="Besuchte Räume">${rows}</ul><p class="hint warn">${ic('info',16)}${s.fbHint}</p>`}
+ const n=s.plan.length,d=s.plan.filter(r=>r[1]==='done').length;
+ return `${s.stale?`<div class="note-card">${ic('clock',20)}<span><strong>Nicht aktuell.</strong> ${s.stale}</span></div>`:''}
+ <div class="sechead"><h3>Auftrag · ${s.state}</h3><span>${d} von ${n} erledigt</span></div>
+ <ol class="group" aria-label="Reinigungsauftrag">${s.plan.map((r,i)=>row(r,i,n,s)).join('')}</ol>
+ ${s.warn?`<p class="hint warn">${ic('alert',16)}${s.warn}</p>`:''}`}
+function compact(s){if(s.idle||s.load)return '';
+ if(s.fb)return `<div class="compact"><b>${ROOMS[s.fb.find(r=>r[1]==='active')[0]][4]}</b><span>Reihenfolge nicht bekannt</span></div>`;
+ const a=s.plan.find(r=>r[1]==='active'),nx=s.plan.find(r=>r[1]==='open'),d=s.plan.filter(r=>r[1]==='done').length;
+ return `<div class="compact"><b>${a?ROOMS[a[0]][4]:s.state}</b><span>${d} von ${s.plan.length} erledigt</span>${nx&&!s.nonext?`<span>Nächster: ${ROOMS[nx[0]][4]}</span>`:''}</div>`}
+function card(w,k){const s=S[k];
+ if(s.load)return `<div class="card" style="width:${w}px" role="group" aria-label="Roborock S8 Pro" aria-busy="true"><div class="inner"><span class="sr" role="status">Lädt …</span><div class="hero sk" style="aspect-ratio:320/220;border-radius:12px"></div><div class="head"><div class="sk" style="height:34px;width:55%"></div><div class="sk" style="height:20px;width:40%"></div></div><div class="ctrl"><div class="sk" style="height:56px;grid-column:1/-1"></div></div><div class="side">${side(s)}</div></div></div>`;
+ const pl=s.idle?`${sel.length} ${sel.length===1?'Raum':'Räume'} reinigen`:s.p[1];
+ return `<div class="card" style="width:${w}px" role="group" aria-label="Roborock S8 Pro"><div class="inner">
+ <div class="hero">${map(s)}${s.stale?`<span class="badge">${ic('clock',14)}Nicht aktuell</span>`:''}</div>
+ <div class="head"><div class="eyebrow">Roborock S8 Pro</div><h2 class="title">${s.t}</h2><p class="sub">${s.sub}</p>
+  ${s.prog!=null?`<div class="bar" role="progressbar" aria-label="Reinigungsfortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s.prog}"><i style="width:${s.prog}%"></i></div>`:''}
+  ${s.err?`<div class="note-card err" role="alert" style="margin-top:8px">${ic('alert',20)}<span><strong>${s.err[0]}</strong><br>${s.err[1]}</span></div>`:''}
+  ${compact(s)}</div>
+ <div class="ctrl"><button class="btn primary" aria-label="${pl}" ${s.idle&&!sel.length?'disabled':''}>${ic(s.p[0],22)}<span class="l">${pl}</span></button>
+  <button class="btn" ${s.run||s.stop?'':'disabled'} aria-label="Stop">${ic('stop',20)}<span class="l">Stop</span></button>
+  <button class="btn" ${s.run||s.dock?'':'disabled'} aria-label="Zum Dock">${ic('dock',20)}<span class="l">Zum Dock</span></button></div>
+ <div class="side full">${side(s)}</div>
+ </div></div>`}
+const sizes=[['Schmal',360],['Mittel',600],['Breit',960],['Sehr klein (Raster)',240]];let cur='run';
+function draw(){document.getElementById('frames').innerHTML=sizes.map(([l,w])=>`<section class="frame"><h2>${l} · ${w} px</h2>${card(w,cur)}</section>`).join('');
+ document.querySelectorAll('#states button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===cur))}
+document.getElementById('states').innerHTML=Object.keys(S).map(k=>`<button data-k="${k}">${S[k].n}</button>`).join('');
+document.getElementById('states').onclick=e=>{const k=e.target.dataset.k;if(k){cur=k;draw()}};
+document.getElementById('frames').onclick=e=>{const c=e.target.closest('[data-room]');if(!c)return;const k=c.dataset.room;sel=sel.includes(k)?sel.filter(x=>x!==k):[...sel,k];draw()};
+const th=document.getElementById('themes');th.innerHTML='<button data-t="light">Hell</button><button data-t="dark">Dunkel</button>';
+function setTheme(t){document.documentElement.dataset.theme=t;th.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t))}
+th.onclick=e=>{if(e.target.dataset.t)setTheme(e.target.dataset.t)};
+setTheme(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');draw();
+</script>
+</body>
+</html>

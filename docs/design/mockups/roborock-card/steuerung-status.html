@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="de" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roborock-Karte · Entwurf v0.1 Steuerung und Status</title>
+<style>
+/* ---- Harness: simuliert das HA-Theme (nur im Mock-up, nicht Teil der Karte) ---- */
+:root{--primary-color:#0a64c8;--text-primary-color:#fff;--primary-text-color:#1c1c1e;--secondary-text-color:#5c5c61;
+--card-background-color:#fff;--divider-color:rgba(60,60,67,.18);--error-color:#c62828;--success-color:#2e7d32;
+--ha-card-border-radius:16px;--page:#f2f2f7}
+[data-theme=dark]{--primary-color:#5aa9ff;--text-primary-color:#001a33;--primary-text-color:#f2f2f7;--secondary-text-color:#a1a1a8;
+--card-background-color:#1c1c1e;--divider-color:rgba(255,255,255,.16);--error-color:#ff8a80;--success-color:#6fcf7f;--page:#000;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--primary-text-color);font:400 1rem/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+.top{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:12px 24px;
+background:color-mix(in srgb,var(--page) 80%,transparent);backdrop-filter:blur(20px) saturate(180%);border-bottom:1px solid var(--divider-color)}
+.top h1{font-size:1.0625rem;margin:0;font-weight:600}
+.seg{display:flex;flex-wrap:wrap;gap:4px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--primary-text-color) 8%,transparent)}
+.seg button{min-height:44px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--primary-text-color);font:inherit;font-size:.9375rem;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--card-background-color);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.seg button:focus-visible,.btn:focus-visible{outline:3px solid var(--primary-color);outline-offset:2px}
+.frames{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start;padding:24px}
+.frame h2{margin:0 0 8px;font-size:.8125rem;font-weight:600;color:var(--secondary-text-color);text-transform:uppercase;letter-spacing:.04em}
+.note{margin:0 24px 32px;max-width:70ch;font-size:.8125rem;color:var(--secondary-text-color)}
+
+/* ---- Karte ---- */
+.card{container-type:inline-size;max-width:100%;overflow:hidden;
+--rc-accent:var(--primary-color,#0a64c8);--rc-on-accent:var(--text-primary-color,#fff);
+--rc-text:var(--primary-text-color,#1c1c1e);--rc-text2:var(--secondary-text-color,#5c5c61);
+--rc-line:var(--divider-color,rgba(60,60,67,.18));--rc-error:var(--error-color,#c62828);
+--rc-fill:color-mix(in srgb,var(--rc-text) 6%,transparent);--rc-ease:cubic-bezier(.32,.72,0,1);
+background:var(--card-background-color,#fff);color:var(--rc-text);border-radius:var(--ha-card-border-radius,16px);
+box-shadow:0 0 0 1px var(--rc-line)}
+.inner{display:grid;gap:20px;padding:16px;grid-template-areas:"head" "ctrl"}
+.head{grid-area:head;display:flex;flex-direction:column;gap:8px;min-width:0}
+.ctrl{grid-area:ctrl;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
+.eyebrow{font-size:.8125rem;line-height:1.35;color:var(--rc-text2)}
+.titlerow{display:flex;align-items:center;gap:12px}
+.tile{flex:none;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--rc-accent) 14%,transparent);color:var(--rc-accent)}
+.tile.err{background:color-mix(in srgb,var(--rc-error) 14%,transparent);color:var(--rc-error)}
+.tile.off{background:var(--rc-fill);color:var(--rc-text2)}
+h2.title{margin:0;font-size:1.75rem;line-height:1.2;font-weight:700;letter-spacing:-.02em}
+.sub{margin:0;font-size:1rem;color:var(--rc-text2)}
+.meta{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.9375rem;color:var(--rc-text2)}
+.meta span{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:4px;background:var(--rc-fill);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px;background:var(--rc-accent);transition:width .25s var(--rc-ease)}
+.alert{display:flex;gap:12px;padding:12px 16px;border-radius:14px;background:color-mix(in srgb,var(--rc-error) 12%,var(--card-background-color,#fff))}
+.alert strong{display:block;color:var(--rc-error);font-size:1rem}
+.alert span{font-size:.9375rem}
+.alert .ic{flex:none;color:var(--rc-error);margin-top:2px}
+.notice{display:flex;gap:12px;padding:12px 16px;border-radius:14px;background:var(--rc-fill);font-size:.9375rem}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;border:0;border-radius:14px;
+font:600 1.0625rem/1.2 inherit;font-family:inherit;cursor:pointer;
+background:color-mix(in srgb,var(--rc-accent) 12%,transparent);color:var(--rc-accent);
+transition:transform .2s var(--rc-ease),background-color .2s,opacity .2s}
+.btn:hover{background:color-mix(in srgb,var(--rc-accent) 20%,transparent)}
+.btn:active{transform:scale(.97)}
+.btn.primary{grid-column:1/-1;min-height:56px;background:var(--rc-accent);color:var(--rc-on-accent)}
+.btn.primary:hover{background:color-mix(in srgb,var(--rc-accent) 88%,var(--rc-text))}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sk{border-radius:10px;background:color-mix(in srgb,var(--rc-text) 14%,transparent);animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
+@container (min-width:480px){
+ .inner{padding:20px}
+ .ctrl{grid-template-columns:2fr 1fr 1fr}
+ .btn.primary{grid-column:auto}
+}
+@container (min-width:800px){
+ .inner{grid-template-columns:1fr 1fr;grid-template-areas:"head ctrl";gap:32px;padding:32px;align-items:center}
+ .ctrl{grid-template-columns:1fr 1fr}
+ .btn.primary{grid-column:1/-1}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (prefers-contrast:more){.card{box-shadow:0 0 0 2px var(--rc-text)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Entwurf v0.1 · Steuerung und Status</h1>
+  <div class="seg" id="states" role="group" aria-label="Zustand"></div>
+  <div class="seg" id="themes" role="group" aria-label="Thema"></div>
+</header>
+<main class="frames" id="frames"></main>
+<p class="note">Platzhalter-Mock-up ohne echte Daten. Die Karte nutzt nur HA-Variablen mit Fallbacks; die Theme-Werte setzt die Seite oben (Harness). Ab v0.2 kommt das Kartenbild als Hero darüber (siehe karte-raeume-auftrag.html).</p>
+<script>
+const I={play:'<path d="M8 5.5v13l11-6.5z"/>',pause:'<path d="M9 5v14M15 5v14"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
+dock:'<path d="M4 11l8-7 8 7M6 10v9h12v-9M10 19v-5h4v5"/>',spin:'<path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/>',
+alert:'<path d="M12 4l9 16H3zM12 10v4M12 17v.01"/>',off:'<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>',
+batt:'<rect x="3" y="8" width="16" height="8" rx="2"/><path d="M21 11v2"/>',prog:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>'};
+const ic=(n,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="ic">${I[n]}</svg>`;
+const S={
+ docked:{n:'Angedockt',t:'Angedockt',sub:'Bereit zum Start',batt:100,prog:null,p:['play','Start'],stop:0,dock:0,icon:'dock'},
+ cleaning:{n:'Reinigt',t:'Reinigt',sub:'Reinigung läuft',batt:82,prog:46,p:['pause','Pause'],stop:1,dock:1,icon:'spin'},
+ paused:{n:'Pausiert',t:'Pausiert',sub:'Reinigung angehalten',batt:78,prog:46,p:['play','Fortsetzen'],stop:1,dock:1,icon:'pause'},
+ error:{n:'Fehler',t:'Fehler',sub:'Roboter braucht Hilfe',batt:64,prog:46,p:['play','Start'],stop:1,dock:1,icon:'alert',cls:'err',
+  err:['Hauptbürste blockiert','Bürste prüfen und von Haaren befreien, dann erneut starten.']},
+ unavailable:{n:'Nicht verfügbar',t:'Nicht verfügbar',sub:'Keine Verbindung zum Roboter',batt:null,prog:null,p:['play','Start'],stop:0,dock:0,icon:'off',cls:'off',off:1},
+ loading:{n:'Lädt',loading:1}};
+function card(w,k){const s=S[k];
+ if(s.loading)return `<div class="card" style="width:${w}px" role="group" aria-label="Roborock S8 Pro" aria-busy="true"><div class="inner"><span class="sr" role="status">Lädt …</span><div class="head"><div class="sk" style="height:48px;width:60%"></div><div class="sk" style="height:20px;width:40%"></div><div class="sk" style="height:8px"></div></div><div class="ctrl"><div class="sk" style="height:56px;grid-column:1/-1"></div><div class="sk" style="height:48px"></div><div class="sk" style="height:48px"></div></div></div></div>`;
+ const m=[];if(s.batt!=null)m.push(`<span>${ic('batt',18)}Akku ${s.batt} %</span>`);
+ if(s.prog!=null)m.push(`<span>${ic('prog',18)}Fortschritt ${s.prog} %</span>`);
+ return `<div class="card" style="width:${w}px" role="group" aria-label="Roborock S8 Pro"><div class="inner">
+ <div class="head"><div class="eyebrow">Roborock S8 Pro</div>
+  <div class="titlerow"><div class="tile ${s.cls||''}">${ic(s.icon,26)}</div><div><h2 class="title">${s.t}</h2><p class="sub">${s.sub}</p></div></div>
+  ${m.length?`<div class="meta">${m.join('')}</div>`:''}
+  ${s.prog!=null?`<div class="bar" role="progressbar" aria-label="Reinigungsfortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s.prog}"><i style="width:${s.prog}%"></i></div>`:''}
+  ${s.err?`<div class="alert" role="alert">${ic('alert')}<div><strong>${s.err[0]}</strong><span>${s.err[1]}</span></div></div>`:''}
+  ${s.off?`<div class="notice">${ic('info')}<span>Der Roboter ist offline. Steuerung gesperrt, bis er wieder erreichbar ist.</span></div>`:''}
+ </div>
+ <div class="ctrl"><button class="btn primary" ${s.off?'disabled':''}>${ic(s.p[0],22)}${s.p[1]}</button>
+  <button class="btn" ${s.stop?'':'disabled'}>${ic('stop')}Stop</button>
+  <button class="btn" ${s.dock?'':'disabled'}>${ic('dock')}Zum Dock</button></div>
+ </div></div>`}
+const sizes=[['Schmal',360],['Mittel',600],['Breit',960]];let cur='cleaning';
+function draw(){document.getElementById('frames').innerHTML=sizes.map(([l,w])=>`<section class="frame"><h2>${l} · ${w} px</h2>${card(w,cur)}</section>`).join('');
+ document.querySelectorAll('#states button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===cur))}
+document.getElementById('states').innerHTML=Object.keys(S).map(k=>`<button data-k="${k}">${S[k].n}</button>`).join('');
+document.getElementById('states').onclick=e=>{const k=e.target.dataset.k;if(k){cur=k;draw()}};
+const th=document.getElementById('themes');th.innerHTML='<button data-t="light">Hell</button><button data-t="dark">Dunkel</button>';
+function setTheme(t){document.documentElement.dataset.theme=t;th.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t))}
+th.onclick=e=>{if(e.target.dataset.t)setTheme(e.target.dataset.t)};
+setTheme(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');draw();
+</script>
+</body>
+</html>
