@@ -48,8 +48,9 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
 
 - **v0.1 Steuerung & Status:** Konfigurationsprüfung, visueller Editor, Geräteauswahl mit automatischer
   Entitätserkennung und Überschreibung im Editor, Anzeige von Status/Akku/Fehler/Reinigungsfortschritt,
-  Aktionen Start/Pause/Stop/zum Dock (nur wenn vom Gerät unterstützt), responsives Grundlayout nach
-  Containerbreite, Größenangaben für das Abschnitts-Raster des Dashboards.
+  Aktionen Start/Pause/Stop/zum Dock (nur wenn vom Gerät unterstützt), Ladezustand der Karte
+  (AC-88/89), responsives Grundlayout nach Containerbreite, Größenangaben für das Abschnitts-Raster des
+  Dashboards.
 - **v0.2 Karte:** Anzeige des von HA erzeugten Kartenbilds (inkl. darin gezeichneter Roboterposition),
   Wechsel der ausgewählten Karte, Anzeige des aktuellen Raums.
 - **v0.3 Raumreinigung:** Raumliste/Chips neben dem Kartenbild (kein Tippen aufs Bild), Mehrfachauswahl,
@@ -116,11 +117,14 @@ betreffenden Bereiche nicht. Der Auftrags-Helfer gehört zu keinem Gerät und wi
 sondern im Editor optional ausgewählt.
 
 **Offline-Verhalten:** Ist die Verbindung zu HA unterbrochen oder sind Entitäten `unavailable`, zeigt
-die Karte den letzten bekannten Zustand als nicht verfügbar gekennzeichnet und sperrt Aktionen.
+die Karte den letzten bekannten Zustand als nicht verfügbar gekennzeichnet und sperrt Aktionen. Liegt
+beim Seitenaufbau oder Wiederverbinden noch gar kein Zustand vor, gilt der Ladezustand (AC-88/89).
 
 ## Akzeptanzkriterien
 
 ### v0.1 Steuerung & Status
+
+Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt, gehören zu v0.1).
 
 - **AC-1:** Given eine Konfiguration ohne Gerät und ohne Vacuum-Entität, When die Karte geladen wird,
   Then zeigt HA eine verständliche Fehlermeldung, die die fehlende Angabe benennt.
@@ -379,6 +383,22 @@ Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgelei
   des aktiven Raums höflich angesagt, ohne bei jeder Fortschrittsänderung erneut anzusagen; Animationen
   entfallen bei reduzierter Bewegung.
 
+### v0.1 Ergänzung: Ladezustand der Karte
+
+Abgrenzung: AC-88/89 betreffen die gesamte Karte, solange noch **kein** Zustand vorliegt. AC-17 gilt,
+sobald ein Zustand vorliegt und `unavailable` lautet (dann sofort, ohne Wartezeit). AC-26 und AC-82
+betreffen nur Teilbereiche (Kartenbild bzw. Auftragsanzeige), während die übrige Karte bereits Daten hat.
+
+- **AC-88:** Given die HA-Verbindungsdaten oder der Zustand der Vacuum-Entität liegen noch nicht vor
+  (Seitenaufbau, Wiederverbinden), When die Karte angezeigt wird, Then erscheint ein Platzhalter mit
+  reservierter Fläche (kein Layoutsprung beim Wechsel zum Inhalt), der für Hilfstechnologien als
+  „wird geladen" gekennzeichnet ist (`aria-busy`), ohne Fehlermeldung und ohne Steueraktionen; bei
+  `prefers-reduced-motion` ist der Platzhalter unbewegt.
+- **AC-89:** Given der Platzhalter aus AC-88 wird seit mehr als 10 Sekunden angezeigt, When weiterhin kein
+  Zustand der Vacuum-Entität vorliegt, Then wechselt die Karte in den Nicht-verfügbar-Zustand nach AC-17
+  (Steueraktionen deaktiviert, Lade-Kennzeichnung entfernt); trifft der Zustand später ein, zeigt die
+  Karte ohne Neuladen den regulären Inhalt.
+
 ## Randfälle & Fehlerverhalten
 
 - Gerät hat keine Dock-Entitäten (anderes Modell): Dock-Bereiche entfallen ohne Fehlermeldung.
@@ -386,6 +406,8 @@ Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgelei
 - Mehrere Roborock-Geräte: Erkennung ordnet nur Entitäten des gewählten Geräts zu, niemals fremde.
 - Sensoren melden `unknown`: Wert wird als „–" bzw. ausgeblendet dargestellt, nie als „unknown".
 - Langsame Verbindung: Aktionen zeigen einen kurzen Wartezustand; Doppelauslösung ist verhindert.
+- Seitenaufbau oder Wiederverbinden ohne Zustand: Platzhalter, nach 10 Sekunden „Nicht verfügbar"
+  (AC-88/89).
 - Raumdaten nur für die ausgewählte Karte verfügbar: nach Kartenwechsel neu laden (AC-40).
 - Räume ohne Namen in der App erscheinen nicht (Integrationsverhalten); Leerzustand erklärt das.
 - Feature-Flags ändern sich zur Laufzeit (z. B. nach Integrations-Update): Bedienelemente folgen dem
@@ -447,6 +469,7 @@ Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgelei
 - **Bestätigt:** Auftrag wird über einen vom Nutzer angelegten Text-Helfer geteilt; ohne Helfer und bei
   Fremdstarts gilt der Rückfall ohne „Nächster"; Status je Raum nur offen/läuft/erledigt plus
   Gesamtfortschritt.
+- **Bestätigt:** Ladezustand der Karte mit Wechsel auf „Nicht verfügbar" nach 10 Sekunden (AC-88/89).
 - **Annahme:** Ein Text-Helfer hat eine begrenzte Länge (in HA höchstens 255 Zeichen); bei vielen Räumen
   reicht sie ggf. nicht (AC-64). Die kompakte Darstellung des Auftrags klärt der Architect.
 - **Annahme:** Ein Lauf beginnt mit dem Wechsel in einen reinigenden Zustand; ein Plan gehört zum Lauf,
