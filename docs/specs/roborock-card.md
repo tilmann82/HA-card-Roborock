@@ -1,0 +1,465 @@
+# Spec: Roborock-Karte (Steuerung, Karte, Räume, Einstellungen, Wartung)
+
+- **Status:** Entwurf
+- **Art:** HA-Karte
+- **Datum:** 2026-12-20
+
+## Problem
+
+Roborock-Saugroboter (Referenzgerät: S8 MaxV Ultra „Robert" mit Dock „Robert Dock") sind über die
+Core-Roborock-Integration in Home Assistant eingebunden. Die Entitäten (Vacuum, Selects, Sensoren,
+Buttons, Kartenbild) sind auf viele Einzelkarten verteilt; Raumreinigung erfordert heute manuelle
+Aktionsaufrufe mit Segment-IDs. Wartungs- und Dock-Zustände sind nur verstreut sichtbar. Wer nicht selbst
+gestartet hat, kann nicht nachvollziehen, welche Räume ein laufender Auftrag umfasst und wie weit er ist.
+Ohne eigene Karte bleibt die Bedienung zersplittert oder läuft über die Roborock-App außerhalb von HA.
+
+Bestehende HACS-Karten (z. B. roborock-vacuum-map-card, xiaomi-vacuum-map-card) wurden geprüft; der
+Nutzer entscheidet sich bewusst für eine komplett eigene Karte über alle Releases, die der
+Designsprache des Projekts folgt.
+
+## Nutzer & Kontext
+
+- Haushaltsmitglieder mit Zugriff auf das HA-Dashboard, auch solche, die den Lauf nicht selbst
+  gestartet haben (zweiter Betrachter auf einem anderen Gerät).
+- Geräte: Handy (Hochformat, schmal), Tablet, Laptop/Desktop. Die Karte passt sich der verfügbaren
+  **Containerbreite** an, nicht der Fenstergröße.
+- Nutzung: mehrmals täglich kurz (Status ansehen, Start/Dock), gelegentlich gezielt (Raumreinigung,
+  Einstellungen), selten (Wartung).
+
+## Ziel & Erfolgskriterien
+
+- Alle täglichen Aktionen (Status, Start/Pause/Stop/Dock, Raumreinigung) sind von einer Karte aus mit
+  höchstens drei Interaktionen erreichbar.
+- Die Karte funktioniert für beliebige Roborock-Geräte der Core-Integration ohne manuelle
+  Entitätszuordnung (automatische Erkennung), sofern die Entitäten existieren.
+- Bedienelemente richten sich nach den tatsächlich gemeldeten Fähigkeiten des Geräts (Feature-Flags,
+  Optionslisten), nicht nach fest verdrahteten Annahmen über ein Modell.
+- Jeder Betrachter sieht während einer über die Karte gestarteten Raumreinigung (bei eingerichtetem
+  Helfer) dieselben Angaben: geplante Räume in Reihenfolge, aktiver Raum, erledigte Räume, nächster Raum.
+- Fehlende oder nicht verfügbare Entitäten führen nie zu einer leeren oder abgestürzten Karte, sondern
+  zu verständlichen Hinweisen bzw. ausgeblendeten Bereichen.
+- Jedes Release ist einzeln nutzbar und durch die Akzeptanzkriterien seines Abschnitts abgedeckt.
+
+## Umfang
+
+## **Enthalten (MVP):**
+
+Auslieferung in fünf Releases; v0.1 ist das MVP.
+
+- **v0.1 Steuerung & Status:** Konfigurationsprüfung, visueller Editor, Geräteauswahl mit automatischer
+  Entitätserkennung und Überschreibung im Editor, Anzeige von Status/Akku/Fehler/Reinigungsfortschritt,
+  Aktionen Start/Pause/Stop/zum Dock (nur wenn vom Gerät unterstützt), responsives Grundlayout nach
+  Containerbreite, Größenangaben für das Abschnitts-Raster des Dashboards.
+- **v0.2 Karte:** Anzeige des von HA erzeugten Kartenbilds (inkl. darin gezeichneter Roboterposition),
+  Wechsel der ausgewählten Karte, Anzeige des aktuellen Raums.
+- **v0.3 Raumreinigung:** Raumliste/Chips neben dem Kartenbild (kein Tippen aufs Bild), Mehrfachauswahl,
+  Reihenfolge, Wiederholungen, Start der Roborock-Segmentreinigung. Dazu die **Auftragsanzeige**
+  (AC-62 ff.): Plan des laufenden Auftrags in Reihenfolge, Status je Raum (offen, läuft, erledigt),
+  nächster Raum, Gesamtfortschritt; geräteübergreifend über einen optionalen Text-Helfer, ohne Helfer
+  bzw. bei Fremdstarts abgeleitet aus dem Verlauf von „Aktueller Raum".
+- **v0.4 Reinigungseinstellungen:** Reinigungsmodus, Saugstärke (Optionen aus dem Gerät gelesen),
+  Wisch-Modus, Wisch-Intensität; zuerst global, danach je Raum (abhängig von Spike-Gate G-2).
+- **v0.5 Wartung & Komfort:** Verbrauchsmaterial-Restlaufzeiten, Reinigungsstatistik, Dock-Zustände
+  (lesend), Dock-Aktionen (Absaugen, Wischpad waschen, Trocknen), Bitte nicht stören (Anzeige und
+  Umschalten, soweit als Entität vorhanden).
+
+## **Ausdrücklich nicht enthalten:**
+
+- Kartenbearbeitung (Räume teilen/zusammenlegen, No-Go-Zonen, virtuelle Wände).
+- Raumauswahl durch Tippen auf das Kartenbild; Zonenreinigung; Fahren zu einer Position.
+- Live-Koordinaten des Roboters über die Positionsabfrage der Integration (Cloud-Diagnoseaufruf).
+- Fortschritt in Prozent je Raum (liefert die Integration nicht; keine Schätzung über Flächenanteile).
+- Automatisches Anlegen des Text-Helfers durch die Karte (legt der Nutzer einmalig selbst an).
+- Dock-Einstellungen (z. B. Absaugintervall, Trocknungsdauer konfigurieren).
+- Zeitpläne und Routinen-Buttons der Roborock-App.
+- Reinigung über HA-Bereiche (`vacuum.clean_area`), auch wenn das Gerät die Fähigkeit meldet.
+- Roboter orten (Locate) und Spot-Reinigung (vom Referenzgerät gemeldet, aber nicht gewünscht; siehe
+  Offene Punkte).
+- Unterstützung anderer Integrationen als der Core-Roborock-Integration (z. B. Xiaomi Miio, Forks).
+- Mehrere Roboter in einer Karteninstanz (je Roboter eine Karte).
+
+## Daten & Schnittstellen
+
+Alle Daten stammen aus dem HA-Zustand; die Karte speichert nichts außerhalb ihrer Konfiguration und des
+optionalen, vom Nutzer angelegten Text-Helfers.
+
+| Bereich | Quelle (Core-Roborock, Gerät + Dock) | Release |
+|---|---|---|
+| Steuerung, Zustand | Vacuum-Entität (Zustand, `supported_features`) | v0.1 |
+| Status-Text, Akku, Fehler, Fortschritt | Sensoren Status, Akku, Fehler, Reinigungsfortschritt (Akku nicht als Vacuum-Attribut) | v0.1 |
+| Kartenbild | Image-Entität(en) je Karte (z. B. „Map 0") | v0.2 |
+| Kartenwahl | Select „Ausgewählte Karte" | v0.2 |
+| Aktueller Raum | Sensor „Aktueller Raum" | v0.2 |
+| Räume (ID, Name) | Aktion `roborock.get_maps` (liefert Antwortdaten; nur für die ausgewählte Karte aktuell; Räume müssen in der App benannt sein) | v0.3 |
+| Raumreinigung | Aktion `vacuum.send_command` mit `app_segment_clean`, Segment-Liste in gewählter Reihenfolge, Wiederholungsanzahl | v0.3 |
+| Auftrag (geteilt) | Optionaler Text-Helfer (`input_text`), vom Nutzer angelegt; die Karte schreibt beim Start den Auftrag hinein (Karte, Räume in Reihenfolge, Wiederholungen, Startzeitpunkt) | v0.3 |
+| Abgeleiteter Ablauf | Verlauf des Sensors „Aktueller Raum" seit Beginn des Laufs; Sensoren Status, Reinigungsfortschritt | v0.3 |
+| Saugstärke | Vacuum-Attribute `fan_speed` (aktuell) und `fan_speed_list` (Optionen); keine eigene Select-Entität | v0.4 |
+| Reinigungseinstellungen | Selects Reinigungsmodus, Wisch-Modus, Wisch-Intensität | v0.4 |
+| Wartung | Sensoren Verbrauchsmaterial (Restzeiten), Zeiten/Statistik; Dock-Sensoren; Dock-Buttons; DND-Switch | v0.5 |
+
+**Fähigkeiten (Feature-Flags):** Die Karte wertet `supported_features` der Vacuum-Entität gegen die
+HA-Vacuum-Feature-Flags aus: PAUSE = 4, STOP = 8, RETURN_HOME = 16, FAN_SPEED = 32, SEND_COMMAND = 256,
+LOCATE = 512, CLEAN_SPOT = 1024, MAP = 2048, STATE = 4096, START = 8192, CLEAN_AREA = 16384.
+Referenzgerät `vacuum.robert` meldet 30524 = PAUSE, STOP, RETURN_HOME, FAN_SPEED, SEND_COMMAND, LOCATE,
+CLEAN_SPOT, STATE, START, CLEAN_AREA (nicht MAP). Davon nutzt die Karte START, PAUSE, STOP, RETURN_HOME
+(v0.1), SEND_COMMAND (v0.3) und FAN_SPEED (v0.4). CLEAN_AREA wird bewusst nicht genutzt.
+
+**Referenzdaten `vacuum.robert`:** Zustand `docked`, `fan_speed` = `balanced`, `fan_speed_list` =
+`quiet, balanced, turbo, max, max_plus, off, smart_mode, custom`. Sie dienen als Testdaten für das
+simulierte HA.
+
+**Entitätserkennung:** Ausgangspunkt ist ein gewähltes Gerät bzw. eine Vacuum-Entität. Zugehörige
+Entitäten (auch die des Docks) werden über die Geräte-/Entitätsregistrierung ermittelt. Jede erkannte
+Rolle ist im Editor überschreibbar. Geräte ohne bestimmte Entitäten (andere Modelle) erhalten die
+betreffenden Bereiche nicht. Der Auftrags-Helfer gehört zu keinem Gerät und wird daher nicht erkannt,
+sondern im Editor optional ausgewählt.
+
+**Offline-Verhalten:** Ist die Verbindung zu HA unterbrochen oder sind Entitäten `unavailable`, zeigt
+die Karte den letzten bekannten Zustand als nicht verfügbar gekennzeichnet und sperrt Aktionen.
+
+## Akzeptanzkriterien
+
+### v0.1 Steuerung & Status
+
+- **AC-1:** Given eine Konfiguration ohne Gerät und ohne Vacuum-Entität, When die Karte geladen wird,
+  Then zeigt HA eine verständliche Fehlermeldung, die die fehlende Angabe benennt.
+- **AC-2:** Given eine Konfiguration mit einer Entität, die keine Vacuum-Entität ist, When die Karte
+  geladen wird, Then erscheint eine Fehlermeldung, die den erwarteten Entitätstyp nennt.
+- **AC-3:** Given eine Konfiguration mit unbekannten Optionen oder falschen Werttypen, When die Karte
+  geladen wird, Then nennt die Fehlermeldung die betroffene Option.
+- **AC-4:** Given die Karte wird im Dashboard-Kartenwähler hinzugefügt, When eine Roborock-Vacuum-Entität
+  existiert, Then wird eine Startkonfiguration mit dieser Entität vorgeschlagen und die Karte ist ohne
+  weitere Eingaben funktionsfähig.
+- **AC-5:** Given die Karte ist im Kartenwähler registriert, When der Nutzer den Kartenwähler öffnet,
+  Then erscheint die Karte mit Name, Beschreibung und Vorschau.
+- **AC-6:** Given ein Roborock-Gerät mit Vacuum-, Sensor-, Select-, Image- und Dock-Entitäten, When nur
+  das Gerät bzw. die Vacuum-Entität konfiguriert ist, Then ordnet die Karte Status, Akku, Fehler und
+  Fortschritt automatisch den Entitäten dieses Geräts zu.
+- **AC-7:** Given eine automatisch erkannte Rolle (z. B. Akku), When der Nutzer im visuellen Editor eine
+  andere Entität für diese Rolle wählt, Then verwendet die Karte die gewählte Entität und die
+  Überschreibung bleibt in der Konfiguration erhalten.
+- **AC-8:** Given der visuelle Editor ist geöffnet, When der Nutzer ein Gerät wählt, Then ist die Auswahl
+  auf Roborock-Geräte bzw. Vacuum-Entitäten eingeschränkt und die Vorschau aktualisiert sich sofort.
+- **AC-9:** Given der Roboter reinigt, When die Karte angezeigt wird, Then sind Status (lokalisiert),
+  Akkustand in Prozent und Reinigungsfortschritt in Prozent sichtbar.
+- **AC-10:** Given der Fehlersensor meldet einen Fehler (nicht „kein Fehler"), When die Karte angezeigt
+  wird, Then erscheint ein deutlich hervorgehobener Fehlerhinweis mit dem Fehlertext; ohne Fehler ist
+  kein Fehlerbereich sichtbar.
+- **AC-11:** Given `supported_features` = 30524 (START, PAUSE, STOP, RETURN_HOME gesetzt), When die Karte
+  angezeigt wird, Then sind die Aktionen Start, Pause, Stop und Zum Dock vorhanden.
+- **AC-12:** Given `supported_features` enthält eines der Flags START, PAUSE, STOP oder RETURN_HOME nicht,
+  When die Karte angezeigt wird, Then ist genau die zugehörige Aktion ausgeblendet; die übrigen bleiben.
+- **AC-13:** Given `supported_features` enthält Flags, die die Karte nicht kennt, oder fehlt ganz, When die
+  Karte angezeigt wird, Then werden unbekannte Flags ignoriert bzw. bei fehlendem Attribut keine
+  Steueraktionen angeboten und ein Hinweis angezeigt, ohne Absturz.
+- **AC-14:** Given der Roboter ist angedockt, When der Nutzer „Start" auslöst, Then wird die Startaktion
+  für die konfigurierte Vacuum-Entität genau einmal aufgerufen.
+- **AC-15:** Given der Roboter reinigt, When der Nutzer „Pause", „Stop" oder „Zum Dock" auslöst, Then wird
+  die jeweils passende Vacuum-Aktion aufgerufen.
+- **AC-16:** Given ein Zustand, in dem eine unterstützte Aktion nicht sinnvoll ist (z. B. Pause bei
+  angedocktem Roboter), When die Karte angezeigt wird, Then ist diese Aktion deaktiviert und als solche
+  für Screenreader erkennbar.
+- **AC-17:** Given die Vacuum-Entität ist `unavailable`, When die Karte angezeigt wird, Then zeigt sie
+  einen Nicht-verfügbar-Zustand und alle Steueraktionen sind deaktiviert.
+- **AC-18:** Given eine optionale Rolle (z. B. Fortschritt) wurde nicht gefunden, When die Karte
+  angezeigt wird, Then fehlt nur dieser Bereich, die übrige Karte funktioniert.
+- **AC-19:** Given ein Aktionsaufruf schlägt fehl, When der Nutzer eine Aktion auslöst, Then erhält er
+  eine verständliche Rückmeldung und die Karte bleibt bedienbar.
+- **AC-20:** Given die Karte steht in einem schmalen Container (Handybreite), When sie gerendert wird,
+  Then sind alle Inhalte ohne horizontales Scrollen einspaltig erreichbar; Given ein breiter Container
+  (Tablet/Desktop), Then nutzt sie ein mehrspaltiges Layout.
+- **AC-21:** Given ein Dashboard mit Abschnitts-Raster, When die Karte platziert wird, Then liefert sie
+  sinnvolle Standard- und Mindestgrößen.
+- **AC-22:** Given Tastaturbedienung, When der Nutzer mit Tab navigiert, Then sind alle Aktionen
+  erreichbar, haben sichtbaren Fokus und zugängliche Namen; Touch-Ziele sind mindestens 44 px groß.
+- **AC-23:** Given helles oder dunkles HA-Theme, When die Karte angezeigt wird, Then übernimmt sie die
+  Theme-Farben und erreicht ausreichenden Kontrast (WCAG AA) in beiden Modi.
+
+### v0.2 Karte
+
+- **AC-24:** Given eine erkannte Image-Entität für die ausgewählte Karte, When die Karte angezeigt wird,
+  Then ist das Kartenbild sichtbar und hat einen beschreibenden Alternativtext.
+- **AC-25:** Given das Kartenbild wird von HA aktualisiert (z. B. neue Roboterposition), When sich der
+  Zustand der Image-Entität ändert, Then zeigt die Karte das neue Bild ohne Neuladen der Seite.
+- **AC-26:** Given das Kartenbild lädt noch, When die Karte angezeigt wird, Then ist ein Ladezustand mit
+  reservierter Fläche sichtbar (kein Layoutsprung).
+- **AC-27:** Given keine Image-Entität vorhanden oder `unavailable`, When die Karte angezeigt wird, Then
+  erscheint ein klarer Leer-/Fehlerzustand statt eines defekten Bildes, und die Steuerung bleibt nutzbar.
+- **AC-28:** Given mehrere Karten im Select „Ausgewählte Karte", When der Nutzer eine andere Karte wählt,
+  Then wird die Select-Option gesetzt und anschließend das Bild der neuen Karte angezeigt.
+- **AC-29:** Given der Roboter reinigt gerade, When der Nutzer die Karte wechseln will, Then ist der
+  Wechsel gesperrt und ein Hinweis erklärt warum.
+- **AC-30:** Given der Sensor „Aktueller Raum" hat einen Wert, When die Karte angezeigt wird, Then wird
+  der Raumname angezeigt; ist er leer oder unbekannt, wird der Bereich ausgeblendet.
+- **AC-31:** Given mehrere Image-Entitäten (je Karte eine), When die ausgewählte Karte wechselt, Then
+  zeigt die Karte das Bild, das zur ausgewählten Karte gehört.
+- **AC-32:** Given die Karte läuft über längere Zeit, When der Roboter reinigt, Then fragt sie die
+  Roboterposition nicht selbst ab; die Position stammt ausschließlich aus dem Kartenbild.
+
+### v0.3 Raumreinigung
+
+- **AC-33:** Given ein Roboter mit benannten Räumen auf der ausgewählten Karte, When die Karte angezeigt
+  wird, Then erscheint neben/unter dem Kartenbild eine Liste auswählbarer Räume (Chips) mit ihren Namen;
+  Tippen auf das Kartenbild wählt keinen Raum.
+- **AC-34:** Given die Raumdaten konnten nicht geladen werden oder es gibt keine benannten Räume, When die
+  Karte angezeigt wird, Then erscheint ein erklärender Leerzustand (inkl. Hinweis, Räume in der
+  Roborock-App zu benennen) und eine Möglichkeit, erneut zu laden.
+- **AC-35:** Given `supported_features` enthält SEND_COMMAND nicht, When die Karte angezeigt wird, Then
+  ist der Bereich Raumreinigung ausgeblendet.
+- **AC-36:** Given eine Raumliste, When der Nutzer Räume an- und abwählt, Then ist der Auswahlzustand
+  jedes Raums visuell und für Screenreader erkennbar, und die Reihenfolge der Auswahl wird angezeigt.
+- **AC-37:** Given ausgewählte Räume, When der Nutzer die Reihenfolge ändert, Then wird die neue
+  Reihenfolge angezeigt und beim Start verwendet; die Umordnung ist auch per Tastatur möglich.
+- **AC-38:** Given ausgewählte Räume und Wiederholungen = n (1 bis 3), When der Nutzer „Räume reinigen"
+  auslöst, Then wird genau einmal `app_segment_clean` mit den Segment-IDs in gewählter Reihenfolge und
+  n Wiederholungen an die Vacuum-Entität gesendet.
+- **AC-39:** Given kein Raum ist ausgewählt, When die Karte angezeigt wird, Then ist „Räume reinigen"
+  deaktiviert.
+- **AC-40:** Given der Nutzer wechselt die ausgewählte Karte, When die neue Karte aktiv ist, Then wird die
+  Raumliste neu geladen und eine bestehende Auswahl verworfen.
+- **AC-41:** Given eine Raumreinigung wurde gestartet, When der Start erfolgreich war, Then wird die
+  Auswahl zurückgesetzt und der Status zeigt die laufende Reinigung; bei Fehler bleibt die Auswahl
+  erhalten und eine Fehlermeldung erscheint.
+
+### v0.4 Reinigungseinstellungen
+
+- **AC-42:** Given Selects für Reinigungsmodus, Wisch-Modus und Wisch-Intensität existieren, When der
+  Nutzer den Einstellungsbereich öffnet, Then werden die aktuellen Werte und alle verfügbaren Optionen
+  lokalisiert angezeigt.
+- **AC-43:** Given der Nutzer wählt eine andere Option, When die Auswahl bestätigt ist, Then wird genau
+  diese Option an der zugehörigen Entität gesetzt und die Anzeige folgt dem neuen Zustand.
+- **AC-44:** Given `fan_speed_list` = `quiet, balanced, turbo, max, max_plus, off, smart_mode, custom` und
+  `fan_speed` = `balanced`, When der Einstellungsbereich angezeigt wird, Then werden genau diese acht
+  Optionen in dieser Reihenfolge mit lesbaren Bezeichnungen angeboten und `balanced` ist als aktuell
+  markiert.
+- **AC-45:** Given `fan_speed_list` enthält einen Wert, für den die Karte keine Bezeichnung kennt, When der
+  Einstellungsbereich angezeigt wird, Then erscheint der Wert lesbar aufbereitet (Rohwert) und ist
+  wählbar; die Optionen sind nie fest verdrahtet.
+- **AC-46:** Given `fan_speed` hat einen Wert, der nicht in `fan_speed_list` steht, oder ist leer, When der
+  Einstellungsbereich angezeigt wird, Then wird der aktuelle Wert dennoch lesbar bzw. als „–" angezeigt,
+  ohne Fehler.
+- **AC-47:** Given der Nutzer wählt eine Saugstärke, When die Auswahl bestätigt ist, Then wird die
+  Saugstärke der Vacuum-Entität auf genau diesen Wert gesetzt.
+- **AC-48:** Given `supported_features` enthält FAN_SPEED nicht oder `fan_speed_list` fehlt bzw. ist leer,
+  When der Einstellungsbereich angezeigt wird, Then ist die Saugstärke ausgeblendet.
+- **AC-49:** Given eine Einstellung ist für den aktuellen Reinigungsmodus irrelevant (z. B.
+  Wisch-Intensität bei „nur Saugen"), When der Einstellungsbereich angezeigt wird, Then ist sie
+  deaktiviert oder ausgeblendet. *(Annahme, siehe Offene Punkte)*
+- **AC-50:** Given eine Einstellungsentität fehlt oder ist `unavailable`, When der Bereich angezeigt wird,
+  Then fehlt bzw. sperrt nur dieses Bedienelement.
+- **AC-51:** Given Spike-Gate G-2 hat ergeben, dass Einstellungen je Raum in einem Lauf möglich sind, When
+  der Nutzer für ausgewählte Räume unterschiedliche Einstellungen festlegt und startet, Then wird jeder
+  Raum mit seinen Einstellungen gereinigt.
+- **AC-52:** Given Spike-Gate G-2 hat ergeben, dass dies nicht in einem Lauf möglich ist, When der Nutzer
+  Räume mit unterschiedlichen Einstellungen startet, Then führt die Karte nacheinander Einzelläufe aus
+  (Einstellungen setzen, Raum reinigen, auf Abschluss warten, nächster Raum) und zeigt an, welcher Raum
+  gerade an der Reihe ist.
+- **AC-53:** Given eine Folge von Einzelläufen (AC-52) läuft, When der Nutzer Stop auslöst oder ein Fehler
+  auftritt, Then werden keine weiteren Einzelläufe gestartet und der Nutzer sieht, welche Räume
+  ausgelassen wurden.
+
+### v0.5 Wartung & Komfort
+
+- **AC-54:** Given Verbrauchsmaterial-Sensoren (z. B. Hauptbürste, Seitenbürste, Filter, Sensoren), When
+  der Wartungsbereich angezeigt wird, Then erscheint je Material die Restlaufzeit in verständlicher
+  Einheit.
+- **AC-55:** Given ein Verbrauchsmaterial hat keine Restlaufzeit mehr (≤ 0), When der Wartungsbereich
+  angezeigt wird, Then ist es als fällig hervorgehoben und die Hauptansicht zeigt einen Wartungshinweis.
+- **AC-56:** Given Statistik-Sensoren (z. B. letzte/gesamte Reinigungsdauer, Fläche, Anzahl), When der
+  Wartungsbereich angezeigt wird, Then werden die vorhandenen Werte mit Einheit angezeigt.
+- **AC-57:** Given Dock-Sensoren (z. B. Dock-Status, Wassertanks, Staubbeutel, Dock-Fehler), When der
+  Dock-Bereich angezeigt wird, Then werden die Zustände lesend angezeigt; ein Dock-Fehler ist
+  hervorgehoben.
+- **AC-58:** Given Dock-Buttons (Absaugen, Wischpad waschen, Trocknen) existieren und der Roboter ist
+  angedockt, When der Nutzer eine Dock-Aktion auslöst, Then wird genau der zugehörige Button gedrückt
+  und eine Bestätigung angezeigt.
+- **AC-59:** Given der Roboter ist nicht angedockt, When der Dock-Bereich angezeigt wird, Then sind
+  Dock-Aktionen deaktiviert mit Hinweis.
+- **AC-60:** Given eine „Bitte nicht stören"-Entität existiert, When der Nutzer sie umschaltet, Then wird
+  ihr Zustand geändert und der neue Zustand angezeigt; fehlt sie, ist der Bereich ausgeblendet.
+- **AC-61:** Given der Wartungsbereich ist eingeklappt bzw. in einer Nebenansicht, When die Karte
+  angezeigt wird, Then bleibt die Hauptansicht kompakt; der Bereich ist mit höchstens einer Interaktion
+  erreichbar.
+
+### v0.3 Ergänzung: Auftragsanzeige (Reihenfolge und Status je Raum)
+
+Begriffe: **Plan** = die beim Start gewählten Räume in Reihenfolge samt Wiederholungen. **Lauf** = der
+Zeitraum vom Wechsel in einen reinigenden Zustand bis zur Rückkehr ins Dock bzw. zum Ende. **Status je
+Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgeleitet aus dem Verlauf von
+„Aktueller Raum" seit Beginn des Laufs.
+
+*Konfiguration und Editor*
+
+- **AC-62:** Given der visuelle Editor ist geöffnet, When der Nutzer den Abschnitt Raumreinigung ansieht,
+  Then gibt es ein optionales Feld „Auftrags-Helfer", dessen Auswahl auf Text-Helfer beschränkt ist, mit
+  einem kurzen Hinweis, wozu er dient und dass er einmalig in HA angelegt werden muss.
+- **AC-63:** Given eine Konfiguration, deren Auftrags-Helfer keine Text-Helfer-Entität ist, When die Karte
+  geladen wird, Then nennt eine verständliche Fehlermeldung die Option und den erwarteten Entitätstyp.
+- **AC-64:** Given ein Auftrags-Helfer, dessen maximale Länge für den zu startenden Auftrag nicht
+  ausreicht, When der Nutzer die Räume auswählt bzw. startet, Then startet die Reinigung trotzdem, die
+  Karte zeigt einen Hinweis „Auftrag kann nicht geteilt werden (Helfer zu kurz)" und nutzt den Rückfall.
+
+*Start und Teilen*
+
+- **AC-65:** Given ein Auftrags-Helfer ist konfiguriert, When der Nutzer eine Raumreinigung über die Karte
+  startet, Then schreibt die Karte den Plan (Karte, Räume in Reihenfolge, Wiederholungen,
+  Startzeitpunkt) in den Helfer, bevor bzw. während der Start gesendet wird.
+- **AC-66:** Given das Schreiben in den Helfer schlägt fehl, When der Nutzer startet, Then wird die
+  Reinigung trotzdem gestartet, ein Hinweis nennt den Grund und die Anzeige nutzt den Rückfall.
+- **AC-67:** Given ein Lauf wurde auf Gerät A mit Helfer gestartet, When die Karte auf Gerät B geöffnet
+  oder auf Gerät A neu geladen wird, Then zeigen beide denselben Plan in derselben Reihenfolge mit
+  denselben Status je Raum.
+
+*Anzeige während des Laufs*
+
+- **AC-68:** Given ein laufender Auftrag mit Plan, When die Karte angezeigt wird, Then erscheinen alle
+  geplanten Räume in Planreihenfolge mit Positionsnummer, Status je Raum und der Zusammenfassung
+  „x von n erledigt" sowie dem Gesamtfortschritt des Laufs aus dem Fortschrittssensor.
+- **AC-69:** Given „Aktueller Raum" nennt einen geplanten Raum, When die Karte angezeigt wird, Then hat
+  genau dieser Raum den Status „läuft".
+- **AC-70:** Given ein geplanter Raum hatte den Status „läuft", When „Aktueller Raum" zu einem anderen
+  geplanten Raum wechselt, Then erhält der verlassene Raum den Status „erledigt".
+- **AC-71:** Given der Lauf endet regulär (Roboter kehrt ohne Fehler ins Dock zurück bzw. meldet Ende),
+  When die Karte angezeigt wird, Then ist der zuletzt aktive Raum „erledigt" und die Anzeige ist als
+  „Abgeschlossen" gekennzeichnet; sie bleibt bis zum nächsten Lauf sichtbar.
+- **AC-72:** Given ein Plan mit noch offenen Räumen, When die Karte angezeigt wird, Then wird als
+  „Nächster" der erste Raum in Planreihenfolge mit Status „offen" genannt; gibt es keinen offenen Raum,
+  entfällt die Angabe.
+- **AC-73:** Given der Roboter ist in einem geplanten Raum aktiv, der nicht der nach Plan nächste offene
+  Raum war, When die Karte angezeigt wird, Then bleibt die Planreihenfolge erhalten, der Raum erhält
+  „läuft" und ein textlicher Hinweis „abweichend von der Reihenfolge" ist sichtbar.
+- **AC-74:** Given „Aktueller Raum" nennt einen Raum, der nicht im Plan ist (z. B. Durchfahrt), When die
+  Karte angezeigt wird, Then ändern sich die Status der geplanten Räume nicht und der Raum wird
+  höchstens als „unterwegs: <Raum>" angezeigt.
+- **AC-75:** Given ein Plan mit Wiederholungen > 1 und ein bereits „erledigter" Raum wird erneut aktiv,
+  When die Karte angezeigt wird, Then erhält er wieder „läuft", und „erledigt" gilt erst nach dem
+  letzten Verlassen. *(Annahme, siehe G-3)*
+- **AC-76:** Given der Lauf wird gestoppt oder bricht mit Fehler ab, When die Karte angezeigt wird, Then
+  ist die Anzeige als „Abgebrochen" gekennzeichnet, nicht erreichte Räume bleiben „offen", und es wird
+  kein „Nächster" genannt.
+
+*Rückfall und Fremdstarts*
+
+- **AC-77:** Given der Roboter reinigt und kein Helfer ist konfiguriert, When die Karte angezeigt wird,
+  Then zeigt sie den Rückfall: aktiver Raum und die seit Beginn des Laufs besuchten, wieder verlassenen
+  Räume als „erledigt", ohne Plan, ohne „Nächster", mit dem Hinweis „Reihenfolge nicht bekannt".
+- **AC-78:** Given ein Helfer ist konfiguriert, aber sein Inhalt gehört nicht zum aktuellen Lauf (leer,
+  Startzeitpunkt vor einem früheren Lauf, anderer Karte zugeordnet, oder der Lauf wurde über die
+  Roborock-App bzw. eine Automation gestartet), When die Karte angezeigt wird, Then nutzt sie den
+  Rückfall nach AC-77 und zeigt keinen veralteten Plan.
+- **AC-79:** Given der Helfer enthält ungültige oder fremde Daten, When die Karte angezeigt wird, Then
+  stürzt sie nicht ab, nutzt den Rückfall und überschreibt den Helfer erst beim nächsten eigenen Start.
+- **AC-80:** Given der Verlauf von „Aktueller Raum" ist nicht abrufbar (z. B. kein Verlauf gespeichert),
+  When der Rückfall angezeigt wird, Then erscheint nur der aktive Raum mit dem Hinweis, dass erledigte
+  Räume nicht ermittelt werden können.
+
+*Leer-, Lade- und Nichtverfügbar-Zustände*
+
+- **AC-81:** Given kein Lauf aktiv und kein abgeschlossener Lauf seit dem letzten Andocken bekannt, When
+  die Karte angezeigt wird, Then ist die Auftragsanzeige ausgeblendet bzw. zeigt knapp „Kein
+  Reinigungsauftrag aktiv", ohne Fehlermeldung.
+- **AC-82:** Given Plan oder Verlauf werden noch geladen, When die Karte angezeigt wird, Then ist ein
+  Ladezustand mit reservierter Fläche sichtbar.
+- **AC-83:** Given der Sensor „Aktueller Raum" oder der Helfer ist `unavailable`, When ein Lauf aktiv ist,
+  Then zeigt die Karte den letzten bekannten Stand als nicht aktuell gekennzeichnet bzw. nutzt den
+  Rückfall; die Steuerung bleibt nutzbar.
+
+*Größenklassen und Barrierefreiheit*
+
+- **AC-84:** Given ein schmaler Container, When ein Lauf mit Plan angezeigt wird, Then erscheint der Plan
+  als senkrechte, nummerierte Liste ohne horizontales Scrollen; Given ein breiter Container, Then steht
+  der Plan neben dem Kartenbild.
+- **AC-85:** Given eine sehr kleine Kartengröße im Abschnitts-Raster, When ein Lauf aktiv ist, Then zeigt
+  die Karte mindestens den aktiven Raum, „x von n erledigt" und (falls bekannt) den nächsten Raum.
+- **AC-86:** Given ein beliebiger Status je Raum, When er angezeigt wird, Then ist er zusätzlich zur Farbe
+  durch Text bzw. Symbol unterscheidbar und für Screenreader als „<Raum>, <Status>, <Position> von <n>"
+  lesbar; Kontrast erfüllt WCAG AA in Hell und Dunkel.
+- **AC-87:** Given ein Raum wechselt seinen Status, When ein Screenreader aktiv ist, Then wird der Wechsel
+  des aktiven Raums höflich angesagt, ohne bei jeder Fortschrittsänderung erneut anzusagen; Animationen
+  entfallen bei reduzierter Bewegung.
+
+## Randfälle & Fehlerverhalten
+
+- Gerät hat keine Dock-Entitäten (anderes Modell): Dock-Bereiche entfallen ohne Fehlermeldung.
+- Gerät wurde aus HA entfernt oder umbenannt: Karte zeigt Konfigurationsfehler mit Hinweis auf den Editor.
+- Mehrere Roborock-Geräte: Erkennung ordnet nur Entitäten des gewählten Geräts zu, niemals fremde.
+- Sensoren melden `unknown`: Wert wird als „–" bzw. ausgeblendet dargestellt, nie als „unknown".
+- Langsame Verbindung: Aktionen zeigen einen kurzen Wartezustand; Doppelauslösung ist verhindert.
+- Raumdaten nur für die ausgewählte Karte verfügbar: nach Kartenwechsel neu laden (AC-40).
+- Räume ohne Namen in der App erscheinen nicht (Integrationsverhalten); Leerzustand erklärt das.
+- Feature-Flags ändern sich zur Laufzeit (z. B. nach Integrations-Update): Bedienelemente folgen dem
+  aktuellen Wert ohne Neuladen.
+- Zwei Betrachter starten fast gleichzeitig: Der zuletzt geschriebene Plan im Helfer gilt; die Anzeige
+  folgt dem Helferinhalt.
+- Pause während des Laufs: Status je Raum bleibt erhalten, der aktive Raum bleibt „läuft".
+- Raumnamen im Sensor „Aktueller Raum" weichen von den Namen aus der Raumliste ab: Zuordnung nur bei
+  eindeutiger Übereinstimmung, sonst Behandlung wie AC-74.
+- Sprache: Zustände und Optionen werden über die HA-Übersetzungen lokalisiert; fehlt eine Übersetzung,
+  wird der Rohwert lesbar angezeigt.
+
+## Nicht-funktionale Anforderungen
+
+- **Performance:** Keine periodischen Abfragen der Cloud; Daten folgen dem HA-Zustand. Raumdaten werden
+  nur bei Bedarf geladen (Anzeige, Kartenwechsel, manuelles Neuladen). Der Verlauf von „Aktueller Raum"
+  wird nur für den laufenden Lauf und nur bei Bedarf geladen. Die Karte bleibt auch auf
+  Mittelklasse-Handys flüssig.
+- **Datenschutz:** Keine Daten verlassen HA; keine externen Ressourcen (Schriften, Bilder, Tracking). Der
+  Auftrags-Helfer enthält nur Raumnamen/-IDs, Reihenfolge, Wiederholungen und Startzeitpunkt; er ist für
+  alle HA-Nutzer sichtbar, was gewollt ist.
+- **Barrierefreiheit:** Tastaturbedienung, zugängliche Namen, Fokus sichtbar, Kontrast WCAG AA,
+  `prefers-reduced-motion` respektiert, Zustände nicht nur über Farbe vermittelt.
+- **Wartbarkeit:** Jede Release-Stufe ist einzeln testbar; Tests laufen gegen ein simuliertes HA
+  (Mock-HA, `pnpm ha:up`) mit den Referenzdaten von `vacuum.robert` sowie simulierten Verläufen von
+  „Aktueller Raum" und Helferinhalten, ohne echte Tokens oder Geräte.
+- **Kompatibilität:** HA ab 2026.3 (Annahme, siehe Offene Punkte); Auslieferung als HACS-Dashboard-Plugin.
+
+## UI-Anforderungen
+
+- Designsprache nach `docs/design/apple-design-principles.md` und ADR 0002/0005: ruhig, gruppierte
+  Bereiche, klare Hierarchie (Status oben, Hauptaktion prominent), HA-Theme-Variablen statt fester Farben.
+- Hauptansicht: Status, Akku, Fortschritt, Fehler, Steueraktionen; ab v0.2 Kartenbild; ab v0.3 Raumchips
+  und während eines Laufs die Auftragsanzeige anstelle bzw. oberhalb der Raumauswahl.
+  Einstellungen und Wartung in klar getrennten, einklappbaren Gruppen bzw. Nebenansichten.
+- Auftragsanzeige: nummerierte Liste nach Art einer gruppierten Liste; Status je Raum mit Symbol und Text
+  (offen, läuft, erledigt), aktiver Raum hervorgehoben, „Nächster" klar benannt.
+- Zustände: Laden (Platzhalter mit fester Fläche), Leer (erklärender Text), Fehler (hervorgehoben,
+  mit Handlungshinweis), Nicht verfügbar (gedämpft, Aktionen gesperrt).
+- Hell/Dunkel gleichwertig; kurze, dezente Animationen, bei reduzierter Bewegung abgeschaltet.
+
+## Offene Punkte / Annahmen
+
+- **Spike-Gate G-1 (vor v0.3):** Liefert `roborock.get_maps` aus der Karte heraus zuverlässig Raum-IDs
+  und -Namen (Aktionsantwort im Frontend), und ist `app_segment_clean` mit Wiederholungen beim S8 MaxV
+  Ultra wirksam? Ergebnis in einem ADR festhalten. Raumgrenzen werden ausdrücklich nicht benötigt.
+- **Spike-Gate G-2 (vor Teil „je Raum" in v0.4):** Sind Einstellungen je Raum in einem Lauf über die
+  Core-Integration möglich? Bestätigte Annahme: vermutlich nein → Rückfall auf nacheinander laufende
+  Einzelläufe (AC-52/53).
+- **Spike-Gate G-3 (vor Auftragsanzeige in v0.3):** (a) Liefert eine Entität bzw. ein Attribut der
+  Core-Integration die Raumliste des laufenden Auftrags? Falls ja, ersetzt bzw. ergänzt sie den Helfer
+  auch für Fremdstarts. (b) Hält der Roboter die gesendete Reihenfolge ein oder optimiert er selbst
+  (ggf. abhängig von einer App-Einstellung)? (c) Wie verhalten sich Wiederholungen (Raum für Raum oder
+  ganzer Durchgang erneut)? (d) Wie zuverlässig ist „Aktueller Raum" bei Durchfahrten, und stimmen seine
+  Werte mit den Raumnamen aus `get_maps` überein? Ergebnis in einem ADR; AC-73 bis AC-75 werden danach
+  ggf. präzisiert.
+- **Bestätigt:** Saugstärke hängt an `fan_speed`/`fan_speed_list` der Vacuum-Entität (Attribute von
+  `vacuum.robert`); keine eigene Select-Entität.
+- **Bestätigt:** Auftrag wird über einen vom Nutzer angelegten Text-Helfer geteilt; ohne Helfer und bei
+  Fremdstarts gilt der Rückfall ohne „Nächster"; Status je Raum nur offen/läuft/erledigt plus
+  Gesamtfortschritt.
+- **Annahme:** Ein Text-Helfer hat eine begrenzte Länge (in HA höchstens 255 Zeichen); bei vielen Räumen
+  reicht sie ggf. nicht (AC-64). Die kompakte Darstellung des Auftrags klärt der Architect.
+- **Annahme:** Ein Lauf beginnt mit dem Wechsel in einen reinigenden Zustand; ein Plan gehört zum Lauf,
+  wenn sein Startzeitpunkt kurz vor diesem Wechsel liegt. Toleranz klärt der Architect.
+- **Annahme:** „Erledigt" wird aus dem Verlassen eines Raums abgeleitet; ein Raum, der nur kurz betreten
+  wird, kann fälschlich als erledigt gelten (siehe G-3 d).
+- **Annahme:** Ein Kartenbild enthält bereits die Roboterposition; „live" heißt: Aktualisierung im Takt
+  der Integration, keine eigenen Positionsabfragen. Das Referenzgerät meldet das Flag MAP nicht; das
+  Kartenbild kommt ohnehin aus der Image-Entität.
+- **Annahme:** Abhängigkeiten zwischen Einstellungen (AC-49) und die Wirkung von `smart_mode`/`custom`
+  (überschreiben sie andere Einstellungen?) ergeben sich aus der Integration; Klärung durch den Architect.
+- **Annahme:** Locate und Spot-Reinigung werden trotz gemeldeter Fähigkeit nicht angeboten; vom Nutzer
+  nicht ausdrücklich bestätigt.
+- **Annahme:** Mindest-HA-Version 2026.3; vom Nutzer nicht ausdrücklich bestätigt.
+- **Annahme:** Wiederholungen 1 bis 3, wie in der Roborock-App üblich.
+- Zwei Routinen-Buttons sind beim Nutzer nicht verfügbar; Routinen sind ohnehin nicht im Umfang.
