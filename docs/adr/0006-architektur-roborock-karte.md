@@ -1,0 +1,537 @@
+# ADR 0006: Architektur der Roborock-Karte (Struktur, Erkennung, Auftrags-Helfer, Spikes, Layout, Tests)
+
+- **Status:** Akzeptiert
+- **Datum:** 2026-12-20
+- **Spec:** docs/specs/roborock-card.md
+- **Design:** docs/design/roborock-card-ui.md (Mock-ups unter docs/design/mockups/roborock-card/)
+- **Bezug:** ADR 0003 (HA-E2E-Layer), ADR 0004 (Stack, HACS), ADR 0005 (Designsprache)
+
+## Kontext
+
+Die Spec beschreibt eine einzige Karte für Roborock-Geräte der Core-Integration, ausgeliefert in fünf
+Releases (v0.1 bis v0.5). Diese Anforderungen treiben die Architektur:
+
+- **Automatische Erkennung** aller Rollen ausgehend von der Vacuum-Entität, jede Rolle im Editor
+  überschreibbar (AC-6 bis AC-8). Das Dock ist ein eigenes Gerät.
+- **Bedienelemente nach Fähigkeiten** (`supported_features`, Optionslisten), nie fest verdrahtet
+  (AC-11 bis AC-13, AC-44 bis AC-48).
+- **Geteilter Reinigungsauftrag** über einen optionalen `input_text`-Helfer, geräteübergreifend gleich
+  dargestellt (AC-62 bis AC-87). Ohne Helfer gilt ein Rückfall aus dem Verlauf von „Aktueller Raum“.
+- **Spike-Gates** G-1 bis G-3 klären Plattformverhalten, das nur am echten Gerät prüfbar ist.
+- **Responsives Layout nach Containerbreite** mit vier Größenklassen (Design: < 320, 320–479,
+  480–799, ≥ 800 px) und Größenangaben für das Abschnitts-Raster (AC-20, AC-21, AC-84, AC-85).
+- **Wartbarkeit:** Jede Release-Stufe ist einzeln testbar, gegen ein simuliertes HA ohne echte Tokens.
+- **Stack (ADR 0004):** Lit, TypeScript strict, Vite, Vitest, Biome; neue Abhängigkeiten nur mit
+  Begründung; genau eine Karte unter `cards/`.
+
+### Geprüfte Plattformfakten (Quellcode HA Core und Frontend, Stand `dev`, 2026-12-20)
+
+| Fakt | Quelle | Folge |
+|---|---|---|
+| `roborock.get_maps` ist mit `SupportsResponse.ONLY` registriert. V1 liefert `{"maps": [{flag, name, rooms: {segment_id: name}}]}`. | `roborock/services.py`, `roborock/vacuum.py` | Räume per Service-Aufruf mit Antwort. |
+| `app_segment_clean` erwartet `params: [{segments: [...], repeat: 1–3}]`. | HA-Doku Roborock | Format für AC-38. |
+| `vacuum/get_segments` (Websocket) ist **admin-only** und verlangt `CLEAN_AREA`. | `vacuum/websocket.py` | Taugt nicht als allgemeine Raumquelle. |
+| Das Frontend-Objekt `hass` hat `entities` (mit `device_id`, `platform`, `translation_key`) und `devices` (Typ mit `identifiers`, `via_device_id`, `name`). | Frontend `types.ts`, `entity_registry.ts`, `device_registry.ts` | Erkennung ohne eigenen Websocket-Aufruf. |
+| `hass.callService(domain, service, data, target, notifyOnError, returnResponse)` liefert `{context, response}`. | Frontend `types.ts` | `get_maps` aus der Karte aufrufbar. |
+| Dock-Gerät: Identifier `(roborock, "<duid>_dock")`, Name `"<Gerätename> Dock"`, **kein `via_device`**. Vacuum-Gerät: Identifier `(roborock, "<duid>")`. | `roborock/coordinator.py`, `roborock/models.py` | Die Zuordnung zum Dock läuft über den Identifier. |
+| Translation-Keys (V1): Sensoren `status`, `vacuum_error`, `clean_percent`, `current_room`, `dock_error`, `*_time_left`, `cleaning_time`, `total_cleaning_*`; Akku ohne Key, nur `device_class: battery`. Selects: `selected_map`, `cleaning_mode`, `mop_mode`, `mop_intensity`. Q7 nutzt `q7_status`. | `roborock/sensor.py`, `roborock/select.py` | Rollen per `translation_key`. |
+| V1 legt **je Karte eine Image-Entität** an, ohne `translation_key`; ihr Name ist der Kartenname bzw. `Map <flag>`. Die Optionen des Selects „Ausgewählte Karte“ sind ebenfalls Kartennamen. | `roborock/image.py`, `roborock/select.py` | Bild und Karte lassen sich nur über den Namen zuordnen. |
+| `input_text`: Vorgabe `max = 100`, Obergrenze 255. `set_value` mit unzulässiger Länge **wirft keinen Fehler**, sondern loggt nur eine Warnung und lässt den Wert unverändert. | `input_text/__init__.py`, `input_text/entity.py` | Die Karte muss die Länge vor dem Schreiben selbst prüfen. |
+| Verlauf: Websocket `history/history_during_period` mit `entity_ids`, `start_time`, `minimal_response`, `no_attributes`; komprimierte Schlüssel `s`, `lc`, `lu`. | Frontend `data/history.ts` | Eine Abfrage je Lauf. |
+| `getGridOptions()`: `columns`, `rows`, `min_columns`, `max_columns`, `min_rows`, `max_rows`; 12-Spalten-Raster. | contributors.home-assistant.io, Custom Card | Größenangaben für AC-21. |
+| `getConfigForm()` wird vom Karteneditor genutzt, wenn **kein** `getConfigElement()` existiert. Selektoren erlauben `filter: [{integration, domain}]`. | Community-Belege (Issues und PRs, siehe Quellen); nicht in der offiziellen Doku gefunden | Formular-Editor ohne eigenes Element. |
+
+### Ungeprüfte Annahmen (ausdrücklich offen)
+
+- **U-1:** `hass.devices[...].identifiers` ist auch für **Nicht-Admin-Nutzer** befüllt. Der Typ sagt ja,
+  der Zugriff wurde nicht geprüft. Prüfung: Spike G-1f.
+- **U-2:** `getGridOptions` akzeptiert `rows: "auto"`. Prüfung: Inkrement 6, im E2E-Lauf.
+- **U-3:** Dock-Aktionen (Absaugen, Wischpad waschen, Trocknen) sind **Buttons** (Spec) oder
+  **Switches** (HA-Doku nennt Switches). Keine Festlegung jetzt; Prüfung vor v0.5, Spec bei Bedarf
+  anpassen (Entscheidung des Nutzers).
+- **U-4:** `get_maps` liefert die Antwort im Frontend unter dem Schlüssel der Entität
+  (`response["vacuum.robert"].maps`) oder direkt (`response.maps`). Die Karte akzeptiert beides; die
+  genaue Form klärt G-1a.
+- **U-5:** `input_text` stellt `max` als Zustandsattribut bereit (die Attributkonstanten `ATTR_MAX` und
+  `ATTR_MIN` existieren, die Ausgabe am Helfer ist nicht geprüft). Prüfung: Spike G-3f.
+- **U-6:** `ha-form` unterstützt `type: "expandable"` mit verschachteltem Namen (für `entities.*`).
+  Rückfall: flache Schlüssel (siehe Entscheidung 2).
+- **U-7:** `hass.connected` meldet eine unterbrochene Verbindung (Offline-Verhalten der Spec).
+  Rückfall: nur `unavailable` je Entität auswerten.
+
+## Entscheidung 1: Komponentenstruktur
+
+### Optionen
+
+**1A: Monolith.** Ein LitElement mit Hilfsfunktionen in derselben Datei.
+- Vorteile: am wenigsten Dateien, schnell für v0.1.
+- Nachteile: Ab v0.3 (Lauf-Auswertung, Sequenzen) wird die Datei unübersichtlich. Logik ist nur über
+  das DOM testbar, Tests werden langsam und spröde.
+- Aufwand: S für v0.1, wachsend bis XL.
+- Risiko: Refactoring mitten im Projekt.
+
+**1B: Reiner Kern, dünner HA-Adapter, Lit-Ansichten mit View-Models.** Kein Store.
+- Vorteile: Die Kernlogik (Flags, Erkennung, Codec, Lauf-Auswertung, Sequenzer) sind reine Funktionen
+  mit Referenzdaten. Ansichten sind dumm und erhalten fertige Werte. Async-Ressourcen (Räume, Verlauf,
+  laufende Aktionen) laufen über Lits eingebaute `ReactiveController`, ohne neue Abhängigkeit.
+- Nachteile: mehr Dateien; Disziplin nötig, damit keine HA-Aufrufe in Ansichten landen.
+- Aufwand: M.
+- Risiko: gering.
+
+**1C: Store-Bibliothek** (z. B. `@lit/context`, MobX, nanostores).
+- Vorteile: zentraler Zustand.
+- Nachteile: neue Laufzeitabhängigkeit ohne Bedarf. `hass` ist bereits eine unveränderliche Quelle, die
+  HA bei jeder Änderung neu setzt.
+- Aufwand: M.
+- Risiko: Bundle wächst, Doppelzustand.
+
+### Entscheidung
+
+Gewählt: **1B.** Kein neues Paket unter `packages/`: Es gibt genau eine Karte, nichts wird zweimal
+gebraucht. `@factory/ha-e2e` bleibt die einzige Paketnutzung.
+
+### Modulzuschnitt (`cards/roborock/`, erzeugt mit `pnpm new:card roborock`, Element `roborock-card`)
+
+| Ort | Verantwortung |
+|---|---|
+| `src/index.ts` | Registrierung des Elements und Eintrag in `window.customCards` (Name, Beschreibung, `preview: true`). |
+| `src/roborock-card.ts` | Wurzel: `setConfig`, `hass`, `getStubConfig`, `getConfigForm`, `getGridOptions`, `getCardSize`. Löst Rollen auf, baut View-Models, verteilt Ereignisse an Controller. `shouldUpdate` rendert nur bei Änderung einer **aufgelösten** Entität (Verallgemeinerung des Template-Musters). |
+| `src/config.ts` | Validierung mit verständlichen Meldungen (AC-1 bis AC-3, AC-63). |
+| `src/editor-schema.ts` | Schema für `getConfigForm` mit Hilfetexten. |
+| `src/core/features.ts` | Feature-Flags als Bitmaske, unbekannte Bits ignorieren (AC-11 bis AC-13). |
+| `src/core/resolve-entities.ts` | Rollenauflösung aus `hass.entities`, `hass.devices`, `hass.states` plus Überschreibungen (Entscheidung 2). |
+| `src/core/actions.ts` | Sichtbarkeit (Flags) und Aktivierung (Zustand) je Aktion, Hauptaktion Start, Pause oder Fortsetzen (AC-14 bis AC-17). |
+| `src/core/format.ts` | `unknown`/leer → „–“, Rohwerte lesbar, Einheiten. |
+| `src/core/rooms.ts` | `get_maps`-Antwort → `{flag, name, rooms[]}`; Zuordnung Bild ↔ Karte (v0.2/v0.3). |
+| `src/core/job-codec.ts` | Kodieren und Dekodieren des Auftrags, Längenprüfung (Entscheidung 3). |
+| `src/core/run-correlation.ts` | Gehört der Plan zum Lauf? Lauf-Grenzen aus dem Verlauf. |
+| `src/core/run-tracker.ts` | Reiner Reducer: Plan oder kein Plan plus Ereignisfolge → Status je Raum, Nächster, Abweichung, Abschluss oder Abbruch (AC-68 bis AC-80). |
+| `src/core/settings.ts` | Optionen und Bezeichnungen für Saugstärke und Selects, Abhängigkeiten (AC-42 bis AC-50). |
+| `src/core/sequencer.ts` | Zustandsautomat der Einzelläufe (v0.4, AC-52/53). |
+| `src/core/maintenance.ts` | Restzeiten, „fällig“, Statistik (v0.5). |
+| `src/ha/services.ts` | Dünne Hüllen um `hass.callService`: Vacuum-Aktionen, `send_command`, `select_option`, `set_fan_speed`, `input_text.set_value`, später Switch und Button. |
+| `src/ha/maps.ts`, `src/ha/history.ts` | `get_maps` mit `returnResponse`; `history/history_during_period` über `hass.callWS`. |
+| `src/controllers/*.ts` | `ActionController` (Wartezustand, Schutz gegen Doppelauslösung, Fehlerrückmeldung, AC-19), `RoomsController` (Laden bei Bedarf, Kartenwechsel, Neu laden), `RunController` (Helfer lesen, Verlauf einmal laden, danach Live-Ereignisse anhängen), `SequenceController` (v0.4). |
+| `src/ui/*.ts` | Ansichten ohne `hass`: `status-header`, `error-banner`, `control-bar`, `map-view`, `room-picker`, `job-list`, `settings-panel`, `maintenance-panel`, `styles.ts` (Tokens nach Design). Kommunikation nach oben über `CustomEvent`s. Elementnamen mit Präfix `roborock-card-`, Registrierung geschützt gegen doppeltes `define`. |
+| `src/i18n.ts` | Eigene Texte der Karte (de, en als Rückfall). Zustände und Optionen lokalisiert über `hass.formatEntityState` bzw. `hass.formatEntityAttributeValue`; fehlt eine Übersetzung, wird der Rohwert lesbar angezeigt. |
+
+**Abhängigkeiten:** keine neuen. Die Umordnung (AC-37) läuft über Auf/Ab-Tasten statt einer
+Drag-and-Drop-Bibliothek. Das ist per Tastatur bedienbar und erfüllt die 44-px-Touch-Ziele.
+
+## Entscheidung 2: Entitätserkennung und Editor
+
+### Optionen
+
+**2A: `hass.entities`, `hass.devices` und `hass.states` (synchron, live).**
+- Vorteile: Die Daten liegen bereits im Frontend und sind ohne eigene Abfrage aktuell. Sie enthalten
+  `platform` und `translation_key`, die Erkennung ist damit sprachunabhängig.
+- Nachteile: Anzeigedaten ohne `unique_id` und `original_name`. Für Nicht-Admins ungeprüft (U-1).
+- Aufwand: S.
+
+**2B: Websocket `config/entity_registry/list` und `config/device_registry/list`.**
+- Vorteile: vollständige Einträge.
+- Nachteile: zusätzliche asynchrone Ladephase, eigener Cache und keine Live-Aktualisierung. Der
+  Admin-Zugriff ist ungeprüft.
+- Aufwand: M.
+
+**2C: Heuristik über Entitäts-IDs und Namen** (`sensor.<gerät>_battery`).
+- Vorteile: keine Registerdaten nötig.
+- Nachteile: Umbenennen und andere Sprachen brechen die Erkennung, und fremde Geräte können getroffen
+  werden. Das widerspricht dem Randfall „niemals fremde Entitäten“.
+- Aufwand: S.
+- Risiko: hoch.
+
+### Entscheidung
+
+Gewählt: **2A.** Ankerpunkt der Konfiguration ist die Vacuum-Entität (`entity`), nicht eine
+Geräte-ID. Das Gerät ergibt sich aus `hass.entities[entity].device_id`. Damit gibt es nur einen
+Pflichtwert, und die Startkonfiguration (AC-4) braucht nur `entity`.
+
+**Konfiguration:**
+
+```yaml
+type: custom:roborock-card
+entity: vacuum.robert              # Pflicht, Domäne vacuum
+entities:                          # optional, Überschreibung je Rolle
+  battery: sensor.robert_akku
+job_helper: input_text.robert_auftrag   # optional, Domäne input_text (AC-62, AC-63)
+```
+
+Rollen: `status`, `battery`, `error`, `progress`, `current_room`, `selected_map`, `map_image`,
+`cleaning_mode`, `mop_mode`, `mop_intensity` sowie ab v0.5 Verbrauchsmaterial, Statistik, `dock_error`
+und `dnd`. Unbekannte Schlüssel oder falsche Typen führen zu einer Meldung mit Optionsnamen (AC-3).
+
+**Algorithmus** (reine Funktion, deterministisch):
+
+1. Vacuum-Gerät `V` = `device_id` der Entität. Fehlt die Entität: Konfigurationsfehler mit Hinweis
+   auf den Editor (Randfall „entfernt oder umbenannt“).
+2. `duid` = zweiter Wert des Identifiers `["roborock", …]` von `V`. Dock-Gerät `D` = das Gerät mit dem
+   Identifier `["roborock", duid + "_dock"]`. Rückfall bei fehlenden Identifiern (U-1): Gerät, dessen
+   `name` gleich `V.name + " Dock"` ist und das dieselben `config_entries` hat. Gibt es kein Dock, fehlen
+   die Dock-Bereiche ohne Meldung.
+3. Kandidaten sind Entitäten mit `device_id ∈ {V, D}` und `platform === "roborock"`. Andere Geräte werden
+   nie betrachtet.
+4. Die Rolle ergibt sich aus Domäne und `translation_key`, mit einer Liste von Schlüsseln je Rolle
+   (z. B. `status` ← `status`, `q7_status`). Ausnahme Akku: Domäne `sensor` plus
+   `hass.states[id].attributes.device_class === "battery"`. Bei mehreren Treffern gewinnt die
+   alphabetisch erste Entitäts-ID.
+5. Überschreibungen gewinnen immer. Existiert die überschriebene Entität nicht, entfällt der Bereich
+   mit Hinweis statt eines Absturzes (AC-18).
+6. Kartenbilder sind alle `image`-Entitäten von `V`. Das Bild zur ausgewählten Karte ist der Name, der
+   dem Select-Zustand entspricht (`friendly_name` endet auf `" " + Kartenname` bzw. ist gleich dem
+   Kartennamen). Gibt es nur ein Bild, wird es direkt genommen; ohne Treffer das erste Bild mit
+   Hinweis. Die Überschreibung `map_image` erzwingt ein festes Bild.
+
+**Editor:** `getConfigForm()` statt eines eigenen Editor-Elements.
+
+- **Feld `entity`:** Entitätsselektor mit `filter: [{integration: "roborock", domain: "vacuum"}]`
+  (AC-8; „Gerät bzw. Vacuum-Entität“ ist damit erfüllt, die Vorschau aktualisiert HA selbst).
+- **Aufklapper „Erkannte Entitäten überschreiben“:** je Rolle ein Selektor mit Filter `integration`
+  und `domain`. Leer bedeutet automatisch (Hilfetext); eine gesetzte Überschreibung bleibt in der
+  Konfiguration (AC-7).
+- **Feld `job_helper`:** Entitätsselektor auf `input_text` mit Hilfetext (Zweck, einmal anlegen,
+  `max` auf 255 empfohlen) (AC-62).
+- **Rückfall bei U-6:** flache Schlüssel `<rolle>_entity` statt `entities.<rolle>`. Das wäre ein
+  Nachtrag zu diesem ADR.
+- **Verworfen:** ein eigenes Editor-Element, das erkannte Werte anzeigt. Mehr Code, und `ha-form`
+  wird nachgeladen; die ACs verlangen die Anzeige erkannter Werte nicht.
+
+## Entscheidung 3: Teilen des Auftrags über `input_text`
+
+### Optionen
+
+**3A: Kompaktes Textformat nur mit IDs:** `1|<mapFlag>|<epochSek>|<repeat>|<id>,<id>,…`
+(Beispiel `1|0|1766230000|2|16,17,18,19`, 28 Zeichen).
+- Vorteile: passt in die Vorgabe `max = 100`, auch bei 20 Räumen und mehr. Die Versionsnummer steht
+  vorn. Keine personenbezogenen Namen im Helfer.
+- Nachteile: Der Betrachter braucht die Raumnamen aus `get_maps`. Er lädt sie ohnehin für die Chips;
+  scheitert das, erscheint „Raum 16“.
+- Aufwand: S.
+
+**3B: JSON mit Namen** (`{"v":1,"m":0,"t":…,"r":2,"s":[[16,"Küche"],…]}`).
+- Vorteile: in sich geschlossen.
+- Nachteile: Schon bei 4 bis 6 Räumen über 100 Zeichen, der Nutzer muss `max` erhöhen. Ab etwa 12
+  Räumen reichen auch 255 Zeichen nicht.
+- Aufwand: S.
+
+**3C: Mehrere Helfer oder ein anderer Speicher** (z. B. `input_select`, Attribute).
+- Nachteile: mehr Einrichtung, außerhalb der Spec. Verworfen.
+
+### Entscheidung
+
+Gewählt: **3A.**
+
+- **Dekodierung:** streng. Falsche Version, Feldanzahl, Zahlen, leere Liste oder Repeat außerhalb
+  1–3 ergeben „ungültig“ und damit den Rückfall ohne Absturz (AC-79).
+- **Länge (AC-64):** Vor dem Start wird `kodiert.length` gegen `attributes.max` des Helfers geprüft
+  (fehlt das Attribut: 100, siehe U-5). Passt der Text nicht, wird nicht geschrieben, sondern trotzdem
+  gestartet, mit Hinweis „Auftrag kann nicht geteilt werden (Helfer zu kurz)“. Grund: HA verwirft zu
+  lange Werte stumm.
+- **Reihenfolge (AC-65, AC-66):** erst `input_text.set_value`, dann `app_segment_clean`. Ein
+  fehlgeschlagener Schreibaufruf blockiert den Start nicht und erzeugt einen Hinweis.
+- **Zuordnung zu einem Lauf (AC-78):** Ein Lauf beginnt beim ersten Wechsel aus `docked`/`idle` nach
+  `cleaning`. `paused` und `returning` gehören zum Lauf. Er endet bei `docked` oder `idle`, falls
+  zuvor `cleaning` war. Ein Plan gehört zum Lauf, wenn gilt:
+  - `start_lauf − 30 s ≤ t_plan ≤ start_lauf + 120 s` (Toleranz für Cloud-Latenz und Uhrabweichung
+    zwischen Browsern),
+  - `mapFlag` entspricht der ausgewählten Karte,
+  - und kein anderer Laufbeginn liegt zwischen `t_plan` und `start_lauf`.
+  Sonst gilt der Rückfall (Fremdstart über App oder Automation, veralteter Plan).
+- **Verlauf:** eine Abfrage `history/history_during_period` für `[vacuum, current_room]` mit
+  `minimal_response` und `no_attributes`, Start bei `min(t_plan, last_changed des Vacuum) − 60 s`.
+  Findet sich kein Laufbeginn im Fenster, wird es einmalig um 6 h erweitert. Danach werden Ereignisse
+  live aus `hass` angehängt, ohne neue Abfrage. Schlägt der Verlauf fehl: AC-80.
+- **Status je Raum:** Der Reducer in `run-tracker.ts` erzeugt ihn aus Plan und Ereignisfolge. Gleiche
+  Eingaben auf Gerät A und B ergeben gleiche Ausgaben (AC-67). Den Abschluss bestimmt die
+  Ereignisfolge:
+  - „Abgeschlossen“: Der Lauf endet über `returning` → `docked` ohne `error`/`idle`.
+  - „Abgebrochen“: alle anderen Enden. Die genauen Zustandsfolgen klärt G-3e.
+- **Gleichzeitige Starts:** Es gilt der zuletzt geschriebene Plan; die Anzeige folgt dem Helfer.
+- **Erweiterungspunkt:** Formatversion `2` für Sequenzen aus v0.4 (siehe Entscheidung 4,
+  Sequenzer); Version 1 bleibt lesbar.
+
+## Entscheidung 4: Spike-Gates G-1 bis G-3 und Einzelläufe
+
+### Optionen zum Zeitpunkt der Spikes
+
+**4A: Alle Spikes vorab.**
+- Nachteile: blockiert v0.1 und v0.2, obwohl diese nichts davon brauchen.
+
+**4B: Spikes kurz vor dem jeweiligen Release, als Protokoll am echten Gerät.** Die Rückfälle liegen
+hinter Adapter-Schnittstellen (`ha/maps.ts`, `core/run-tracker.ts`, `core/sequencer.ts`).
+- Vorteile: Nichts wird blockiert, Ergebnisse fließen genau dort ein, wo sie gebraucht werden.
+- Nachteile: Spätere Präzisierung der ACs ist möglich.
+
+**4C: Spiken während der Implementierung.**
+- Nachteile: Tests würden gegen Vermutungen geschrieben. Widerspricht „Test first gegen ACs“.
+
+### Entscheidung
+
+Gewählt: **4B.**
+
+- **G-1 und G-3:** laufen parallel zu v0.2 und sind vor Inkrement 9 abgeschlossen.
+- **G-2:** vor Inkrement 17 („je Raum“ in v0.4).
+- **Durchführung:** Der Nutzer führt das Protokoll im Anhang am echten Gerät aus. Die Ergebnisse
+  stehen als Nachtrag in diesem ADR, betroffene ACs werden in der Spec präzisiert.
+
+**Rückfälle:**
+- **G-1, Räume nicht aus der Karte abrufbar:** `vacuum/get_segments` nur für Admins (Hinweis für
+  andere Nutzer). Geht auch das nicht, braucht es einen Spec-Nachtrag (z. B. Räume in der
+  Konfiguration).
+- **G-1, `repeat` wirkungslos:** Der Wiederholungsregler entfällt (Spec-Nachtrag).
+- **G-3a, Integration liefert die Raumliste des Auftrags:** Sie ergänzt den Helfer, auch für
+  Fremdstarts.
+- **G-3b, Roboter ändert die Reihenfolge:** AC-73 bleibt („abweichend“), der Leerzustand der Chips
+  erklärt die App-Einstellung.
+- **G-3c und G-3d:** Die Regeln für AC-75 und die Namenszuordnung werden präzisiert.
+- **G-2, nicht in einem Lauf möglich** (erwartet): Einzelläufe nach AC-52/53.
+
+**Einzelläufe (AC-52/53), Entscheidung des Nutzers vom 2026-12-20: Option (a).**
+
+- **Wer steuert:** Die Karte auf dem **startenden Gerät** steuert die Folge. Ein `SequenceController`
+  setzt die Einstellungen, startet den Raum, wartet auf das Laufende und startet den nächsten Raum.
+- **Hinweis:** Sichtbar während der Folge: „Diese Ansicht geöffnet lassen, bis alle Räume erledigt
+  sind“.
+- **Andere Geräte:** zeigen nur an, über den Helfer (Format 2 mit Kennzeichen „Folge“).
+- **Abbruch:** Stop, Fehler oder Schließen des Tabs. Danach startet die Karte keine weiteren Räume,
+  ausgelassene Räume bleiben „offen“ bzw. werden benannt (AC-53).
+- **Verworfen:** (b) HA-Skript oder Blueprint (zusätzliche Einrichtung) und (c) Verzicht auf
+  Einstellungen je Raum.
+
+## Entscheidung 5: Responsives Layout
+
+### Optionen
+
+**5A: `@container` auf `ha-card` (`container-type: inline-size`), nur CSS.** Breakpoints 320, 480 und
+800 px wie im Design.
+- Vorteile: richtet sich nach der Kartenbreite (Spec), ohne JS und ohne Neurendern. Das Template nutzt
+  es bereits (`cqi`).
+- Nachteile: In happy-dom nicht prüfbar.
+
+**5B: `ResizeObserver` plus Größenklasse als Attribut.**
+- Vorteile: in Vitest testbar.
+- Nachteile: JS-Logik, Neurendern bei jeder Größenänderung, Flackern beim ersten Rendern.
+
+**5C: Media-Queries.**
+- Nachteile: fragen die Fenster-, nicht die Kartenbreite ab. Widerspricht der Spec. Verworfen.
+
+### Entscheidung
+
+Gewählt: **5A.**
+
+- **Kompaktklasse (< 320 px):** blendet per CSS auf die Kurzfassung (AC-85) und Symboltasten mit
+  `aria-label` um.
+- **Ab v0.2:** reserviert das Kartenbild die Fläche über `aspect-ratio` (AC-26).
+- **`getGridOptions()`:** `{ columns: 12, min_columns: 6, rows: "auto", min_rows: 2 }`. Bei
+  ungültigem `rows: "auto"` (U-2) wird `rows` weggelassen, das ist die HA-Vorgabe.
+- **`min_columns: 6`:** entspricht etwa 250 px und ist damit die Kompaktklasse. Schmaler ist nicht
+  sinnvoll bedienbar.
+
+## Entscheidung 6: Teststrategie und Mock-HA
+
+### Optionen zum Mock-HA
+
+**6A: YAML-Template-Entitäten in `dev/homeassistant/config/configuration.yaml`, Karte im E2E mit
+vollständigen Überschreibungen (`entities:`).**
+- Vorteile: kein neuer Code außerhalb des Stacks, passt zu ADR 0003.
+- Nachteile: Die Entitäten haben `platform: template`. Erkennung, `get_maps` und Segmentreinigung sind
+  im E2E nicht prüfbar.
+
+**6B: Fake-Integration `roborock` in Python unter `custom_components`.**
+- Vorteile: höhere Treue.
+- Nachteile: neue Sprache, überschreibt die Core-Integration in der Dev-Instanz, eigener
+  Wartungsaufwand.
+
+### Entscheidung (Nutzer, 2026-12-20)
+
+Gewählt: **6A**, ergänzt durch eine **Abnahme am echten Gerät je Release** (Checkliste in der
+Abnahme-Runde des Reviews).
+
+| Schicht | Prüft | Werkzeug |
+|---|---|---|
+| Unit (Kern) | Flags inkl. 30524 und fehlendem Attribut; Rollenauflösung mit Fixture der Register von `robert`, zweitem Gerät und fehlendem Dock; Codec inkl. Länge, Version und ungültiger Daten; Zuordnung Plan ↔ Lauf; Reducer mit simulierten Verläufen (Reihenfolge, Abweichung, Durchfahrt, Wiederholung, Pause, Stop, Fehler, ohne Verlauf); `get_maps`-Parser (beide Antwortformen, U-4); Einstellungen inkl. unbekannter Werte; Sequenzer | Vitest |
+| Komponente | Wurzelkarte und Ansichten in happy-dom mit Fake-`hass` (`callService`/`callWS` als Spies): sichtbare Texte, Rollen, `aria-*`, deaktivierte Tasten, genau ein Aufruf je Aktion, Fehlerrückmeldung, Ladezustände, `aria-live` | Vitest |
+| HA-E2E | Laden in echter HA 2026.12.2, Kartenwähler, Live-Update, Theme hell und dunkel, Kontrast, Fokus, Breiten (Größenklassen), Editor-Vorschau. Die Karte nutzt Überschreibungen auf Template-Entitäten: `vacuum.robert` (Template-Vacuum, Zustand aus `input_select`), Template-Sensoren für Status, Akku, Fortschritt, Fehler und aktuellen Raum, Template-Select für die Karte, Template-Image mit lokaler Datei unter `/local/`, `input_text.robert_auftrag` (max 255) | `@factory/ha-e2e` (ADR 0003) |
+| Abnahme am echten Gerät | Erkennung ohne Überschreibung, Räume, Segmentreinigung, Auftrag auf zwei Geräten | manuell je Release |
+
+**Bewusst nicht getestet:**
+- Container-Queries in Vitest (nur E2E-Breiten).
+- Pixelvergleiche.
+- Die echte Roborock-Cloud.
+- Exakt `supported_features = 30524` im E2E (das Template-Vacuum leitet Flags aus den Aktionen ab;
+  30524 deckt der Unit-Test ab).
+- VoiceOver (manuell).
+
+## Konsequenzen
+
+**Einfacher:**
+- Die Kernlogik ist schnell und deterministisch testbar.
+- Neue Modelle (Q7, Q10) brauchen meist nur weitere Translation-Keys in der Rollentabelle.
+- Der Auftrag passt in einen Standardhelfer.
+
+**Schwerer:**
+- Die Zuordnung Bild ↔ Karte hängt an Namen; Umbenennen in der App kann sie stören. Gegenmittel: der
+  Rückfall „einziges Bild“ und die Überschreibung `map_image`.
+- Einzelläufe hängen an einem offenen Tab.
+- Die E2E-Tests decken die Erkennung nicht ab; das übernimmt die manuelle Abnahme.
+
+**Beobachten:**
+- Änderungen der Translation-Keys der Integration.
+- Uhrabweichung zwischen Browsern (Toleranzfenster).
+- Größe der Verlaufsabfrage bei langen Läufen.
+
+**Erweiterungspunkte:**
+- Rollentabelle (neue Keys und Rollen).
+- Formatversion des Auftrags.
+- Raumquelle hinter `ha/maps.ts`.
+- Weitere Ansichten unter `src/ui/`.
+
+**Später teuer:**
+- Mehrere Roboter je Karte (Konfiguration und Zustand sind auf ein Gerät zugeschnitten).
+- Tippen aufs Kartenbild (bräuchte Raumgrenzen, die `get_maps` nicht liefert).
+- Ein Server-seitiger Sequenzer.
+
+## Risiken
+
+1. **G-1 scheitert für Nicht-Admins oder liefert keine Antwort im Frontend.** Gegenmittel:
+   Adapter-Rückfall `vacuum/get_segments` (nur Admin) und Spec-Nachtrag.
+2. **U-1 (Identifier für Nicht-Admins).** Gegenmittel: Namens-Rückfall für das Dock.
+3. **Mehrdeutige Rollen bei künftigen Integrations-Versionen.** Gegenmittel: deterministische Wahl,
+   Überschreibung im Editor.
+4. **Fehlzuordnung Plan ↔ Lauf** bei sehr langsamem Start (> 120 s). Gegenmittel: Toleranz nach G-3
+   nachjustieren.
+5. **„Aktueller Raum“ bei Durchfahrten** (G-3d): Ein Raum kann fälschlich als erledigt gelten. Das ist
+   als Annahme der Spec akzeptiert.
+6. **U-3 (Dock-Aktionen):** Die v0.5-Planung kann sich ändern.
+
+## Umsetzungsreihenfolge
+
+Jedes Inkrement durchläuft `/tdd` und `/spec-review`. Release-Grenzen sind fett.
+
+**v0.1 Steuerung & Status**
+1. Gerüst per `pnpm new:card roborock`, Config-Validierung, `getStubConfig` (erste
+   Roborock-Vacuum-Entität), `customCards` (AC-1 bis AC-5, AC-63 nur Validierungsteil).
+2. Rollenauflösung im Kern mit Fixtures (AC-6, AC-18 Logik, Randfälle „mehrere Geräte“, „kein Dock“).
+3. Status-Ansicht: Status, Akku, Fortschritt, Fehlerbanner, nicht verfügbar (AC-9, AC-10, AC-17, AC-18).
+4. Steuerung: Flags, Aktivierung, Aufrufe, Wartezustand, Fehlerrückmeldung, Tastatur (AC-11 bis AC-16,
+   AC-19, AC-22).
+5. Editor über `getConfigForm` mit Überschreibungen (AC-7, AC-8).
+6. Layout `@container`, `getGridOptions`, E2E-Entitäten und `ha-e2e.config.json`, Theme und Kontrast
+   (AC-20, AC-21, AC-23; U-2 prüfen). **→ Release v0.1**
+
+**v0.2 Karte** (parallel: Spike G-1 und G-3 durch den Nutzer)
+7. Kartenbild: Anzeige, Alternativtext, Live-Update, Laden, leer oder Fehler, keine
+   Positionsabfrage (AC-24 bis AC-27, AC-32).
+8. Kartenwahl, Zuordnung Bild ↔ Karte, Sperre während der Reinigung, aktueller Raum (AC-28 bis
+   AC-31). **→ Release v0.2**
+
+**v0.3 Raumreinigung** (nach dem Nachtrag G-1 und G-3)
+9. Räume laden (`get_maps`), Chips, Leerzustand, Neu laden, Kartenwechsel, Flag SEND_COMMAND (AC-33
+   bis AC-35, AC-40).
+10. Auswahl, Reihenfolge, Wiederholungen, Start, Zurücksetzen (AC-36 bis AC-39, AC-41).
+11. Auftrags-Codec, Helferfeld im Editor, Schreiben vor dem Start, Längen- und Fehlerfall (AC-62 bis
+    AC-66).
+12. Lauf-Reducer und Zuordnung Plan ↔ Lauf, nur Kern (AC-68 bis AC-76, AC-78, AC-79).
+13. `RunController`: Verlauf laden, Rückfall, Live-Ereignisse, geräteübergreifend (AC-67, AC-77,
+    AC-80, AC-83).
+14. Auftragsliste: Größenklassen, Lade- und Leerzustände, Barrierefreiheit (AC-81, AC-82, AC-84 bis
+    AC-87). **→ Release v0.3**
+
+**v0.4 Reinigungseinstellungen**
+15. Selects Reinigungsmodus, Wisch-Modus, Wisch-Intensität mit Abhängigkeiten (AC-42, AC-43, AC-49,
+    AC-50).
+16. Saugstärke aus `fan_speed_list` (AC-44 bis AC-48). *(Danach Spike G-2.)*
+17. Einstellungen je Raum: entweder in einem Lauf (AC-51) oder Sequenzer im Kern plus
+    `SequenceController` mit Hinweis „geöffnet lassen“ (AC-52, AC-53); Auftragsformat 2.
+    **→ Release v0.4**
+
+**v0.5 Wartung & Komfort** (vorher U-3 klären, Spec ggf. anpassen)
+18. Verbrauchsmaterial, Statistik, Wartungshinweis, Einklappen (AC-54 bis AC-56, AC-61).
+19. Dock-Zustände, Dock-Aktionen, DND (AC-57 bis AC-60). **→ Release v0.5**
+
+## Anhang: Spike-Protokoll G-1 bis G-3
+
+Ausführung durch den Nutzer am echten Gerät (`vacuum.robert`), in den Entwicklerwerkzeugen unter
+Aktionen bzw. Zustände. Raum-IDs aus G-1a einsetzen. Die Ergebnisse trägt der Architekt als Nachtrag
+„Spike-Ergebnisse“ unter diesem Anhang ein (je Punkt: Ergebnis, Folge für ACs).
+
+**G-1 Räume und Segmentreinigung (vor Inkrement 9)**
+
+- **G-1a Antwortform von `get_maps`:** Ist die Antwort nach Entität geschlüsselt? Stimmen `flag`,
+  `name` und `rooms` (U-4)? Sind alle Räume benannt?
+  ```yaml
+  action: roborock.get_maps
+  target:
+    entity_id: vacuum.robert
+  ```
+- **G-1b Aufruf aus dem Frontend:** In der Browser-Konsole eines Dashboards ausführen, einmal als
+  Admin und einmal als Nicht-Admin. Erwartet: ein Objekt mit `response`.
+  ```js
+  await document.querySelector("home-assistant").hass.callService(
+    "roborock", "get_maps", {}, { entity_id: "vacuum.robert" }, false, true)
+  ```
+- **G-1c Wiederholungen wirksam:** Werden zwei Durchgänge gefahren (App-Verlauf bzw. Dauer)?
+  ```yaml
+  action: vacuum.send_command
+  target:
+    entity_id: vacuum.robert
+  data:
+    command: app_segment_clean
+    params:
+      - segments: [16]
+        repeat: 2
+  ```
+- **G-1d Fehlerfall:** `segments: [9999]` senden. Wirft der Aufruf einen Fehler oder bleibt er still?
+  Das ist relevant für AC-41.
+- **G-1e Bild ↔ Karte:** Für jede Karte notieren: Select-Option, `friendly_name` der Image-Entität und
+  `flag` aus G-1a.
+- **G-1f Register für Nicht-Admins (U-1):** In der Konsole als Nicht-Admin ausführen. Erwartet:
+  `[["roborock","<duid>"]]`.
+  ```js
+  const h = document.querySelector("home-assistant").hass;
+  h.devices[h.entities["vacuum.robert"].device_id].identifiers
+  ```
+
+**G-2 Einstellungen je Raum (vor Inkrement 17)**
+
+- **G-2a Raumweise Einstellungen der App:** In der App raumweise Einstellungen hinterlegen, dann
+  `vacuum.set_fan_speed` mit `custom` und `app_segment_clean` für zwei Räume aufrufen. Nutzt der
+  Roboter die raumweisen Werte der App?
+- **G-2b Befehle zum Setzen je Raum:** Nimmt `vacuum.send_command` Befehle zum Setzen raumweiser
+  Einstellungen an (z. B. `get_customize_clean_mode`; ungeprüft, ob die Integration sie durchreicht)?
+  Antwort und Wirkung notieren.
+- **G-2c Ergebnis:** Entweder (1) in einem Lauf möglich (AC-51) oder (2) Einzelläufe (AC-52). Zu (2)
+  zusätzlich messen: Dauer von `docked` nach `cleaning` und die Zustandsfolge zwischen zwei
+  Einzelläufen.
+
+**G-3 Auftrag und Lauf (vor Inkrement 12)**
+
+- **G-3a Auftragsdaten:** Während einer Segmentreinigung alle Attribute von `vacuum.robert` und den
+  Sensoren Status, Fortschritt und „Aktueller Raum“ notieren. Enthält ein Attribut die Raumliste des
+  Auftrags?
+- **G-3b Reihenfolge:** `segments` in untypischer Reihenfolge senden (z. B. [C, A, B]) und den Verlauf
+  von „Aktueller Raum“ notieren. Gibt es eine App-Einstellung zur Reihenfolge?
+- **G-3c Wiederholungen:** Zwei Räume mit `repeat: 2`. Fährt der Roboter A, A, B, B oder A, B, A, B?
+- **G-3d Durchfahrten und Namen:** Erscheinen Durchfahrtsräume in „Aktueller Raum“, und wie lange?
+  Stimmen die Werte des Sensors (Zustand und `options`) exakt mit den Namen aus G-1a überein?
+- **G-3e Zustandsfolgen:** Vacuum-Zustand und Status-Sensor jeweils für reguläres Ende, „Stop“ aus HA,
+  „Zum Dock“ mitten im Lauf, Fehler (z. B. Roboter anheben) und Pause/Fortsetzen. Grundlage für die
+  Erkennung von „Abgeschlossen“ und „Abgebrochen“ und für die Toleranz von 120 s (Zeit vom Aufruf bis
+  `cleaning`).
+- **G-3f Helfer:** `input_text.robert_auftrag` mit `max: 255` anlegen. Ist `max` als Attribut
+  sichtbar (U-5)? Was passiert bei `input_text.set_value` mit 300 Zeichen (Erwartung: kein Fehler,
+  Wert unverändert)? Darf ein Nicht-Admin schreiben?
+
+## Quellen
+
+- HA Core: `roborock/vacuum.py`, `roborock/services.py`, `roborock/sensor.py`, `roborock/select.py`,
+  `roborock/image.py`, `roborock/entity.py`, `roborock/coordinator.py`, `roborock/models.py`,
+  `vacuum/websocket.py`, `input_text/__init__.py`, `input_text/entity.py` (GitHub
+  `home-assistant/core`, Zweig `dev`, abgerufen 2026-12-20).
+- HA Frontend: `src/types.ts`, `src/data/entity/entity_registry.ts`,
+  `src/data/device/device_registry.ts`, `src/data/history.ts` (GitHub `home-assistant/frontend`,
+  Zweig `dev`).
+- https://www.home-assistant.io/integrations/roborock/ und
+  https://contributors.home-assistant.io/frontend/custom-ui/card/
+- `getConfigForm`: Community-Belege, z. B. https://github.com/tinkerologie/ha-unraid/issues/395
+  (nicht offiziell dokumentiert gefunden).
