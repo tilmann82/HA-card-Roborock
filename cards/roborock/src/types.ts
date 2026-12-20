@@ -1,0 +1,56 @@
+/** Minimaler Ausschnitt des Home-Assistant-Frontend-Typs `hass`, den diese Karte braucht. */
+export interface HassEntity {
+  entity_id: string;
+  state: string;
+  attributes: {
+    friendly_name?: string;
+    unit_of_measurement?: string;
+    [key: string]: unknown;
+  };
+}
+
+/** Eintrag der Entity-Registry, wie ihn das HA-Frontend in `hass.entities` bereitstellt. */
+export interface HassEntityRegistryEntry {
+  entity_id: string;
+  platform?: string;
+  device_id?: string | null;
+  translation_key?: string | null;
+}
+
+export interface Hass {
+  states: Record<string, HassEntity>;
+  entities?: Record<string, HassEntityRegistryEntry>;
+  language?: string;
+}
+
+/** Rollen, deren Entität sich per `entities` überschreiben lässt (ADR 0006). */
+export const ROLES = [
+  "status",
+  "battery",
+  "error",
+  "progress",
+  "current_room",
+  "selected_map",
+  "map_image",
+  "cleaning_mode",
+  "mop_mode",
+  "mop_intensity",
+  "dock_error",
+  "dnd",
+] as const;
+
+export type Role = (typeof ROLES)[number];
+
+export interface RoborockCardConfig {
+  type: string;
+  entity: string;
+  name?: string;
+  job_helper?: string;
+  entities?: Partial<Record<Role, string>>;
+}
+
+declare global {
+  interface Window {
+    customCards?: Array<{ type: string; name: string; description?: string; preview?: boolean }>;
+  }
+}

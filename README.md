@@ -90,4 +90,4 @@ Voraussetzung: Home Assistant ab Version 2026.12.0 und HACS.
 1. In HACS oben rechts das Menü öffnen und *Benutzerdefinierte Repositories* wählen.
 2. Die Adresse dieses Repos eintragen und als Kategorie **Dashboard** wählen.
 3. Die Karte in HACS suchen und installieren (herunterladen).
-4. Die Karte im Dashboard mit dem Typ `<PLATZHALTER: Kartentyp, setzt pnpm new:card>` einbinden.
+4. Die Karte im Dashboard mit dem Typ `custom:roborock-card` einbinden.

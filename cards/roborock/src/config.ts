@@ -1,0 +1,68 @@
+import { ROLES, type RoborockCardConfig, type Role } from "./types";
+
+const KNOWN_OPTIONS = ["type", "entity", "name", "job_helper", "entities"];
+
+const isRole = (key: string): key is Role => (ROLES as readonly string[]).includes(key);
+
+function requireDomain(option: string, value: unknown, domain: string): string {
+  if (typeof value !== "string") {
+    throw new Error(`'${option}' muss Text sein (Entität vom Typ ${domain})`);
+  }
+  if (!value.startsWith(`${domain}.`)) {
+    throw new Error(`'${option}' muss eine Entität vom Typ ${domain} sein, gefunden: ${value}`);
+  }
+  return value;
+}
+
+function validateEntities(value: unknown): Partial<Record<Role, string>> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("'entities' muss ein Objekt mit Rollen und Entitäts-IDs sein");
+  }
+  const result: Partial<Record<Role, string>> = {};
+  for (const [key, override] of Object.entries(value)) {
+    if (!isRole(key)) {
+      throw new Error(`Unbekannte Rolle in 'entities': ${key}`);
+    }
+    if (typeof override !== "string" || !override.includes(".")) {
+      throw new Error(`'entities.${key}' muss eine Entitäts-ID sein, z. B. sensor.beispiel`);
+    }
+    result[key] = override;
+  }
+  return result;
+}
+
+/** Prüft die YAML-/UI-Konfiguration und liefert verständliche Fehlermeldungen. */
+export function validateConfig(config: unknown): RoborockCardConfig {
+  if (typeof config !== "object" || config === null) {
+    throw new Error("Ungültige Konfiguration");
+  }
+  const options = config as Record<string, unknown>;
+  for (const key of Object.keys(options)) {
+    if (!KNOWN_OPTIONS.includes(key)) {
+      throw new Error(`Unbekannte Option: ${key}`);
+    }
+  }
+  if (options.entity === undefined || options.entity === "") {
+    throw new Error(
+      "Option 'entity' fehlt: bitte eine Staubsauger-Entität angeben, z. B. vacuum.robert",
+    );
+  }
+  if (options.type !== undefined && typeof options.type !== "string") {
+    throw new Error("'type' muss Text sein");
+  }
+  const result: RoborockCardConfig = {
+    type: options.type ?? "custom:roborock-card",
+    entity: requireDomain("entity", options.entity, "vacuum"),
+  };
+  if (options.name !== undefined) {
+    if (typeof options.name !== "string") throw new Error("'name' muss Text sein");
+    result.name = options.name;
+  }
+  if (options.job_helper !== undefined) {
+    result.job_helper = requireDomain("job_helper", options.job_helper, "input_text");
+  }
+  if (options.entities !== undefined) {
+    result.entities = validateEntities(options.entities);
+  }
+  return result;
+}

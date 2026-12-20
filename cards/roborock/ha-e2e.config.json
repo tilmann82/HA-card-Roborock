@@ -1,0 +1,18 @@
+{
+  "name": "roborock",
+  "entities": {
+    "main": "sensor.demo_raumtemperatur",
+    "driver": {
+      "id": "input_number.demo_temperature",
+      "initial": 21,
+      "changed": 25,
+      "expectedDisplay": "25"
+    },
+    "foreign": "input_boolean.demo_light"
+  },
+  "focusable": false,
+  "dashboard": {
+    "cards": [{ "type": "custom:roborock-card", "entity": "sensor.demo_raumtemperatur" }]
+  },
+  "picker": { "search": "Roborock", "name": "Roborock" }
+}

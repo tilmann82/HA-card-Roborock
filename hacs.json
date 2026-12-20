@@ -1,6 +1,6 @@
 {
-  "name": "<PLATZHALTER: Anzeigename, setzt pnpm new:card>",
-  "filename": "<PLATZHALTER: Dateiname, setzt pnpm new:card>",
+  "name": "Roborock",
+  "filename": "roborock-card.js",
   "hide_default_branch": true,
   "homeassistant": "2026.12.0"
 }

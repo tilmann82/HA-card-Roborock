@@ -134,7 +134,10 @@ describe("AC-14: workspace patterns and packages/", () => {
   });
 
   test("AC-14: packages/ holds only .gitkeep and ha-e2e", () => {
-    assert.deepEqual(readdirSync(join(ROOT, "packages")).sort(), [".gitkeep", "ha-e2e"]);
+    const OS_METADATA = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
+    const entries = readdirSync(join(ROOT, "packages")).filter((name) => !OS_METADATA.has(name));
+
+    assert.deepEqual(entries.sort(), [".gitkeep", "ha-e2e"]);
   });
 });
 

@@ -157,8 +157,29 @@ describe("AC-10: ADR status and numbering", () => {
     });
   }
 
-  test("AC-10: the ADRs are numbered consecutively from 0000 to 0005", () => {
-    assert.deepEqual(adrNumbers(), ["0000", "0001", "0002", "0003", "0004", "0005"]);
+  test("AC-10: the ADRs are numbered consecutively from 0000 without gaps", () => {
+    const numbers = adrNumbers();
+    const expected = numbers.map((_, index) => String(index).padStart(4, "0"));
+
+    assert.ok(numbers.length >= 6);
+    assert.deepEqual(numbers, expected);
+  });
+
+  test("AC-10: every file in docs/adr follows the NNNN-title.md format", () => {
+    const misnamed = readdirSync(join(ROOT, "docs/adr")).filter(
+      (file) => !/^\d{4}-[a-z0-9][a-z0-9-]*\.md$/.test(file),
+    );
+
+    assert.deepEqual(misnamed, []);
+  });
+
+  test("AC-10: every ADR names a status", () => {
+    const withoutStatus = adrNumbers()
+      .filter((number) => number !== "0000")
+      .map((number) => readdirSync(join(ROOT, "docs/adr")).find((f) => f.startsWith(`${number}-`)))
+      .filter((file) => !/\*\*Status:\*\*/.test(read(`docs/adr/${file}`)));
+
+    assert.deepEqual(withoutStatus, []);
   });
 
   test("AC-10: ADR 0003 is not superseded", () => {
