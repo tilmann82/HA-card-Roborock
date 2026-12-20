@@ -17,9 +17,19 @@ export interface HassEntityRegistryEntry {
   translation_key?: string | null;
 }
 
+/** Eintrag der Device-Registry in `hass.devices`; `identifiers` fehlt für Nicht-Admins (U-1). */
+export interface HassDeviceRegistryEntry {
+  id: string;
+  name?: string | null;
+  identifiers?: Array<[string, string]>;
+  via_device_id?: string | null;
+  config_entries?: string[];
+}
+
 export interface Hass {
   states: Record<string, HassEntity>;
   entities?: Record<string, HassEntityRegistryEntry>;
+  devices?: Record<string, HassDeviceRegistryEntry>;
   language?: string;
 }
 

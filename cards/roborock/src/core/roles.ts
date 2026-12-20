@@ -1,0 +1,143 @@
+import { ROLES, type Role } from "../types";
+
+/** Neutral entity record; the core knows nothing about hass types. */
+export interface RoleEntity {
+  entity_id: string;
+  domain: string;
+  device_id: string | null;
+  platform: string | null;
+  translation_key: string | null;
+  device_class: string | null;
+}
+
+/** Neutral device record. `identifiers` is null when the registry hides them (non-admin, U-1). */
+export interface RoleDevice {
+  id: string;
+  name: string | null;
+  identifiers: ReadonlyArray<readonly [string, string]> | null;
+  via_device_id: string | null;
+  config_entries: readonly string[];
+}
+
+export interface RoleResolutionInput {
+  /** Anchor: entity_id of the vacuum (config `entity`). */
+  anchor: string;
+  entities: readonly RoleEntity[];
+  devices: readonly RoleDevice[];
+  /** Config `entities`: explicit override per role. */
+  overrides: Partial<Record<Role, string>>;
+}
+
+export interface RoleResolution {
+  /** True when the anchor entity exists in `entities` (independent of overrides). */
+  anchor_found: boolean;
+  /** entity_id per role, or null when the role is not available. */
+  roles: Record<Role, string | null>;
+  /** Device id of the dock, or null when there is none. */
+  dock_device_id: string | null;
+  /** Roles whose override points to an entity that does not exist (AC-18: area is dropped with a hint). */
+  invalid_overrides: Role[];
+}
+
+const PLATFORM = "roborock";
+
+interface RoleRule {
+  domain: string;
+  translation_key?: string;
+  device_class?: string;
+  /** Dock roles are searched on the dock device, all others on the vacuum device. */
+  on_dock?: boolean;
+}
+
+const RULES: Record<Role, RoleRule> = {
+  status: { domain: "sensor", translation_key: "status" },
+  battery: { domain: "sensor", device_class: "battery" },
+  error: { domain: "sensor", translation_key: "vacuum_error" },
+  progress: { domain: "sensor", translation_key: "clean_percent" },
+  current_room: { domain: "sensor", translation_key: "current_room" },
+  selected_map: { domain: "select", translation_key: "selected_map" },
+  // Deliberately provisional: only the alphabetically first image entity is chosen.
+  // Mapping by name for several maps follows in v0.2.
+  map_image: { domain: "image" },
+  cleaning_mode: { domain: "select", translation_key: "cleaning_mode" },
+  mop_mode: { domain: "select", translation_key: "mop_mode" },
+  mop_intensity: { domain: "select", translation_key: "mop_intensity" },
+  dock_error: { domain: "sensor", translation_key: "dock_error", on_dock: true },
+  // Assumed translation_key, not verified against the integration.
+  dnd: { domain: "switch", translation_key: "do_not_disturb" },
+};
+
+const DOCK_SUFFIX = "_dock";
+
+function roborockIdentifier(device: RoleDevice | undefined): string | null {
+  return device?.identifiers?.find(([domain]) => domain === PLATFORM)?.[1] ?? null;
+}
+
+/** Dock via identifier `<duid>_dock`; without identifiers (U-1) via name and shared config entry. */
+function findDock(
+  vacuum: RoleDevice | undefined,
+  devices: readonly RoleDevice[],
+): RoleDevice | null {
+  if (!vacuum) return null;
+  const duid = roborockIdentifier(vacuum);
+  if (duid !== null) {
+    const dockId = `${duid}${DOCK_SUFFIX}`;
+    return devices.find((d) => roborockIdentifier(d) === dockId) ?? null;
+  }
+  if (vacuum.name === null) return null;
+  const dockName = `${vacuum.name} Dock`;
+  const candidates = devices.filter(
+    (d) => d.name === dockName && d.config_entries.some((e) => vacuum.config_entries.includes(e)),
+  );
+  // Ambiguous or missing: do not guess.
+  return candidates.length === 1 ? (candidates[0] ?? null) : null;
+}
+
+function matches(entity: RoleEntity, rule: RoleRule): boolean {
+  return (
+    entity.platform === PLATFORM &&
+    entity.domain === rule.domain &&
+    (rule.translation_key === undefined || entity.translation_key === rule.translation_key) &&
+    (rule.device_class === undefined || entity.device_class === rule.device_class)
+  );
+}
+
+function firstById(candidates: readonly RoleEntity[]): string | null {
+  const ids = candidates.map((e) => e.entity_id).sort();
+  return ids[0] ?? null;
+}
+
+export function resolveRoles(input: RoleResolutionInput): RoleResolution {
+  const { anchor, entities, devices, overrides } = input;
+  const anchorEntity = entities.find((e) => e.entity_id === anchor);
+  const vacuumDeviceId = anchorEntity?.device_id ?? null;
+  const vacuum = devices.find((d) => d.id === vacuumDeviceId);
+  const dock = findDock(vacuum, devices);
+  const known = new Set(entities.map((e) => e.entity_id));
+
+  const roles = {} as Record<Role, string | null>;
+  const invalid_overrides: Role[] = [];
+
+  for (const role of ROLES) {
+    const override = overrides[role];
+    if (override !== undefined) {
+      const valid = known.has(override);
+      roles[role] = valid ? override : null;
+      if (!valid) invalid_overrides.push(role);
+      continue;
+    }
+    const rule = RULES[role];
+    const deviceId = rule.on_dock ? (dock?.id ?? null) : vacuumDeviceId;
+    roles[role] =
+      deviceId === null
+        ? null
+        : firstById(entities.filter((e) => e.device_id === deviceId && matches(e, rule)));
+  }
+
+  return {
+    anchor_found: anchorEntity !== undefined,
+    roles,
+    dock_device_id: dock?.id ?? null,
+    invalid_overrides,
+  };
+}

@@ -99,7 +99,7 @@ gebraucht. `@factory/ha-e2e` bleibt die einzige Paketnutzung.
 | `src/config.ts` | Validierung mit verständlichen Meldungen (AC-1 bis AC-3, AC-63). |
 | `src/editor-schema.ts` | Schema für `getConfigForm` mit Hilfetexten. |
 | `src/core/features.ts` | Feature-Flags als Bitmaske, unbekannte Bits ignorieren (AC-11 bis AC-13). |
-| `src/core/resolve-entities.ts` | Rollenauflösung aus `hass.entities`, `hass.devices`, `hass.states` plus Überschreibungen (Entscheidung 2). |
+| `src/core/roles.ts` | Rollenauflösung aus `hass.entities`, `hass.devices`, `hass.states` plus Überschreibungen (Entscheidung 2). |
 | `src/core/actions.ts` | Sichtbarkeit (Flags) und Aktivierung (Zustand) je Aktion, Hauptaktion Start, Pause oder Fortsetzen (AC-14 bis AC-17). |
 | `src/core/format.ts` | `unknown`/leer → „–“, Rohwerte lesbar, Einheiten. |
 | `src/core/rooms.ts` | `get_maps`-Antwort → `{flag, name, rooms[]}`; Zuordnung Bild ↔ Karte (v0.2/v0.3). |
