@@ -1,0 +1,100 @@
+import { html, nothing, type TemplateResult } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
+import type { PercentValue, StatusViewModel } from "../core/view-model";
+import type { Translate } from "../i18n";
+import { alertIcon, unavailableIcon } from "./icons";
+
+const metric = (label: string, value: PercentValue) =>
+  html`<div class="metric"><dt>${label}</dt><dd>${value.text}</dd></div>`;
+
+function metrics(vm: StatusViewModel, t: Translate) {
+  if (!vm.battery && !vm.progress) return nothing;
+  return html`<dl class="metrics">
+    ${vm.battery ? metric(t("battery"), vm.battery) : nothing}
+    ${vm.progress ? metric(t("progress"), vm.progress) : nothing}
+  </dl>`;
+}
+
+function progressBar(progress: PercentValue | null, t: Translate) {
+  if (!progress) return nothing;
+  const percent = progress.percent;
+  return html`<div
+    class="progress"
+    role="progressbar"
+    aria-label=${t("progress")}
+    aria-valuemin="0"
+    aria-valuemax="100"
+    aria-valuenow=${ifDefined(percent ?? undefined)}
+    style=${`--progress: ${(percent ?? 0) / 100}`}
+  >
+    <div class="fill"></div>
+  </div>`;
+}
+
+const errorBanner = (error: string | null) =>
+  error === null
+    ? nothing
+    : html`<div class="error-banner" role="alert">${alertIcon()}<span>${error}</span></div>`;
+
+const controlsSlot = () => html`<div class="controls"></div>`;
+
+function ready(vm: StatusViewModel, t: Translate) {
+  return html`
+    <div class="status-header">
+      <h2 aria-live="polite">${vm.status}</h2>
+      ${metrics(vm, t)}
+    </div>
+    ${progressBar(vm.progress, t)} ${errorBanner(vm.error)} ${controlsSlot()}
+  `;
+}
+
+function unavailable(vm: StatusViewModel, t: Translate) {
+  const hasValues = [vm.battery, vm.progress].some((value) => value?.percent != null);
+  return html`
+    <div class="status-header">
+      <h2 aria-live="polite">${unavailableIcon()}${t("unavailable")}</h2>
+      <p class="hint">${t(hasValues ? "unavailable_stale_hint" : "unavailable_hint")}</p>
+      ${metrics(vm, t)}
+    </div>
+    ${progressBar(vm.progress, t)} ${controlsSlot()}
+  `;
+}
+
+const loading = (t: Translate) => html`
+  <div class="placeholder" aria-busy="true">
+    <div role="status" class="visually-hidden">${t("loading")}</div>
+    <div class="status-header">
+      <div class="skeleton title"></div>
+      <div class="skeleton metrics-line"></div>
+    </div>
+    <div class="skeleton track"></div>
+  </div>
+  ${controlsSlot()}
+`;
+
+const configError = (entityId: string, t: Translate) => html`
+  <div class="notice">
+    ${alertIcon()}
+    <div>
+      <p class="notice-title">${t("config_error_title")}</p>
+      <p><code>${entityId}</code></p>
+      <p>${t("config_error_hint")}</p>
+    </div>
+  </div>
+`;
+
+function body(vm: StatusViewModel, t: Translate): TemplateResult {
+  switch (vm.kind) {
+    case "loading":
+      return loading(t);
+    case "unavailable":
+      return unavailable(vm, t);
+    case "config_error":
+      return configError(vm.config_error?.entity_id ?? "", t);
+    case "ready":
+      return ready(vm, t);
+  }
+}
+
+export const renderStatusView = (vm: StatusViewModel, t: Translate) =>
+  html`<section class="view" data-kind=${vm.kind} ?data-stale=${vm.stale}>${body(vm, t)}</section>`;

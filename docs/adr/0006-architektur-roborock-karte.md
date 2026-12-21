@@ -113,7 +113,7 @@ gebraucht. `@factory/ha-e2e` bleibt die einzige Paketnutzung.
 | `src/ha/maps.ts`, `src/ha/history.ts` | `get_maps` mit `returnResponse`; `history/history_during_period` über `hass.callWS`. |
 | `src/controllers/*.ts` | `ActionController` (Wartezustand, Schutz gegen Doppelauslösung, Fehlerrückmeldung, AC-19), `RoomsController` (Laden bei Bedarf, Kartenwechsel, Neu laden), `RunController` (Helfer lesen, Verlauf einmal laden, danach Live-Ereignisse anhängen), `SequenceController` (v0.4). |
 | `src/ui/*.ts` | Ansichten ohne `hass`: `status-header`, `error-banner`, `control-bar`, `map-view`, `room-picker`, `job-list`, `settings-panel`, `maintenance-panel`, `styles.ts` (Tokens nach Design). Kommunikation nach oben über `CustomEvent`s. Elementnamen mit Präfix `roborock-card-`, Registrierung geschützt gegen doppeltes `define`. |
-| `src/i18n.ts` | Eigene Texte der Karte (de, en als Rückfall). Zustände und Optionen lokalisiert über `hass.formatEntityState` bzw. `hass.formatEntityAttributeValue`; fehlt eine Übersetzung, wird der Rohwert lesbar angezeigt. |
+| `src/i18n.ts` | Eigene Texte der Karte (de und en; Sprache aus `hass.language`, bekannte Sprache ungleich de ergibt en; solange kein `hass` vorliegt, gilt de – Nachtrag aus dem Review von Inkrement 3). Zustände und Optionen lokalisiert über `hass.formatEntityState` bzw. `hass.formatEntityAttributeValue`; fehlt eine Übersetzung, wird der Rohwert lesbar angezeigt. |
 
 **Abhängigkeiten:** keine neuen. Die Umordnung (AC-37) läuft über Auf/Ab-Tasten statt einer
 Drag-and-Drop-Bibliothek. Das ist per Tastatur bedienbar und erfüllt die 44-px-Touch-Ziele.
@@ -414,10 +414,16 @@ Jedes Inkrement durchläuft `/tdd` und `/spec-review`. Release-Grenzen sind fett
 2. Rollenauflösung im Kern mit Fixtures (AC-6, AC-18 Logik, Randfälle „mehrere Geräte“, „kein Dock“).
 3. Status-Ansicht: Status, Akku, Fortschritt, Fehlerbanner, nicht verfügbar (AC-9, AC-10, AC-17, AC-18).
 4. Steuerung: Flags, Aktivierung, Aufrufe, Wartezustand, Fehlerrückmeldung, Tastatur (AC-11 bis AC-16,
-   AC-19, AC-22).
-5. Editor über `getConfigForm` mit Überschreibungen (AC-7, AC-8).
+   AC-19, AC-22). Aus dem Review von Inkrement 3: `canBecomeBattery` (Rollen-Cache) ist an die
+   Akku-Regel in `core/roles.ts` gekoppelt; bei deren Änderung mitführen, Hinweis im Code ergänzen.
+5. Editor über `getConfigForm` mit Überschreibungen (AC-7, AC-8). Aus dem Review von Inkrement 3:
+   Ladetimer bei Konfigurationsfehler zurücksetzen, damit nach korrigierter Config ohne Zustand
+   zunächst der Ladezustand und nicht sofort „Nicht verfügbar“ erscheint.
 6. Layout `@container`, `getGridOptions`, E2E-Entitäten und `ha-e2e.config.json`, Theme und Kontrast
-   (AC-20, AC-21, AC-23; U-2 prüfen). **→ Release v0.1**
+   (AC-20, AC-21, AC-23; U-2 prüfen). Aus dem Review von Inkrement 3: im Browser prüfen
+   (`prefers-reduced-motion`, `prefers-contrast`, gemessener Kontrast), `--error-color` als Symbol
+   mit mindestens 3:1 in dunklen Themes absichern, Skeleton der Kennzahlen verfeinern.
+   **→ Release v0.1**
 
 **v0.2 Karte** (parallel: Spike G-1 und G-3 durch den Nutzer)
 7. Kartenbild: Anzeige, Alternativtext, Live-Update, Laden, leer oder Fehler, keine

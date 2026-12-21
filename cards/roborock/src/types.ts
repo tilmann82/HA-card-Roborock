@@ -31,6 +31,8 @@ export interface Hass {
   entities?: Record<string, HassEntityRegistryEntry>;
   devices?: Record<string, HassDeviceRegistryEntry>;
   language?: string;
+  /** HA frontend formatter for localized state text; falls back to the raw state when untranslated. */
+  formatEntityState?: (stateObj: HassEntity, state?: string) => string;
 }
 
 /** Rollen, deren Entität sich per `entities` überschreiben lässt (ADR 0006). */
