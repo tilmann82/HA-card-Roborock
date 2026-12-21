@@ -12,6 +12,16 @@ input_select:
     name: Robert Zustand
     options: [docked, cleaning, paused, returning, idle, error]
     initial: docked
+  # Roborock-Karte (E2E, AC-28 bis AC-30): Quelle für den Template-Select "Robert Kartenwahl" und
+  # den Template-Sensor "Robert Raum" (Option "unknown" = Raum unbekannt).
+  robert_kartenauswahl:
+    name: Robert Kartenauswahl
+    options: [Erdgeschoss, Obergeschoss]
+    initial: Erdgeschoss
+  robert_raum_auswahl:
+    name: Robert Raum Auswahl
+    options: [Küche, Wohnzimmer, unknown]
+    initial: Küche
 input_text:
   robert_auftrag:
     name: Robert Auftrag
@@ -68,6 +78,23 @@ template:
       - name: "Robert Fehler"
         unique_id: robert_error
         state: "{{ 'Hauptbürste blockiert' if is_state('input_select.robert_zustand', 'error') else 'none' }}"
+      - name: "Robert Raum"
+        unique_id: robert_current_room
+        state: "{{ states('input_select.robert_raum_auswahl') }}"
+  # Kartenwahl (E2E, AC-28, AC-29): Template-Select, der den Wert des input_select spiegelt und beim
+  # Wählen setzt. Template-Entitäten hängen an keinem Gerät, daher gibt es für das Bild je Karte
+  # (AC-31) keine E2E-Abdeckung; AC-31 ist über Komponententests abgedeckt.
+  - select:
+      - name: "Robert Kartenwahl"
+        unique_id: robert_map_select
+        state: "{{ states('input_select.robert_kartenauswahl') }}"
+        options: "{{ state_attr('input_select.robert_kartenauswahl', 'options') }}"
+        select_option:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.robert_kartenauswahl
+            data:
+              option: "{{ option }}"
   # Kartenbild (E2E, AC-24 bis AC-27): Template-Image image.robert_karte. Die URL hängt vom Zustand
   # des Roboters ab; wechselt sie, holt HA das neue Bild und aktualisiert den Zustand der Entität.
   # HA ruft die Datei unter /local/ (config/www) selbst im Container ab.

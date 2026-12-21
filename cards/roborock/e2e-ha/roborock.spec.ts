@@ -514,6 +514,94 @@ test.describe("map image", () => {
   });
 });
 
+// AC-28 to AC-30: map select and current room. The template select `select.robert_kartenwahl`
+// (mirrors input_select.robert_kartenauswahl) and the template sensor `sensor.robert_raum` are given
+// to the card as overrides. Template entities belong to no device, so the image per map (AC-31) cannot
+// be exercised here; it is covered by the component tests (map-select-view.test.ts).
+
+const MAP_SELECT = "select.robert_kartenwahl";
+const ROOM_SENSOR = "sensor.robert_raum";
+const MAP_SOURCE = "input_select.robert_kartenauswahl";
+const ROOM_SOURCE = "input_select.robert_raum_auswahl";
+
+async function entityState(ha: Ha, id: string): Promise<string> {
+  return ((await ha.rest("GET", `/api/states/${id}`)).body as { state: string }).state;
+}
+
+async function chooseSource(ha: Ha, entity_id: string, option: string): Promise<void> {
+  await ha.rest("POST", "/api/services/input_select/select_option", { entity_id, option });
+}
+
+test.describe("map select and current room", () => {
+  test.beforeEach(async ({ ha }) => {
+    // The template reload recreates the template entities (the REST service call returns after the
+    // reload). Only afterwards are the sources reset, and the poll waits for a state that holds
+    // only once the recreated template entities have rendered the reset sources.
+    await ha.rest("POST", "/api/services/template/reload", {});
+    await chooseSource(ha, MAP_SOURCE, "Erdgeschoss");
+    await chooseSource(ha, ROOM_SOURCE, "Küche");
+    await expect.poll(() => entityState(ha, MAP_SELECT)).toBe("Erdgeschoss");
+    await expect.poll(() => entityState(ha, ROOM_SENSOR)).toBe("Küche");
+  });
+
+  test("AC-28 choose map: choosing another map sets the select option and the card shows it", async ({
+    ha,
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    await openView("karten");
+    const card = haPage.locator(cardConfig.element).first();
+    const picker = card.getByRole("combobox", { name: /Karte/ });
+    await expect(picker).toHaveValue("Erdgeschoss");
+
+    await picker.selectOption("Obergeschoss");
+
+    await expect.poll(() => entityState(ha, MAP_SELECT)).toBe("Obergeschoss");
+    await expect(picker).toHaveValue("Obergeschoss");
+    // The shown map image is not asserted here: the template entities belong to no device, so there
+    // is no second image per map and the name rule for the image (AC-31) does not apply. AC-31 is
+    // covered by the component tests.
+  });
+
+  test("AC-29 lock: while cleaning the map select is disabled and a hint explains why", async ({
+    ha,
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    await openView("karten");
+    const card = haPage.locator(cardConfig.element).first();
+    const picker = card.getByRole("combobox", { name: /Karte/ });
+    await expect(picker).toBeEnabled();
+
+    await setRobert(ha, "cleaning");
+
+    await expect(picker).toBeDisabled();
+    await expect(card).toContainText(/Reinigung/);
+    await setRobert(ha, "docked");
+    await expect(picker).toBeEnabled();
+  });
+
+  test("AC-30 current room: the card shows the room name and hides the area when it is unknown", async ({
+    ha,
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    await openView("karten");
+    const card = haPage.locator(cardConfig.element).first();
+    await expect(card).toContainText(/Aktueller Raum/);
+    await expect(card).toContainText("Küche");
+
+    await chooseSource(ha, ROOM_SOURCE, "Wohnzimmer");
+    await expect(card).toContainText("Wohnzimmer");
+
+    await chooseSource(ha, ROOM_SOURCE, "unknown");
+    await expect(card).not.toContainText(/Aktueller Raum/);
+  });
+});
+
 // AC-88 / review of increment 3: after a configuration error a valid configuration starts with the
 // loading state, not directly with "Nicht verfügbar".
 

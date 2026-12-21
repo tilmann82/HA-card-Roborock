@@ -21,7 +21,9 @@
           "battery": "sensor.robert_akku",
           "progress": "sensor.robert_fortschritt",
           "error": "sensor.robert_fehler",
-          "map_image": "image.robert_karte"
+          "map_image": "image.robert_karte",
+          "selected_map": "select.robert_kartenwahl",
+          "current_room": "sensor.robert_raum"
         }
       }
     ]

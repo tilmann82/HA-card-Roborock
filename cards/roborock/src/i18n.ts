@@ -26,6 +26,12 @@ const TEXTS = {
     map_unavailable_hint: "The map is not responding.",
     map_error_title: "Couldn't load the map",
     map_error_hint: "It will be retried on the next update.",
+    map_select_label: "Map",
+    current_room: "Current room",
+    map_select_locked: "Changing the map is locked while cleaning.",
+    map_select_failed: "Map change failed. Please try again.",
+    map_select_no_response: "No response from the device. Check its status.",
+    map_ambiguous: "Image is ambiguous: showing the first map image.",
   },
   de: {
     battery: "Akku",
@@ -55,6 +61,12 @@ const TEXTS = {
     map_unavailable_hint: "Die Karte antwortet nicht.",
     map_error_title: "Karte konnte nicht geladen werden",
     map_error_hint: "Beim nächsten Update wird es erneut versucht.",
+    map_select_label: "Karte",
+    current_room: "Aktueller Raum",
+    map_select_locked: "Kartenwechsel ist während der Reinigung gesperrt.",
+    map_select_failed: "Kartenwechsel fehlgeschlagen. Bitte erneut versuchen.",
+    map_select_no_response: "Keine Rückmeldung vom Gerät. Bitte Status prüfen.",
+    map_ambiguous: "Bild nicht eindeutig: Es wird das erste Kartenbild gezeigt.",
   },
 } as const;
 

@@ -2,18 +2,21 @@ import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { ActionRunner } from "./action-runner";
 import { validateConfig } from "./config";
 import { type ActionId, buildControls, type ControlsModel } from "./core/actions";
+import { chooseMapImage } from "./core/map-image";
+import { buildMapSelect, currentRoomLabel, type MapSelectModel } from "./core/map-select";
 import { buildMapViewModel, type MapLoad, type MapViewModel } from "./core/map-view-model";
 import { type RoleResolution, resolveRoles } from "./core/roles";
 import { buildStatusViewModel, type StatusViewModel } from "./core/view-model";
 import { type ConfigForm, configForm } from "./editor-schema";
-import { toMapReading } from "./ha/map-input";
+import { mapEntityIds, toMapCandidates, toMapReading, toMapSelectReading } from "./ha/map-input";
 import { toRoleResolutionInput } from "./ha/role-input";
-import { callVacuumAction } from "./ha/services";
+import { callSelectOption, callVacuumAction } from "./ha/services";
 import { isRegistryLoaded, statusEntityIds, toStatusReadings } from "./ha/status-input";
 import { translator } from "./i18n";
 import { LoadingTimeout } from "./loading-timeout";
 import type { Hass, RoborockCardConfig } from "./types";
 import { renderControls } from "./ui/controls-view";
+import { renderMapBar } from "./ui/map-select-view";
 import { renderMap } from "./ui/map-view";
 import { renderStatusView } from "./ui/status-view";
 import { statusViewStyles } from "./ui/styles";
@@ -33,6 +36,8 @@ function canBecomeBattery(entityId: string, state: Hass["states"][string] | unde
   return entityId.startsWith("sensor.") && typeof state?.attributes.device_class !== "string";
 }
 
+let cardCount = 0;
+
 export class RoborockCard extends LitElement {
   static override properties = {
     hass: { attribute: false },
@@ -51,7 +56,10 @@ export class RoborockCard extends LitElement {
       this.loadingTimeout.reset();
       throw error;
     }
-    if (next.entity !== this._config?.entity) this.actionRunner.reset();
+    if (next.entity !== this._config?.entity) {
+      this.actionRunner.reset();
+      this.mapSelectRunner.reset();
+    }
     this._config = next;
   }
 
@@ -92,9 +100,17 @@ export class RoborockCard extends LitElement {
     watched: ReadonlyArray<readonly [string, Hass["states"][string] | undefined]>;
   };
   private readonly actionRunner = new ActionRunner(this);
+  /** Waits for the select state to follow a map change; the chosen option identifies the call. */
+  private readonly mapSelectRunner = new ActionRunner<string>(this);
+  private readonly idBase = `map-bar-${++cardCount}`;
   private viewModel?: StatusViewModel;
   private controls?: ControlsModel;
   private mapModel?: MapViewModel;
+  private mapSelect: MapSelectModel = buildMapSelect({ reading: undefined, vacuum_state: null });
+  private mapSelectEntity: string | null = null;
+  private mapSelectState: string | null = null;
+  private currentRoom: string | null = null;
+  private mapAmbiguous = false;
   private mapLoad: MapLoad = "pending";
   private mapSrc: string | null = null;
   private vacuumState: string | null = null;
@@ -113,7 +129,10 @@ export class RoborockCard extends LitElement {
     }
     const resolution = resolveRoles(toRoleResolutionInput(hass, config));
     const deviceId = hass.entities?.[config.entity]?.device_id;
-    const assigned = new Set(statusEntityIds(resolution, config.entity));
+    const assigned = new Set([
+      ...statusEntityIds(resolution, config.entity),
+      ...mapEntityIds(resolution),
+    ]);
     const watched = Object.values(hass.entities ?? {})
       .filter(
         (entry) =>
@@ -150,8 +169,7 @@ export class RoborockCard extends LitElement {
       return true;
     }
     const resolution = this.resolution(next, config);
-    const ids = statusEntityIds(resolution, config.entity);
-    if (resolution.roles.map_image) ids.push(resolution.roles.map_image);
+    const ids = [...statusEntityIds(resolution, config.entity), ...mapEntityIds(resolution)];
     return ids.some((id) => previous.states[id] !== next.states[id]);
   }
 
@@ -197,7 +215,34 @@ export class RoborockCard extends LitElement {
       supported_features: vacuum?.attributes.supported_features,
       state: this.vacuumState,
     });
-    this.updateMap(hass, resolution.roles.map_image);
+    this.updateMapBar(hass, config, resolution);
+  }
+
+  /** Derives select, current room and the image of the selected map (AC-28 to AC-31). */
+  private updateMapBar(
+    hass: Hass | undefined,
+    config: RoborockCardConfig,
+    resolution: RoleResolution,
+  ) {
+    const { selected_map, current_room, map_image } = resolution.roles;
+    const reading = toMapSelectReading(hass, selected_map);
+    this.mapSelectEntity = selected_map;
+    this.mapSelectState = reading?.state ?? null;
+    this.mapSelect = buildMapSelect({ reading, vacuum_state: this.vacuumState });
+    this.mapSelectRunner.sync(this.mapSelectState);
+    const room = current_room === null ? undefined : hass?.states[current_room];
+    this.currentRoom = currentRoomLabel(room);
+    // A configured map_image pins the image (also when invalid: then there is none).
+    const pinned = config.entities?.map_image !== undefined;
+    const choice = pinned
+      ? { entity_id: map_image, ambiguous: false }
+      : chooseMapImage({
+          candidates: toMapCandidates(hass, resolution.map_images),
+          selected: this.mapSelectState,
+          override: null,
+        });
+    this.mapAmbiguous = choice.ambiguous;
+    this.updateMap(hass, choice.entity_id);
   }
 
   /**
@@ -237,6 +282,16 @@ export class RoborockCard extends LitElement {
     );
   };
 
+  private readonly onMapSelect = (option: string): void => {
+    const { hass, mapSelectEntity: entityId, mapSelect: select } = this;
+    if (!hass || entityId === null || select.locked || !select.options.includes(option)) return;
+    // A choice discarded while waiting must not leave the native select on the rejected value.
+    if (this.mapSelectRunner.pending !== null) this.requestUpdate();
+    this.mapSelectRunner.trigger(option, this.mapSelectState, () =>
+      callSelectOption(hass, entityId, option),
+    );
+  };
+
   protected override render() {
     if (!this._config || !this.viewModel) return nothing;
     const t = translator(this.hass?.language);
@@ -261,7 +316,20 @@ export class RoborockCard extends LitElement {
     const map = this.mapModel
       ? renderMap(this.mapModel, device, t, { onLoad: this.onMapLoad, onError: this.onMapError })
       : undefined;
-    return html`<ha-card>${renderStatusView(this.viewModel, t, controls, map)}</ha-card>`;
+    const mapBar = renderMapBar(
+      {
+        room: this.currentRoom,
+        select: this.mapSelect,
+        pending: this.mapSelectRunner.pending,
+        failed: this.mapSelectRunner.failed !== null,
+        timedOut: this.mapSelectRunner.timedOut,
+        ambiguous: this.mapAmbiguous,
+        idBase: this.idBase,
+      },
+      t,
+      this.onMapSelect,
+    );
+    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar })}</ha-card>`;
   }
 }
 

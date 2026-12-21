@@ -6,15 +6,16 @@ export const ACTION_TIMEOUT_MS = 20_000;
 
 /**
  * Runs one command at a time (AC-19, slow connection): while a command waits, further triggers
- * are ignored. The wait ends on a vacuum state change, a failure or after ACTION_TIMEOUT_MS.
+ * are ignored. The wait ends on a change of the observed state, a failure or after
+ * ACTION_TIMEOUT_MS. `K` identifies the command (vacuum action, or the chosen map option).
  */
-export class ActionRunner implements ReactiveController {
+export class ActionRunner<K extends string = ActionId> implements ReactiveController {
   private readonly host: ReactiveControllerHost;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private baseline: string | null = null;
   private run = 0;
-  private _pending: ActionId | null = null;
-  private _failed: ActionId | null = null;
+  private _pending: K | null = null;
+  private _failed: K | null = null;
   private _timedOut = false;
 
   constructor(host: ReactiveControllerHost) {
@@ -23,12 +24,12 @@ export class ActionRunner implements ReactiveController {
   }
 
   /** The action that waits for its effect, or null. */
-  get pending(): ActionId | null {
+  get pending(): K | null {
     return this._pending;
   }
 
   /** The action whose last call failed, or null. */
-  get failed(): ActionId | null {
+  get failed(): K | null {
     return this._failed;
   }
 
@@ -38,7 +39,7 @@ export class ActionRunner implements ReactiveController {
   }
 
   /** Starts `call` unless another command is still waiting; `state` is the current vacuum state. */
-  trigger(action: ActionId, state: string | null, call: () => Promise<void>): void {
+  trigger(action: K, state: string | null, call: () => Promise<void>): void {
     if (this._pending !== null) return;
     const run = ++this.run;
     this.baseline = state;
@@ -80,7 +81,7 @@ export class ActionRunner implements ReactiveController {
   }
 
   /** Ends the wait of `run`; `failedAction` marks the call as failed. */
-  private settleRun(run: number, failedAction: ActionId | null = null): void {
+  private settleRun(run: number, failedAction: K | null = null): void {
     if (run !== this.run) return;
     this.clearTimer();
     this._pending = null;

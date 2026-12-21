@@ -8,6 +8,16 @@ const SERVICES: Record<ActionId, string> = {
   return_home: "return_to_base",
 };
 
+/** Sets an option of a select entity; rejects when the call fails so the caller can show feedback. */
+export async function callSelectOption(
+  hass: Hass,
+  entityId: string,
+  option: string,
+): Promise<void> {
+  if (!hass.callService) throw new Error("hass.callService is not available");
+  await hass.callService("select", "select_option", { entity_id: entityId, option });
+}
+
 /** Calls the matching vacuum service; rejects when the call fails so the caller can show feedback. */
 export async function callVacuumAction(
   hass: Hass,

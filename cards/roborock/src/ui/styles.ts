@@ -249,6 +249,156 @@ export const statusViewStyles = css`
     font-weight: 400;
   }
 
+  /* Map bar (increment 8): current room, then map select with its messages; part of the status header. */
+  .map-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr); /* a long room name must not widen the track */
+    gap: 8px;
+    margin-top: 4px; /* 8 px header gap + 4 = 12 px to the header content */
+    min-inline-size: 0;
+  }
+
+  .current-room {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 28px;
+    margin: 0;
+    flex-wrap: wrap;
+  }
+
+  .current-room .icon {
+    width: 20px;
+    height: 20px;
+    color: var(--secondary-text-color, #5c5c60);
+  }
+
+  .room-label {
+    font-size: 13px;
+    color: var(--secondary-text-color, #5c5c60);
+  }
+
+  .room-value {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--primary-text-color, #1c1c1e);
+  }
+
+  @container (max-width: 240px) {
+    .room-value {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .map-select {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-inline-size: 0;
+  }
+
+  .map-select label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--secondary-text-color, #5c5c60);
+  }
+
+  .map-select select {
+    appearance: none;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 44px;
+    padding: 10px 40px 10px 16px;
+    border: 1px solid transparent;
+    border-radius: 14px;
+    background: var(--rc-track);
+    color: var(--primary-text-color, #1c1c1e);
+    font: inherit;
+    font-size: 17px;
+    text-overflow: ellipsis;
+  }
+
+  /* Arrow: two border edges rotated; replaced by the spinner while a change waits. */
+  .map-select::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: 16px;
+    bottom: 18px;
+    width: 8px;
+    height: 8px;
+    border-inline-end: 2px solid currentcolor;
+    border-block-end: 2px solid currentcolor;
+    transform: rotate(45deg);
+    color: var(--primary-text-color, #1c1c1e);
+    pointer-events: none;
+  }
+
+  .map-select:has(select[aria-busy="true"])::after {
+    display: none;
+  }
+
+  .map-select .spinner {
+    position: absolute;
+    inset-inline-end: 14px;
+    bottom: 14px;
+    width: 16px;
+    height: 16px;
+    color: var(--primary-text-color, #1c1c1e);
+    pointer-events: none;
+  }
+
+  .map-select select[aria-busy="true"] {
+    cursor: progress;
+  }
+
+  /* Bare element selector: the map frame itself must never get interaction styles (AC-26). */
+  select:focus-visible {
+    outline: 3px solid var(--primary-color, #0a64c8);
+    outline-offset: 2px;
+  }
+
+  .map-select select:disabled {
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 3%, transparent);
+    color: var(--secondary-text-color, #5c5c60);
+    cursor: not-allowed;
+  }
+
+  .map-select:has(select:disabled)::after {
+    opacity: 0.5;
+  }
+
+  @media (hover: hover) {
+    select:not(:disabled):hover {
+      background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 10%, transparent);
+    }
+  }
+
+  .map-bar .notice {
+    align-items: center;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .map-bar .notice.info {
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 6%, transparent);
+  }
+
+  .map-bar .notice.info .icon {
+    color: var(--secondary-text-color, #5c5c60);
+  }
+
+  .map-bar .notice.info span {
+    color: var(--primary-text-color, #1c1c1e);
+    font-weight: 400;
+  }
+
   .buttons {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -540,6 +690,10 @@ export const statusViewStyles = css`
       --rc-map-ratio: 2 / 1;
     }
 
+    .map-select {
+      max-inline-size: 360px;
+    }
+
     .map {
       grid-column: 1 / -1;
       grid-row: 1;
@@ -658,8 +812,13 @@ export const statusViewStyles = css`
       border: 1px solid color-mix(in srgb, var(--error-color, #c62828) 70%, var(--primary-text-color, #1c1c1e));
     }
 
-    .controls .notice.info {
+    .controls .notice.info,
+    .map-bar .notice.info {
       border-color: var(--primary-text-color, #1c1c1e);
+    }
+
+    .map-select select {
+      border: 1px solid var(--primary-text-color, #1c1c1e);
     }
 
     .progress,
@@ -701,6 +860,23 @@ export const statusViewStyles = css`
     button:disabled {
       color: GrayText;
       border-color: GrayText;
+    }
+
+    .map-select select {
+      border: 1px solid ButtonText;
+    }
+
+    .map-select::after {
+      color: ButtonText;
+    }
+
+    .map-select select:disabled {
+      color: GrayText;
+      border-color: GrayText;
+    }
+
+    select:focus-visible {
+      outline-color: Highlight;
     }
   }
 `;

@@ -374,3 +374,62 @@ describe("resolveRoles: anchor lookup (anchor_found)", () => {
     expect(result.anchor_found).toBe(false);
   });
 });
+
+// Increment 8: the provisional "first image alphabetically" rule is replaced. With several images the
+// assignment depends on the select state (core/map-image.ts), so the role stays open here.
+describe("resolveRoles: map images of the device (AC-31, ADR 0006 rule 6)", () => {
+  const twoMaps = () => [
+    ...robertEntities(),
+    variantOf("image.robert_map_0", { entity_id: "image.robert_erdgeschoss" }),
+    variantOf("image.robert_map_0", { entity_id: "image.robert_obergeschoss" }),
+  ];
+
+  it("AC-31: lists all image entities of the vacuum device sorted by entity_id", () => {
+    expect(resolveRoles(input({ entities: twoMaps() })).map_images).toEqual([
+      "image.robert_erdgeschoss",
+      "image.robert_map_0",
+      "image.robert_obergeschoss",
+    ]);
+  });
+
+  it("AC-31: lists the only image when there is one", () => {
+    expect(resolveRoles(input()).map_images).toEqual(["image.robert_map_0"]);
+  });
+
+  it("AC-31: never lists images of another device", () => {
+    const entities = [...robertEntities(), ...zetaEntities()];
+    const devices = [...robertDevices(), ...zetaDevices()];
+
+    expect(resolveRoles(input({ entities, devices })).map_images).toEqual(["image.robert_map_0"]);
+  });
+
+  it("AC-31: never lists images of another integration on the vacuum device", () => {
+    const foreign = variantOf("image.robert_map_0", {
+      entity_id: "image.robert_foreign",
+      platform: "other",
+    });
+
+    expect(resolveRoles(input({ entities: [...robertEntities(), foreign] })).map_images).toEqual([
+      "image.robert_map_0",
+    ]);
+  });
+
+  it("AC-31: leaves the map_image role open when several images exist (the select decides)", () => {
+    expect(resolveRoles(input({ entities: twoMaps() })).roles.map_image).toBeNull();
+  });
+
+  it("AC-31: the override still sets map_image and the list stays complete", () => {
+    const result = resolveRoles(
+      input({ entities: twoMaps(), overrides: { map_image: "image.robert_obergeschoss" } }),
+    );
+
+    expect([result.roles.map_image, result.map_images.length]).toEqual([
+      "image.robert_obergeschoss",
+      3,
+    ]);
+  });
+
+  it("AC-31: lists no images when the anchor is not in the registry", () => {
+    expect(resolveRoles(input({ anchor: "vacuum.missing" })).map_images).toEqual([]);
+  });
+});

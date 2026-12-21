@@ -205,6 +205,13 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
   Rückfall auf den Ladezustand. Schlägt das Laden eines Bildes fehl, zeigt die Karte den Fehlerzustand
   statt des zuletzt guten Bildes; ein neuer Zustand der Image-Entität startet einen neuen Versuch. Eine
   Zeitgrenze für das Laden gibt es nicht (kommt weder `load` noch `error`, bleibt der Ladezustand).
+- **Annahmen zu AC-28 bis AC-31 (Review Inkrement 8, Arbeitsstand, Entscheidung des Nutzers offen):**
+  Der Kartenwechsel ist nur im Vacuum-Zustand `cleaning` gesperrt (Wortlaut von AC-29); in `paused` und
+  `returning` ist er möglich. Die Kartenauswahl erscheint erst ab zwei Optionen des Selects; ist das
+  Select `unavailable` oder hat weniger als zwei Optionen, wird kein Wähler gezeigt. Die Zeile „Aktueller
+  Raum“ steht im Status-Kopf und fehlt bei leerem, `unknown`, `unavailable` oder `none` Wert. Das Bild zur
+  Karte folgt der ADR-Regel 6 (Namen); bei mehreren Bildern ohne Treffer zeigt die Karte das erste Bild mit
+  dem Hinweis „Bild nicht eindeutig“.
 
 ### v0.3 Raumreinigung
 

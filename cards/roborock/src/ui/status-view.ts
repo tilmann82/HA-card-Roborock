@@ -39,30 +39,33 @@ const errorBanner = (error: string | null) =>
 /** The controls slot: the given controls (own `.controls` element) or an empty slot. */
 const controlsSlot = (controls?: TemplateResult) => controls ?? html`<div class="controls"></div>`;
 
-function ready(vm: StatusViewModel, t: Translate, controls?: TemplateResult, map?: TemplateResult) {
+/** Parts the card passes into the ready and unavailable views. */
+export interface StatusSlots {
+  controls?: TemplateResult;
+  map?: TemplateResult;
+  /** Current room and map select; the last child of the status header (design brief, increment 8). */
+  mapBar?: TemplateResult | typeof nothing;
+}
+
+function ready(vm: StatusViewModel, t: Translate, { controls, map, mapBar }: StatusSlots) {
   return html`
     ${map}
     <div class="status-header">
       <h2 aria-live="polite">${vm.status}</h2>
-      ${metrics(vm, t)}
+      ${metrics(vm, t)} ${mapBar}
     </div>
     ${progressBar(vm.progress, t)} ${errorBanner(vm.error)} ${controlsSlot(controls)}
   `;
 }
 
-function unavailable(
-  vm: StatusViewModel,
-  t: Translate,
-  controls?: TemplateResult,
-  map?: TemplateResult,
-) {
+function unavailable(vm: StatusViewModel, t: Translate, { controls, map, mapBar }: StatusSlots) {
   const hasValues = [vm.battery, vm.progress].some((value) => value?.percent != null);
   return html`
     ${map}
     <div class="status-header">
       <h2 aria-live="polite">${unavailableIcon()}${t("unavailable")}</h2>
       <p class="hint">${t(hasValues ? "unavailable_stale_hint" : "unavailable_hint")}</p>
-      ${metrics(vm, t)}
+      ${metrics(vm, t)} ${mapBar}
     </div>
     ${progressBar(vm.progress, t)} ${controlsSlot(controls)}
   `;
@@ -98,29 +101,19 @@ const configError = (entityId: string, t: Translate) => html`
   </div>
 `;
 
-function body(
-  vm: StatusViewModel,
-  t: Translate,
-  controls?: TemplateResult,
-  map?: TemplateResult,
-): TemplateResult {
+function body(vm: StatusViewModel, t: Translate, slots: StatusSlots): TemplateResult {
   switch (vm.kind) {
     case "loading":
       return loading(t);
     case "unavailable":
-      return unavailable(vm, t, controls, map);
+      return unavailable(vm, t, slots);
     case "config_error":
       return configError(vm.config_error?.entity_id ?? "", t);
     case "ready":
-      return ready(vm, t, controls, map);
+      return ready(vm, t, slots);
   }
 }
 
-/** `controls` and `map` are shown in the ready and unavailable views (the map first). */
-export const renderStatusView = (
-  vm: StatusViewModel,
-  t: Translate,
-  controls?: TemplateResult,
-  map?: TemplateResult,
-) =>
-  html`<section class="view" data-kind=${vm.kind} ?data-stale=${vm.stale}>${body(vm, t, controls, map)}</section>`;
+/** The slots are shown in the ready and unavailable views (the map first). */
+export const renderStatusView = (vm: StatusViewModel, t: Translate, slots: StatusSlots = {}) =>
+  html`<section class="view" data-kind=${vm.kind} ?data-stale=${vm.stale}>${body(vm, t, slots)}</section>`;

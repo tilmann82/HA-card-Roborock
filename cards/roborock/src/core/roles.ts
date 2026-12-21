@@ -33,6 +33,8 @@ export interface RoleResolution {
   anchor_found: boolean;
   /** entity_id per role, or null when the role is not available. */
   roles: Record<Role, string | null>;
+  /** All image entities of the vacuum device (map candidates), sorted by entity_id (rule 6). */
+  map_images: string[];
   /** Device id of the dock, or null when there is none. */
   dock_device_id: string | null;
   /** Roles whose override points to an entity that does not exist (AC-18: area is dropped with a hint). */
@@ -56,8 +58,7 @@ const RULES: Record<Role, RoleRule> = {
   progress: { domain: "sensor", translation_key: "clean_percent" },
   current_room: { domain: "sensor", translation_key: "current_room" },
   selected_map: { domain: "select", translation_key: "selected_map" },
-  // Deliberately provisional: only the alphabetically first image entity is chosen.
-  // Mapping by name for several maps follows in v0.2.
+  // Several images: the choice depends on the select state (core/map-image.ts), the role stays open.
   map_image: { domain: "image" },
   cleaning_mode: { domain: "select", translation_key: "cleaning_mode" },
   mop_mode: { domain: "select", translation_key: "mop_mode" },
@@ -102,10 +103,8 @@ function matches(entity: RoleEntity, rule: RoleRule): boolean {
   );
 }
 
-function firstById(candidates: readonly RoleEntity[]): string | null {
-  const ids = candidates.map((e) => e.entity_id).sort();
-  return ids[0] ?? null;
-}
+const sortedIds = (candidates: readonly RoleEntity[]): string[] =>
+  candidates.map((e) => e.entity_id).sort();
 
 export function resolveRoles(input: RoleResolutionInput): RoleResolution {
   const { anchor, entities, devices, overrides } = input;
@@ -114,6 +113,11 @@ export function resolveRoles(input: RoleResolutionInput): RoleResolution {
   const vacuum = devices.find((d) => d.id === vacuumDeviceId);
   const dock = findDock(vacuum, devices);
   const known = new Set(entities.map((e) => e.entity_id));
+  const onDevice = (deviceId: string | null, rule: RoleRule): string[] =>
+    deviceId === null
+      ? []
+      : sortedIds(entities.filter((e) => e.device_id === deviceId && matches(e, rule)));
+  const map_images = onDevice(vacuumDeviceId, RULES.map_image);
 
   const roles = {} as Record<Role, string | null>;
   const invalid_overrides: Role[] = [];
@@ -127,16 +131,17 @@ export function resolveRoles(input: RoleResolutionInput): RoleResolution {
       continue;
     }
     const rule = RULES[role];
-    const deviceId = rule.on_dock ? (dock?.id ?? null) : vacuumDeviceId;
-    roles[role] =
-      deviceId === null
-        ? null
-        : firstById(entities.filter((e) => e.device_id === deviceId && matches(e, rule)));
+    if (role === "map_image") {
+      roles[role] = map_images.length === 1 ? (map_images[0] ?? null) : null;
+      continue;
+    }
+    roles[role] = onDevice(rule.on_dock ? (dock?.id ?? null) : vacuumDeviceId, rule)[0] ?? null;
   }
 
   return {
     anchor_found: anchorEntity !== undefined,
     roles,
+    map_images,
     dock_device_id: dock?.id ?? null,
     invalid_overrides,
   };
