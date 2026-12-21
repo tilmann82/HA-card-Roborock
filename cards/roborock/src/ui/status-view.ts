@@ -61,16 +61,22 @@ function unavailable(vm: StatusViewModel, t: Translate, controls?: TemplateResul
   `;
 }
 
+const skeletonMetric = () =>
+  html`<div class="skeleton-metric">
+    <div class="skeleton bar-label"></div>
+    <div class="skeleton bar-value"></div>
+  </div>`;
+
 const loading = (t: Translate) => html`
   <div class="placeholder" aria-busy="true">
     <div role="status" class="visually-hidden">${t("loading")}</div>
     <div class="status-header">
-      <div class="skeleton title"></div>
-      <div class="skeleton metrics-line"></div>
+      <div class="skeleton-title"><div class="skeleton bar-title"></div></div>
+      <div class="skeleton-metrics">${skeletonMetric()} ${skeletonMetric()}</div>
     </div>
     <div class="skeleton track"></div>
+    <div class="skeleton controls-block"></div>
   </div>
-  ${controlsSlot()}
 `;
 
 const configError = (entityId: string, t: Translate) => html`

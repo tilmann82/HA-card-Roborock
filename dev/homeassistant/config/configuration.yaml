@@ -7,7 +7,30 @@ homeassistant:
 input_boolean:
   demo_light:
     name: Demo Licht
+input_select:
+  robert_zustand:
+    name: Robert Zustand
+    options: [docked, cleaning, paused, returning, idle, error]
+    initial: docked
+input_text:
+  robert_auftrag:
+    name: Robert Auftrag
+    max: 255
 input_number:
+  robert_akku:
+    name: Robert Akku
+    min: 0
+    max: 100
+    step: 1
+    initial: 80
+    unit_of_measurement: "%"
+  robert_fortschritt:
+    name: Robert Fortschritt
+    min: 0
+    max: 100
+    step: 1
+    initial: 40
+    unit_of_measurement: "%"
   demo_temperature:
     name: Demo Temperatur
     min: -10
@@ -26,3 +49,53 @@ template:
         device_class: temperature
         state_class: measurement
         state: "{{ states('input_number.demo_temperature') }}"
+      # Roborock-Karte (E2E): Template-Entitäten sind keine Roborock-Plattform, daher bekommt die
+      # Karte in ha-e2e.config.json Überschreibungen (`entities`) auf diese Sensoren.
+      - name: "Robert Status"
+        unique_id: robert_status
+        state: "{{ states('input_select.robert_zustand') | capitalize }}"
+      - name: "Robert Akku"
+        unique_id: robert_battery
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+        state: "{{ states('input_number.robert_akku') | int(0) }}"
+      - name: "Robert Fortschritt"
+        unique_id: robert_progress
+        unit_of_measurement: "%"
+        state_class: measurement
+        state: "{{ states('input_number.robert_fortschritt') | int(0) }}"
+      - name: "Robert Fehler"
+        unique_id: robert_error
+        state: "{{ 'Hauptbürste blockiert' if is_state('input_select.robert_zustand', 'error') else 'none' }}"
+  # Template-Staubsauger vacuum.robert: Zustand aus input_select.robert_zustand; die Dienste
+  # setzen den Zustand. Die unterstützten Funktionen (Start, Pause, Stop, Zum Dock) ergeben sich
+  # aus den definierten Aktionen.
+  - vacuum:
+      - name: "Robert"
+        unique_id: robert_template_vacuum
+        state: "{{ states('input_select.robert_zustand') }}"
+        start:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.robert_zustand
+            data:
+              option: cleaning
+        pause:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.robert_zustand
+            data:
+              option: paused
+        stop:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.robert_zustand
+            data:
+              option: idle
+        return_to_base:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.robert_zustand
+            data:
+              option: returning

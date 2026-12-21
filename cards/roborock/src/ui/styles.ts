@@ -20,7 +20,8 @@ export const statusViewStyles = css`
     gap: 16px;
     padding: 16px;
     --rc-track: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 6%, transparent);
-    --rc-fill: var(--primary-color, #0a64c8);
+    /* Accent mixed 25 % towards the text color: keeps 3:1 against the track for light, mid-tone and dark accents. */
+    --rc-fill: color-mix(in srgb, var(--primary-color, #0a64c8) 75%, var(--primary-text-color, #1c1c1e));
   }
 
   .view[data-stale] {
@@ -119,9 +120,10 @@ export const statusViewStyles = css`
     font-weight: 600;
   }
 
+  /* Mixed towards the text color so the symbol keeps 3:1 on light and dark cards. */
   .error-banner .icon,
   .notice .icon {
-    color: var(--error-color, #c62828);
+    color: color-mix(in srgb, var(--error-color, #c62828) 70%, var(--primary-text-color, #1c1c1e));
   }
 
   .notice p {
@@ -168,7 +170,7 @@ export const statusViewStyles = css`
   }
 
   .controls .notice.info span {
-    color: var(--secondary-text-color, #5c5c60);
+    color: var(--primary-text-color, #1c1c1e);
     font-weight: 400;
   }
 
@@ -249,8 +251,9 @@ export const statusViewStyles = css`
     background: color-mix(in srgb, var(--primary-color, #0a64c8) 24%, transparent);
   }
 
+  /* Fallback without contrast-color: the label is light, so the fill only gets darker (also in dark themes). */
   button[data-emphasis]:active:not(:disabled, [aria-disabled="true"]) {
-    background: color-mix(in srgb, var(--primary-color, #0a64c8) 88%, var(--primary-text-color, #1c1c1e));
+    background: color-mix(in srgb, var(--primary-color, #0a64c8) 88%, black);
   }
 
   @media (hover: hover) {
@@ -259,7 +262,28 @@ export const statusViewStyles = css`
     }
 
     button[data-emphasis]:hover:not(:disabled, [aria-disabled="true"]) {
-      background: color-mix(in srgb, var(--primary-color, #0a64c8) 88%, var(--primary-text-color, #1c1c1e));
+      background: color-mix(in srgb, var(--primary-color, #0a64c8) 88%, black);
+    }
+  }
+
+  /* Hover and pressed move the fill away from the label color (never towards it), so the 4.5:1 of the label holds. */
+  @supports (color: contrast-color(red)) {
+    button[data-emphasis]:active:not(:disabled, [aria-disabled="true"]) {
+      background: color-mix(
+        in srgb,
+        var(--primary-color, #0a64c8) 88%,
+        contrast-color(contrast-color(var(--primary-color, #0a64c8)))
+      );
+    }
+
+    @media (hover: hover) {
+      button[data-emphasis]:hover:not(:disabled, [aria-disabled="true"]) {
+        background: color-mix(
+          in srgb,
+          var(--primary-color, #0a64c8) 88%,
+          contrast-color(contrast-color(var(--primary-color, #0a64c8)))
+        );
+      }
     }
   }
 
@@ -269,9 +293,9 @@ export const statusViewStyles = css`
   }
 
   button:disabled {
-    border: 1px dashed var(--divider-color, #c8c8cc);
+    border: 1px dashed color-mix(in srgb, var(--primary-text-color, #1c1c1e) 50%, transparent);
     background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 4%, transparent);
-    color: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 38%, transparent);
+    color: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 66%, transparent);
     cursor: not-allowed;
   }
 
@@ -287,10 +311,11 @@ export const statusViewStyles = css`
     fill: none;
   }
 
+  /* Loading skeleton: same dimensions as the ready state, one calm pulse for all bars. */
   .skeleton {
     border-radius: 6px;
-    background: var(--rc-track);
-    animation: shimmer 1.2s linear infinite;
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 8%, transparent);
+    animation: pulse 1.6s ease-in-out infinite;
   }
 
   .placeholder {
@@ -298,19 +323,51 @@ export const statusViewStyles = css`
     gap: 16px;
   }
 
-  .skeleton.title {
+  .skeleton-title {
+    display: flex;
+    align-items: center;
     height: 34px;
-    width: 60%;
   }
 
-  /* Same height as the metrics block (dt 16 + gap 2 + dd 20). */
-  .skeleton.metrics-line {
+  .skeleton.bar-title {
+    width: 55%;
+    height: 22px;
+  }
+
+  .skeleton-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+  }
+
+  /* Same height as a metric (dt 16 + gap 2 + dd 20). */
+  .skeleton-metric {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
     height: 38px;
-    width: 40%;
+  }
+
+  .skeleton.bar-label {
+    width: 48px;
+    height: 10px;
+  }
+
+  .skeleton.bar-value {
+    width: 72px;
+    height: 14px;
   }
 
   .skeleton.track {
+    background: var(--rc-track);
     animation: none;
+  }
+
+  /* Reserves the height of the finished controls so nothing jumps when the state arrives. */
+  .skeleton.controls-block {
+    height: 120px;
+    border-radius: 14px;
   }
 
   .visually-hidden {
@@ -327,9 +384,9 @@ export const statusViewStyles = css`
     outline-offset: 2px;
   }
 
-  @keyframes shimmer {
+  @keyframes pulse {
     50% {
-      opacity: 0.5;
+      opacity: 0.55;
     }
   }
 
@@ -363,8 +420,8 @@ export const statusViewStyles = css`
       flex-direction: column;
     }
 
-    .skeleton.metrics-line {
-      height: 84px;
+    .skeleton-metrics {
+      flex-direction: column;
     }
   }
 
@@ -382,6 +439,10 @@ export const statusViewStyles = css`
     button.primary {
       grid-column: auto;
     }
+
+    .skeleton.controls-block {
+      height: 56px;
+    }
   }
 
   @container (min-width: 800px) {
@@ -389,19 +450,55 @@ export const statusViewStyles = css`
       padding: 24px;
     }
 
-    /* Two columns only once the controls slot has content (increment 4). */
+    /* Two columns only once the controls slot has content: status left, controls right. */
     .view:has(.controls:not(:empty)) {
       grid-template-columns: 1fr 1fr;
     }
 
-    .status-header,
-    .error-banner,
-    .view > .notice,
+    .view:has(.controls:not(:empty)) > .status-header {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .view:has(.controls:not(:empty)) > .progress {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
+    .view:has(.controls:not(:empty)) > .controls {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      align-self: center;
+    }
+
+    .view:has(.controls:not(:empty)):has(> .error-banner) > .controls,
+    .view:has(.controls:not(:empty)):has(> .notice) > .controls {
+      grid-column: 2;
+      grid-row: 1 / span 3;
+    }
+
+    .view:has(.controls:not(:empty)):has(> .error-banner) > .error-banner,
+    .view:has(.controls:not(:empty)):has(> .notice) > .notice {
+      grid-column: 1;
+      grid-row: 3;
+    }
+
     .placeholder {
       grid-column: 1 / -1;
     }
 
-    .controls {
+    .placeholder {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .placeholder > .status-header,
+    .placeholder > .track {
+      grid-column: 1;
+    }
+
+    .placeholder > .controls-block {
+      grid-column: 2;
+      grid-row: 1 / span 2;
       align-self: center;
     }
   }
@@ -426,6 +523,7 @@ export const statusViewStyles = css`
 
     .skeleton {
       animation: none;
+      opacity: 0.8;
     }
   }
 
@@ -440,6 +538,46 @@ export const statusViewStyles = css`
 
     button:disabled {
       border: 1px dashed var(--secondary-text-color, #5c5c60);
+      color: var(--secondary-text-color, #5c5c60);
+    }
+
+    .error-banner,
+    .notice {
+      border: 1px solid color-mix(in srgb, var(--error-color, #c62828) 70%, var(--primary-text-color, #1c1c1e));
+    }
+
+    .controls .notice.info {
+      border-color: var(--primary-text-color, #1c1c1e);
+    }
+
+    .progress {
+      border: 1px solid var(--primary-text-color, #1c1c1e);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .fill {
+      background: Highlight;
+    }
+
+    .progress {
+      border: 1px solid CanvasText;
+    }
+
+    /* Tinted backgrounds are dropped in forced colors: a border keeps the blocks recognizable. */
+    .error-banner,
+    .notice {
+      border: 1px solid CanvasText;
+    }
+
+    .error-banner .icon,
+    .notice .icon {
+      color: CanvasText;
+    }
+
+    button:disabled {
+      color: GrayText;
+      border-color: GrayText;
     }
   }
 `;

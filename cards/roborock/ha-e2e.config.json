@@ -1,18 +1,29 @@
 {
   "name": "roborock",
   "entities": {
-    "main": "sensor.demo_raumtemperatur",
+    "main": "vacuum.robert",
     "driver": {
-      "id": "input_number.demo_temperature",
-      "initial": 21,
-      "changed": 25,
-      "expectedDisplay": "25"
+      "id": "input_number.robert_akku",
+      "initial": 80,
+      "changed": 55,
+      "expectedDisplay": "55 %"
     },
     "foreign": "input_boolean.demo_light"
   },
   "focusable": false,
   "dashboard": {
-    "cards": [{ "type": "custom:roborock-card", "entity": "sensor.demo_raumtemperatur" }]
+    "cards": [
+      {
+        "type": "custom:roborock-card",
+        "entity": "vacuum.robert",
+        "entities": {
+          "status": "sensor.robert_status",
+          "battery": "sensor.robert_akku",
+          "progress": "sensor.robert_fortschritt",
+          "error": "sensor.robert_fehler"
+        }
+      }
+    ]
   },
   "picker": { "search": "Roborock", "name": "Roborock" }
 }

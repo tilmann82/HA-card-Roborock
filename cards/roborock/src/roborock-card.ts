@@ -15,6 +15,13 @@ import { renderControls } from "./ui/controls-view";
 import { renderStatusView } from "./ui/status-view";
 import { statusViewStyles } from "./ui/styles";
 
+interface GridOptions {
+  columns: number;
+  min_columns: number;
+  rows: "auto";
+  min_rows: number;
+}
+
 /**
  * Only a sensor whose device_class is still unknown can later become the battery.
  * Coupled to the battery rule in core/roles.ts: when that rule changes, update this check too.
@@ -59,6 +66,15 @@ export class RoborockCard extends LitElement {
 
   static getConfigForm(): ConfigForm {
     return configForm;
+  }
+
+  /** Dashboard grid sizes (ADR 0006, decision 5). HA reads this on the class and on the instance. */
+  static getGridOptions(): GridOptions {
+    return { columns: 12, min_columns: 6, rows: "auto", min_rows: 2 };
+  }
+
+  getGridOptions(): GridOptions {
+    return RoborockCard.getGridOptions();
   }
 
   static override styles = statusViewStyles;

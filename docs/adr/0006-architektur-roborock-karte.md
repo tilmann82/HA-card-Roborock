@@ -58,6 +58,17 @@ Releases (v0.1 bis v0.5). Diese Anforderungen treiben die Architektur:
   Rückfall: flache Schlüssel (siehe Entscheidung 2). Stand Inkrement 5: Das Schema folgt der
   `ha-form`-Konvention (Review bestätigt die Form, nicht das Verhalten in echter HA); die Prüfung
   in HA erfolgt im E2E-Lauf von Inkrement 6 (Aufklapper, Hilfetexte in `computeHelper`, Leeren eines Feldes).
+  **Ergebnis Inkrement 6 (E2E, HA 2026.12):** belegt ist, dass der Aufklapper „Entitäten überschreiben"
+  sich öffnet, die Hilfetexte aus `computeHelper` erscheinen, das Feld „Akkustand" nach „Löschen" leer
+  ist (`status` bleibt erhalten), die Karte in der Editor-Vorschau weiter rendert (keine
+  `hui-error-card`) und ein Abbruch die Dashboard-Konfiguration unverändert lässt. Nicht automatisiert
+  belegt: dass nach dem Speichern die gespeicherte Konfiguration den Schlüssel nicht mehr enthält und
+  der Auswahlablauf (andere Entität wählen); Letzteres decken Unit-Tests ab. Kein Rückfall nötig.
+- **U-2 Ergebnis Inkrement 6:** teilweise belegt. Der E2E-Lauf liest `getGridOptions()` der Karteninstanz
+  und prüft, dass HA mit `rows: "auto"` keine Fehlerkarte zeigt; der Rückfall (`rows` weglassen) ist
+  damit nicht nötig. Wie die Karte in der Sections-Ansicht tatsächlich angeordnet wird (Höhe, Raster),
+  beurteilt nur die Sichtprüfung, nicht ein Test. Der Ladetimer-Reset (gültige Konfiguration nach
+  Konfigurationsfehler zeigt zuerst „Lädt") ist in der echten HA bestätigt.
 - **U-7:** `hass.connected` meldet eine unterbrochene Verbindung (Offline-Verhalten der Spec).
   Rückfall: nur `unavailable` je Entität auswerten.
 

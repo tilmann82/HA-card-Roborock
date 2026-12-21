@@ -1,10 +1,8 @@
 import {
   analyzeContrast,
-  assertCardFits,
   assertDarkerThan,
   assertFocusIndicator,
   assertNoContrastViolations,
-  CARD_WIDTHS,
   COLOR_SCHEMES,
   expect,
   findPickerEntry,
@@ -12,7 +10,6 @@ import {
   focusSkipReason,
   installRenderCounter,
   matchesPickerSearch,
-  measureCardLayout,
   readCardBackground,
   readRenderCount,
   shootDashboard,
@@ -26,20 +23,16 @@ type Locator = ReturnType<Page["locator"]>;
 // expectations in `ha-e2e.config.json` to the card.
 
 test("AC-25 smoke: the card is visible and shows the state of the main entity", async ({
-  ha,
   haPage,
   openView,
   cardConfig,
 }) => {
-  const response = await ha.rest("GET", `/api/states/${cardConfig.entities.main}`);
-  const { state } = response.body as { state: string };
   await openView("karten");
 
   const card = haPage.locator(cardConfig.element).first();
   await expect(card).toBeVisible();
   await expect(haPage.locator("hui-error-card")).toHaveCount(0);
-  // Adapt this if the card formats the state (unit, rounding, translation).
-  await expect(card).toContainText(state);
+  // Content checks (status, battery, progress) are in roborock.spec.ts.
 });
 
 test("AC-26 live update: the card shows a new driver value without reloading", async ({
@@ -131,9 +124,12 @@ test("AC-28 sample configuration: the preview shows the card and cancelling save
     .click();
 
   // Picking a card replaces the picker with the card editor dialog (preview plus YAML).
+  // The template vacuum of the test instance is not on the roborock platform, so getStubConfig
+  // returns {} (spec AC-4): the preview shows an error card with an understandable message
+  // naming the missing option `entity`, not a crash.
   const editor = haPage.locator("hui-dialog-edit-card");
-  await expect(editor.locator(cardConfig.element)).toBeVisible();
-  await expect(editor.locator("hui-error-card")).toHaveCount(0);
+  await expect(editor.locator("hui-error-card")).toBeVisible();
+  await expect(editor.locator("hui-error-card")).toContainText(/Option 'entity' fehlt/);
   await editor.getByRole("button", { name: /Abbrechen|Cancel/i }).click();
   const after = await ha.callWs({
     type: "lovelace/config",
@@ -285,20 +281,8 @@ test("AC-43 focus skip: the focus check runs exactly when the configuration mark
   expect(focusSkipReason(cardConfig) === undefined).toBe(cardConfig.focusable);
 });
 
-for (const width of CARD_WIDTHS) {
-  test(`AC-34 width: title and value stay inside a card of about ${width} px with a long name`, async ({
-    haPage,
-    openView,
-    cardConfig,
-  }) => {
-    await openView("breite");
-    await expect(haPage.locator(cardConfig.element).first()).toBeVisible();
-
-    const { cardWidth, layout } = await measureCardLayout(haPage, cardConfig.element, width);
-
-    assertCardFits(layout, `${width} px (${cardWidth} px)`);
-  });
-}
+// The template width check (AC-34) needs `.title` and `.value`; the roborock card has none. Its
+// width checks are in roborock.spec.ts (AC-20).
 
 for (const scheme of COLOR_SCHEMES) {
   test.describe(`screenshot in the ${scheme} scheme`, () => {

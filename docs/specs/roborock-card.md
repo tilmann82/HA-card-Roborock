@@ -408,6 +408,24 @@ betreffen nur Teilbereiche (Kartenbild bzw. Auftragsanzeige), während die übri
   vor Ablauf ein, erscheint kein Hinweis. (Nachtrag aus dem Review von Inkrement 4, bestätigt durch den
   Nutzer.)
 
+### v0.1 Ergänzung: Aktivierung der Steuertasten
+
+- **AC-91:** Given die Vacuum-Entität unterstützt eine Aktion (Feature-Bits), When die Karte den Zustand
+  der Entität auswertet, Then ist die Taste genau in den folgenden Zuständen bedienbar, sonst deaktiviert
+  (nicht unterstützte Aktionen werden gar nicht angezeigt). Ohne Zustand (`unknown`, `unavailable`,
+  nicht vorhanden) sind alle Tasten deaktiviert.
+
+  | Taste | Bedienbar bei Zustand |
+  |---|---|
+  | Start / Fortsetzen | `docked`, `idle`, `paused`, `error`, `returning` |
+  | Pause | `cleaning`, `returning` |
+  | Stop | `cleaning`, `paused`, `returning` |
+  | Zum Dock | `cleaning`, `paused`, `idle`, `error` |
+
+  Das Label der Starttaste lautet im Zustand `paused` „Fortsetzen“, sonst „Start“. Hervorgehoben wird
+  „Pause“, wenn sie bedienbar ist, sonst „Start“, sonst keine Taste. (Nachtrag: bisher als Annahme im Code
+  umgesetzt, vom Nutzer als Spezifikation bestätigt; am echten Gerät in der Abnahme zu prüfen.)
+
 ## Randfälle & Fehlerverhalten
 
 - Gerät hat keine Dock-Entitäten (anderes Modell): Dock-Bereiche entfallen ohne Fehlermeldung.
