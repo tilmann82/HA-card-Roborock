@@ -36,19 +36,20 @@ const errorBanner = (error: string | null) =>
     ? nothing
     : html`<div class="error-banner" role="alert">${alertIcon()}<span>${error}</span></div>`;
 
-const controlsSlot = () => html`<div class="controls"></div>`;
+/** The controls slot: the given controls (own `.controls` element) or an empty slot. */
+const controlsSlot = (controls?: TemplateResult) => controls ?? html`<div class="controls"></div>`;
 
-function ready(vm: StatusViewModel, t: Translate) {
+function ready(vm: StatusViewModel, t: Translate, controls?: TemplateResult) {
   return html`
     <div class="status-header">
       <h2 aria-live="polite">${vm.status}</h2>
       ${metrics(vm, t)}
     </div>
-    ${progressBar(vm.progress, t)} ${errorBanner(vm.error)} ${controlsSlot()}
+    ${progressBar(vm.progress, t)} ${errorBanner(vm.error)} ${controlsSlot(controls)}
   `;
 }
 
-function unavailable(vm: StatusViewModel, t: Translate) {
+function unavailable(vm: StatusViewModel, t: Translate, controls?: TemplateResult) {
   const hasValues = [vm.battery, vm.progress].some((value) => value?.percent != null);
   return html`
     <div class="status-header">
@@ -56,7 +57,7 @@ function unavailable(vm: StatusViewModel, t: Translate) {
       <p class="hint">${t(hasValues ? "unavailable_stale_hint" : "unavailable_hint")}</p>
       ${metrics(vm, t)}
     </div>
-    ${progressBar(vm.progress, t)} ${controlsSlot()}
+    ${progressBar(vm.progress, t)} ${controlsSlot(controls)}
   `;
 }
 
@@ -83,18 +84,19 @@ const configError = (entityId: string, t: Translate) => html`
   </div>
 `;
 
-function body(vm: StatusViewModel, t: Translate): TemplateResult {
+function body(vm: StatusViewModel, t: Translate, controls?: TemplateResult): TemplateResult {
   switch (vm.kind) {
     case "loading":
       return loading(t);
     case "unavailable":
-      return unavailable(vm, t);
+      return unavailable(vm, t, controls);
     case "config_error":
       return configError(vm.config_error?.entity_id ?? "", t);
     case "ready":
-      return ready(vm, t);
+      return ready(vm, t, controls);
   }
 }
 
-export const renderStatusView = (vm: StatusViewModel, t: Translate) =>
-  html`<section class="view" data-kind=${vm.kind} ?data-stale=${vm.stale}>${body(vm, t)}</section>`;
+/** `controls` is shown in the controls slot of the ready and unavailable views. */
+export const renderStatusView = (vm: StatusViewModel, t: Translate, controls?: TemplateResult) =>
+  html`<section class="view" data-kind=${vm.kind} ?data-stale=${vm.stale}>${body(vm, t, controls)}</section>`;

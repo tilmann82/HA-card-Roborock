@@ -34,6 +34,11 @@ export function byRole(root: ParentNode, role: string): Element[] {
   return queryAllDeep(root, selector);
 }
 
+/** Alerts that currently carry text; the always-present empty live region is ignored. */
+export function filledAlerts(root: ParentNode): Element[] {
+  return byRole(root, "alert").filter((a) => deepText(a) !== "");
+}
+
 /** Waits until the card and all nested Lit elements finished rendering. */
 export async function settle(card: RoborockCard): Promise<void> {
   for (let i = 0; i < 3; i++) {

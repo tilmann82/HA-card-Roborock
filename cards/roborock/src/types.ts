@@ -33,6 +33,11 @@ export interface Hass {
   language?: string;
   /** HA frontend formatter for localized state text; falls back to the raw state when untranslated. */
   formatEntityState?: (stateObj: HassEntity, state?: string) => string;
+  callService?: (
+    domain: string,
+    service: string,
+    serviceData?: Record<string, unknown>,
+  ) => Promise<unknown>;
 }
 
 /** Rollen, deren Entität sich per `entities` überschreiben lässt (ADR 0006). */

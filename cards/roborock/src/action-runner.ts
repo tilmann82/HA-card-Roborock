@@ -1,0 +1,87 @@
+import type { ReactiveController, ReactiveControllerHost } from "lit";
+import type { ActionId } from "./core/actions";
+
+/** How long the card waits for a state change after a command before it gives up waiting. */
+export const ACTION_TIMEOUT_MS = 20_000;
+
+/**
+ * Runs one command at a time (AC-19, slow connection): while a command waits, further triggers
+ * are ignored. The wait ends on a vacuum state change, a failure or after ACTION_TIMEOUT_MS.
+ */
+export class ActionRunner implements ReactiveController {
+  private readonly host: ReactiveControllerHost;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private baseline: string | null = null;
+  private run = 0;
+  private _pending: ActionId | null = null;
+  private _failed: ActionId | null = null;
+
+  constructor(host: ReactiveControllerHost) {
+    this.host = host;
+    host.addController(this);
+  }
+
+  /** The action that waits for its effect, or null. */
+  get pending(): ActionId | null {
+    return this._pending;
+  }
+
+  /** The action whose last call failed, or null. */
+  get failed(): ActionId | null {
+    return this._failed;
+  }
+
+  /** Starts `call` unless another command is still waiting; `state` is the current vacuum state. */
+  trigger(action: ActionId, state: string | null, call: () => Promise<void>): void {
+    if (this._pending !== null) return;
+    const run = ++this.run;
+    this.baseline = state;
+    this._pending = action;
+    this._failed = null;
+    this.timer = setTimeout(() => this.settleRun(run), ACTION_TIMEOUT_MS);
+    this.host.requestUpdate();
+    call().catch(() => {
+      if (run === this.run && this._pending === action) {
+        this.settleRun(run, action);
+      }
+    });
+  }
+
+  /** Call on every update: a changed vacuum state ends the wait and clears an old failure. */
+  sync(state: string | null): void {
+    if (state === this.baseline) return;
+    this.clearTimer();
+    this._pending = null;
+    this._failed = null;
+    this.baseline = state;
+  }
+
+  /** Ends any wait and forgets an old failure, e.g. when the card is bound to another entity. */
+  reset(): void {
+    this.run++;
+    this.clearTimer();
+    this._pending = null;
+    this._failed = null;
+    this.baseline = null;
+  }
+
+  hostDisconnected(): void {
+    this.reset();
+    this.host.requestUpdate();
+  }
+
+  /** Ends the wait of `run`; `failedAction` marks the call as failed. */
+  private settleRun(run: number, failedAction: ActionId | null = null): void {
+    if (run !== this.run) return;
+    this.clearTimer();
+    this._pending = null;
+    this._failed = failedAction;
+    this.host.requestUpdate();
+  }
+
+  private clearTimer(): void {
+    if (this.timer === undefined) return;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+}

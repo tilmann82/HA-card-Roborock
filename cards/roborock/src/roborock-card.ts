@@ -1,16 +1,23 @@
 import { html, LitElement, nothing, type PropertyValues } from "lit";
+import { ActionRunner } from "./action-runner";
 import { validateConfig } from "./config";
+import { type ActionId, buildControls, type ControlsModel } from "./core/actions";
 import { type RoleResolution, resolveRoles } from "./core/roles";
 import { buildStatusViewModel, type StatusViewModel } from "./core/view-model";
 import { toRoleResolutionInput } from "./ha/role-input";
+import { callVacuumAction } from "./ha/services";
 import { isRegistryLoaded, statusEntityIds, toStatusReadings } from "./ha/status-input";
 import { translator } from "./i18n";
 import { LoadingTimeout } from "./loading-timeout";
 import type { Hass, RoborockCardConfig } from "./types";
+import { renderControls } from "./ui/controls-view";
 import { renderStatusView } from "./ui/status-view";
 import { statusViewStyles } from "./ui/styles";
 
-/** Only a sensor whose device_class is still unknown can later become the battery. */
+/**
+ * Only a sensor whose device_class is still unknown can later become the battery.
+ * Coupled to the battery rule in core/roles.ts: when that rule changes, update this check too.
+ */
 function canBecomeBattery(entityId: string, state: Hass["states"][string] | undefined): boolean {
   return entityId.startsWith("sensor.") && typeof state?.attributes.device_class !== "string";
 }
@@ -26,7 +33,9 @@ export class RoborockCard extends LitElement {
   declare _config?: RoborockCardConfig;
 
   setConfig(config: unknown): void {
-    this._config = validateConfig(config);
+    const next = validateConfig(config);
+    if (next.entity !== this._config?.entity) this.actionRunner.reset();
+    this._config = next;
   }
 
   getCardSize(): number {
@@ -52,7 +61,11 @@ export class RoborockCard extends LitElement {
     /** States of device entities without a role; their arrival or change can change the roles. */
     watched: ReadonlyArray<readonly [string, Hass["states"][string] | undefined]>;
   };
+  private readonly actionRunner = new ActionRunner(this);
   private viewModel?: StatusViewModel;
+  private controls?: ControlsModel;
+  private vacuumState: string | null = null;
+  private focusedControlBeforeUpdate: HTMLButtonElement | null = null;
 
   private resolution(hass: Hass, config: RoborockCardConfig): RoleResolution {
     const cache = this.resolutionCache;
@@ -107,7 +120,25 @@ export class RoborockCard extends LitElement {
     return ids.some((id) => previous.states[id] !== next.states[id]);
   }
 
+  /** The control button that has keyboard focus right now (inside the shadow root), if any. */
+  private focusedControl(): HTMLButtonElement | null {
+    const active = this.shadowRoot?.activeElement;
+    return active instanceof HTMLButtonElement && active.closest(".controls") ? active : null;
+  }
+
+  protected override updated(): void {
+    const previous = this.focusedControlBeforeUpdate;
+    this.focusedControlBeforeUpdate = null;
+    if (!previous || !(previous.disabled || !previous.isConnected)) return;
+    const root = this.shadowRoot;
+    const next =
+      root?.querySelector<HTMLButtonElement>("button[data-emphasis]:not(:disabled)") ??
+      root?.querySelector<HTMLButtonElement>(".controls button:not(:disabled)");
+    next?.focus();
+  }
+
   protected override willUpdate(): void {
+    this.focusedControlBeforeUpdate = this.focusedControl();
     const config = this._config;
     if (!config) return;
     const hass = this.hass;
@@ -124,11 +155,37 @@ export class RoborockCard extends LitElement {
       registry_loaded: registryLoaded,
       loading_timed_out: this.loadingTimeout.elapsed,
     });
+    const vacuum = hass?.states[config.entity];
+    this.vacuumState = vacuum?.state ?? null;
+    this.actionRunner.sync(this.vacuumState);
+    this.controls = buildControls({
+      supported_features: vacuum?.attributes.supported_features,
+      state: this.vacuumState,
+    });
   }
+
+  private readonly onAction = (action: ActionId): void => {
+    const { hass, _config: config, controls } = this;
+    if (!hass || !config || !controls?.actions.some((a) => a.id === action && a.enabled)) return;
+    this.actionRunner.trigger(action, this.vacuumState, () =>
+      callVacuumAction(hass, config.entity, action),
+    );
+  };
 
   protected override render() {
     if (!this._config || !this.viewModel) return nothing;
-    return html`<ha-card>${renderStatusView(this.viewModel, translator(this.hass?.language))}</ha-card>`;
+    const t = translator(this.hass?.language);
+    const showControls = this.viewModel.kind === "ready" || this.viewModel.kind === "unavailable";
+    const controls =
+      showControls && this.controls
+        ? renderControls(
+            this.controls,
+            { pending: this.actionRunner.pending, failed: this.actionRunner.failed },
+            t,
+            this.onAction,
+          )
+        : undefined;
+    return html`<ha-card>${renderStatusView(this.viewModel, t, controls)}</ha-card>`;
   }
 }
 

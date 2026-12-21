@@ -1,0 +1,26 @@
+/** Flags of HA's VacuumEntityFeature that the controls use. */
+const FLAGS = { pause: 4, stop: 8, return_home: 16, start: 8192 } as const;
+
+export interface Features {
+  /** False when the attribute is missing or not a number (AC-13). */
+  available: boolean;
+  start: boolean;
+  pause: boolean;
+  stop: boolean;
+  return_home: boolean;
+}
+
+/** Reads the known flags from the raw `supported_features` attribute; unknown bits are ignored. */
+export function parseFeatures(raw: unknown): Features {
+  if (typeof raw !== "number" || Number.isNaN(raw)) {
+    return { available: false, start: false, pause: false, stop: false, return_home: false };
+  }
+  const has = (flag: number): boolean => (raw & flag) === flag;
+  return {
+    available: true,
+    start: has(FLAGS.start),
+    pause: has(FLAGS.pause),
+    stop: has(FLAGS.stop),
+    return_home: has(FLAGS.return_home),
+  };
+}

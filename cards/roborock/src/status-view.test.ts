@@ -5,7 +5,7 @@ import {
   hassForStatusView,
   withRegistryScanCounter,
 } from "./status-fixtures";
-import { byRole, deepText, mountCard, queryAllDeep } from "./test-dom";
+import { byRole, deepText, filledAlerts, mountCard, queryAllDeep } from "./test-dom";
 import type { Hass } from "./types";
 
 beforeEach(() => {
@@ -80,14 +80,14 @@ describe("status view: ready (AC-9)", () => {
 describe("status view: error banner (AC-10)", () => {
   it("AC-10: shows the error text in an alert", async () => {
     const { root } = await mountCard(hassForStatusView({ error: "main_brush_jammed" }));
-    expect(byRole(root, "alert").map((a) => deepText(a))).toEqual([
+    expect(filledAlerts(root).map((a) => deepText(a))).toEqual([
       expect.stringContaining("Hauptbürste blockiert"),
     ]);
   });
 
   it("AC-10: renders no error area when the sensor reports no error", async () => {
     const { root } = await mountCard(hassForStatusView({ error: "none" }));
-    expect(byRole(root, "alert")).toHaveLength(0);
+    expect(filledAlerts(root)).toHaveLength(0);
   });
 
   it("AC-10: renders no error text when the sensor reports no error", async () => {
@@ -97,13 +97,13 @@ describe("status view: error banner (AC-10)", () => {
 
   it("AC-10: renders no error area when the error sensor is unknown", async () => {
     const { root } = await mountCard(hassForStatusView({ error: "unknown" }));
-    expect(byRole(root, "alert")).toHaveLength(0);
+    expect(filledAlerts(root)).toHaveLength(0);
   });
 
   it("AC-10: removes the error area when the error clears", async () => {
     const m = await mountCard(hassForStatusView({ error: "main_brush_jammed" }));
     await m.update(hassForStatusView({ error: "none" }));
-    expect(byRole(m.root, "alert")).toHaveLength(0);
+    expect(filledAlerts(m.root)).toHaveLength(0);
   });
 });
 
@@ -158,7 +158,7 @@ describe("status view: loading (AC-88)", () => {
 
   it("AC-88: shows no error message while loading", async () => {
     const { root } = await mountCard(undefined);
-    expect(byRole(root, "alert")).toHaveLength(0);
+    expect(filledAlerts(root)).toHaveLength(0);
   });
 
   it("AC-88: does not claim to be unavailable while loading", async () => {
@@ -227,7 +227,7 @@ describe("status view: unavailable (AC-17)", () => {
 
   it("AC-17: does not show an error banner for plain unavailability", async () => {
     const { root } = await mountCard(hassForStatusView({ vacuum_state: "unavailable" }));
-    expect(byRole(root, "alert")).toHaveLength(0);
+    expect(filledAlerts(root)).toHaveLength(0);
   });
 
   it("AC-17: returns to the regular content when the vacuum is available again", async () => {
@@ -317,7 +317,7 @@ describe("status view: registry not loaded yet (AC-88)", () => {
     delete hass.entities?.["vacuum.robert"];
     const { root } = await mountCard(hass);
     expect([
-      byRole(root, "alert").length,
+      filledAlerts(root).length,
       deepText(root).includes("Entität nicht gefunden"),
       deepText(root).includes("Reinigt"),
     ]).toEqual([0, false, true]);
