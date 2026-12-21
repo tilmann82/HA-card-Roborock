@@ -451,6 +451,14 @@ Jedes Inkrement durchläuft `/tdd` und `/spec-review`. Release-Grenzen sind fett
 8. Kartenwahl, Zuordnung Bild ↔ Karte, Sperre während der Reinigung, aktueller Raum (AC-28 bis
    AC-31). **→ Release v0.2**
 
+   Stand Release v0.2: Inkremente 7 und 8 sind umgesetzt. Offen bzw. ungeprüft:
+   - E2E Inkrement 7 (AC-24 bis AC-32): lief grün. E2E Inkrement 8 (AC-28 bis AC-30): **nicht gelaufen**
+     (Docker hing).
+   - Namenszuordnung nach Regel 6 nicht am echten Gerät geprüft (U-1).
+   - Nutzerfragen offen: Soll die Kartenwahl-Sperre auch bei `paused` und `returning` gelten? Wie
+     verhält sich ein `unavailable`-Select?
+   - Mehrdeutigkeit „Karte 1“ vs. „<Gerät> Map 1“: Der ADR enthält keine Vorrangregel.
+
 **v0.3 Raumreinigung** (nach dem Nachtrag G-1 und G-3)
 9. Räume laden (`get_maps`), Chips, Leerzustand, Neu laden, Kartenwechsel, Flag SEND_COMMAND (AC-33
    bis AC-35, AC-40).

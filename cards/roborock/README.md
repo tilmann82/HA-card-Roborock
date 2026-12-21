@@ -30,6 +30,27 @@ entities: # optional: Rollen von Hand zuordnen
 
 Der visuelle Editor bietet dieselben Felder; die Überschreibungen liegen im Aufklapper „Entitäten überschreiben“.
 
+## Funktionsumfang v0.2
+
+Zusätzlich zu v0.1:
+
+- Kartenbild des Roboters mit Alternativtext und Live-Update; mit Lade-, Leer-, „nicht verfügbar“- und
+  Fehlerzustand (beim nächsten Update wird erneut geladen).
+- Kartenwahl bei mehreren Karten über die Auswahl „Karte“. Während der Reinigung (Zustand `cleaning`) ist
+  der Kartenwechsel gesperrt, mit Hinweis. Fehlschläge und ausbleibende Rückmeldung werden gemeldet.
+- Anzeige des aktuellen Raums (Rolle `current_room`).
+- Zuordnung per `entities`-Überschreibung über die Rollen `map_image` (Kartenbild), `selected_map`
+  (Kartenauswahl) und `current_room`.
+- Findet die automatische Zuordnung mehrere passende Kartenbilder, zeigt die Karte das erste und meldet
+  „Bild nicht eindeutig“. Mit der Überschreibung `map_image` legst du das Bild fest.
+
+```yaml
+entities:
+  map_image: image.robert_karte_1
+  selected_map: select.robert_karte
+  current_room: sensor.robert_aktueller_raum
+```
+
 ## Funktionsumfang v0.1
 
 - Statusanzeige mit Akku, Reinigungsfortschritt und Roboterfehler.
