@@ -247,8 +247,12 @@ describe("AC-37: LICENSE of the template", () => {
     assert.match(license(), /THE SOFTWARE IS PROVIDED "AS IS"/);
   });
 
-  test("AC-37: the copyright line holds a marked placeholder for the rights holder", () => {
-    assert.match(license(), /^Copyright \(c\) .*<PLATZHALTER[^>]*>/m);
+  test("AC-37: the copyright line holds a marked placeholder (template) or a filled rights holder", () => {
+    const line = license().match(/^Copyright \(c\) .+$/m)?.[0];
+
+    assert.ok(line, "copyright line missing");
+    if (PLACEHOLDER.test(line)) return;
+    assert.match(line, /^Copyright \(c\) \d{4} \S+/);
   });
 });
 

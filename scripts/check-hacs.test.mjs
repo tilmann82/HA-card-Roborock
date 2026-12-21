@@ -531,9 +531,17 @@ describe("AC-22, AC-34, AC-37, AC-43: the template state passes", () => {
     assert.ok(output.includes(SKIP_MESSAGE), output);
   });
 
-  test("AC-37: the template LICENSE still produces the placeholder notice", () => {
-    const root = makeRepo({ cards: [], hacs: realFile("hacs.json"), license: realFile("LICENSE") });
+  test("AC-37: a template LICENSE with the rights-holder placeholder produces the notice", () => {
+    const root = makeRepo({ cards: [], hacs: realFile("hacs.json"), license: MIT(MARKER) });
 
     assert.ok(hasLine(run(root).output, /LICENSE/, /Platzhalter/i));
+  });
+
+  test("AC-37: a LICENSE with a filled rights holder gives exit 0 and no notice", () => {
+    const root = makeRepo({ cards: [], hacs: realFile("hacs.json"), license: MIT("Max Muster") });
+    const { status, output } = run(root);
+
+    assert.equal(status, 0, output);
+    assert.ok(!hasLine(output, /LICENSE/, /Platzhalter/i), output);
   });
 });
