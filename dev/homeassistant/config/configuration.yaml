@@ -68,6 +68,15 @@ template:
       - name: "Robert Fehler"
         unique_id: robert_error
         state: "{{ 'Hauptbürste blockiert' if is_state('input_select.robert_zustand', 'error') else 'none' }}"
+  # Kartenbild (E2E, AC-24 bis AC-27): Template-Image image.robert_karte. Die URL hängt vom Zustand
+  # des Roboters ab; wechselt sie, holt HA das neue Bild und aktualisiert den Zustand der Entität.
+  # HA ruft die Datei unter /local/ (config/www) selbst im Container ab.
+  - image:
+      - name: "Robert Karte"
+        unique_id: robert_map_image
+        url: >-
+          http://127.0.0.1:8123/local/robert-map-{{ 'cleaning' if is_state('input_select.robert_zustand', 'cleaning') else 'idle' }}.svg
+        verify_ssl: false
   # Template-Staubsauger vacuum.robert: Zustand aus input_select.robert_zustand; die Dienste
   # setzen den Zustand. Die unterstützten Funktionen (Start, Pause, Stop, Zum Dock) ergeben sich
   # aus den definierten Aktionen.

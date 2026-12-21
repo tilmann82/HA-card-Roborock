@@ -2,6 +2,7 @@
 export interface HassEntity {
   entity_id: string;
   state: string;
+  last_updated?: string;
   attributes: {
     friendly_name?: string;
     unit_of_measurement?: string;
@@ -33,6 +34,8 @@ export interface Hass {
   language?: string;
   /** HA frontend formatter for localized state text; falls back to the raw state when untranslated. */
   formatEntityState?: (stateObj: HassEntity, state?: string) => string;
+  /** Prefixes a relative path with the HA base URL (absent in some environments). */
+  hassUrl?: (path?: string) => string;
   callService?: (
     domain: string,
     service: string,

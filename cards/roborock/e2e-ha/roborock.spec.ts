@@ -388,6 +388,132 @@ test("AC-7 editor: clearing an override field empties it, keeps the others and t
   expect(after).toEqual(before);
 });
 
+// AC-24 to AC-27, AC-32: map image. The template image `image.robert_karte` (configuration.yaml)
+// follows the state of the template vacuum; the card gets it as `map_image` override.
+
+const MAP_IMAGE = "image.robert_karte";
+
+type ImageState = { state: string; attributes: Record<string, unknown> };
+
+async function imageState(ha: Ha): Promise<ImageState> {
+  return (await ha.rest("GET", `/api/states/${MAP_IMAGE}`)).body as ImageState;
+}
+
+test.describe("map image", () => {
+  test.beforeEach(async ({ ha }) => {
+    // The template configuration is loaded through the HA API (the container keeps running).
+    await ha.rest("POST", "/api/services/template/reload", {});
+    await expect
+      .poll(async () => (await ha.rest("GET", `/api/states/${MAP_IMAGE}`)).status)
+      .toBe(200);
+  });
+
+  test("AC-24 image: the card shows the map image with a descriptive alt text", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    await openView("karten");
+    const card = haPage.locator(cardConfig.element).first();
+    const image = card.locator(".map img");
+
+    await expect(image).toBeVisible();
+    await expect(image).toHaveAttribute("alt", /Karte/);
+    await expect(image).toHaveAttribute("src", /\/api\/image_proxy\/image\.robert_karte/);
+    expect(
+      await image.evaluate((img) => (img as HTMLImageElement).naturalWidth),
+      "the image must really have loaded",
+    ).toBeGreaterThan(0);
+  });
+
+  test("AC-25 live update: a new image state changes the shown image without reloading the page", async ({
+    ha,
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    await openView("karten");
+    const image = haPage.locator(cardConfig.element).first().locator(".map img");
+    await expect(image).toBeVisible();
+    const before = await image.getAttribute("src");
+    const stateBefore = (await imageState(ha)).state;
+    await haPage.evaluate(() => {
+      (window as unknown as { __noReload: boolean }).__noReload = true;
+    });
+
+    await setRobert(ha, "cleaning");
+
+    await expect.poll(async () => (await imageState(ha)).state).not.toBe(stateBefore);
+    await expect(image).not.toHaveAttribute("src", before ?? "");
+    expect(
+      await haPage.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload),
+    ).toBe(true);
+  });
+
+  test("AC-27 unavailable: an unavailable image entity shows an empty state and keeps Start usable", async ({
+    ha,
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    await openView("karten");
+    const card = haPage.locator(cardConfig.element).first();
+    await expect(card.locator(".map img")).toBeVisible();
+    const original = await imageState(ha);
+
+    await ha.rest("POST", `/api/states/${MAP_IMAGE}`, {
+      state: "unavailable",
+      attributes: original.attributes,
+    });
+
+    try {
+      await expect(card.locator(".map")).toContainText(/nicht verfügbar/i);
+      await expect(card.locator(".map img")).toHaveCount(0);
+      await expect(card.getByRole("button", { name: "Start" })).toBeEnabled();
+    } finally {
+      await ha.rest("POST", "/api/services/template/reload", {});
+    }
+  });
+
+  test("AC-32 no polling: the card does not call services or websocket commands for the position", async ({
+    ha,
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    // `haPage` does not navigate by itself: the first `goto` happens in `openView`, so the listener
+    // registered here sees the websocket of the page (also asserted below via recorded frames).
+    const sentTypes: string[] = [];
+    haPage.on("websocket", (socket) => {
+      socket.on("framesent", (frame) => {
+        const type = (JSON.parse(String(frame.payload)) as { type?: string }).type;
+        sentTypes.push(type ?? "unknown");
+      });
+    });
+    await openView("karten");
+    await expect(haPage.locator(cardConfig.element).first().locator(".map img")).toBeVisible();
+    // Proof that the capture is not empty: HA's frontend itself has sent frames while loading.
+    expect(sentTypes).toContain("subscribe_events");
+    sentTypes.length = 0;
+
+    // A fixed observation window is unavoidable to prove the absence of periodic requests; a
+    // state change in the middle shows that the card follows pushed updates without own requests.
+    await haPage.waitForTimeout(2000);
+    await setRobert(ha, "cleaning");
+    await haPage.waitForTimeout(3000);
+
+    const own = sentTypes.filter(
+      (type) =>
+        type === "call_service" ||
+        type === "execute_script" ||
+        type === "render_template" ||
+        type.startsWith("get_") ||
+        type.endsWith("/get"),
+    );
+    expect(own).toEqual([]);
+  });
+});
+
 // AC-88 / review of increment 3: after a configuration error a valid configuration starts with the
 // loading state, not directly with "Nicht verfügbar".
 

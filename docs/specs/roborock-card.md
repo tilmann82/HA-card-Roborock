@@ -200,6 +200,11 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
   zeigt die Karte das Bild, das zur ausgewählten Karte gehört.
 - **AC-32:** Given die Karte läuft über längere Zeit, When der Roboter reinigt, Then fragt sie die
   Roboterposition nicht selbst ab; die Position stammt ausschließlich aus dem Kartenbild.
+- **Annahmen zu AC-24 bis AC-27 (Review Inkrement 7, ohne Nutzerentscheidung als Arbeitsstand
+  übernommen):** Ein Folgebild (neuer Zustand der Image-Entität) ersetzt das angezeigte Bild ohne
+  Rückfall auf den Ladezustand. Schlägt das Laden eines Bildes fehl, zeigt die Karte den Fehlerzustand
+  statt des zuletzt guten Bildes; ein neuer Zustand der Image-Entität startet einen neuen Versuch. Eine
+  Zeitgrenze für das Laden gibt es nicht (kommt weder `load` noch `error`, bleibt der Ladezustand).
 
 ### v0.3 Raumreinigung
 

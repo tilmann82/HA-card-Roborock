@@ -39,8 +39,9 @@ const errorBanner = (error: string | null) =>
 /** The controls slot: the given controls (own `.controls` element) or an empty slot. */
 const controlsSlot = (controls?: TemplateResult) => controls ?? html`<div class="controls"></div>`;
 
-function ready(vm: StatusViewModel, t: Translate, controls?: TemplateResult) {
+function ready(vm: StatusViewModel, t: Translate, controls?: TemplateResult, map?: TemplateResult) {
   return html`
+    ${map}
     <div class="status-header">
       <h2 aria-live="polite">${vm.status}</h2>
       ${metrics(vm, t)}
@@ -49,9 +50,15 @@ function ready(vm: StatusViewModel, t: Translate, controls?: TemplateResult) {
   `;
 }
 
-function unavailable(vm: StatusViewModel, t: Translate, controls?: TemplateResult) {
+function unavailable(
+  vm: StatusViewModel,
+  t: Translate,
+  controls?: TemplateResult,
+  map?: TemplateResult,
+) {
   const hasValues = [vm.battery, vm.progress].some((value) => value?.percent != null);
   return html`
+    ${map}
     <div class="status-header">
       <h2 aria-live="polite">${unavailableIcon()}${t("unavailable")}</h2>
       <p class="hint">${t(hasValues ? "unavailable_stale_hint" : "unavailable_hint")}</p>
@@ -70,6 +77,7 @@ const skeletonMetric = () =>
 const loading = (t: Translate) => html`
   <div class="placeholder" aria-busy="true">
     <div role="status" class="visually-hidden">${t("loading")}</div>
+    <div class="skeleton map-block"></div>
     <div class="status-header">
       <div class="skeleton-title"><div class="skeleton bar-title"></div></div>
       <div class="skeleton-metrics">${skeletonMetric()} ${skeletonMetric()}</div>
@@ -90,19 +98,29 @@ const configError = (entityId: string, t: Translate) => html`
   </div>
 `;
 
-function body(vm: StatusViewModel, t: Translate, controls?: TemplateResult): TemplateResult {
+function body(
+  vm: StatusViewModel,
+  t: Translate,
+  controls?: TemplateResult,
+  map?: TemplateResult,
+): TemplateResult {
   switch (vm.kind) {
     case "loading":
       return loading(t);
     case "unavailable":
-      return unavailable(vm, t, controls);
+      return unavailable(vm, t, controls, map);
     case "config_error":
       return configError(vm.config_error?.entity_id ?? "", t);
     case "ready":
-      return ready(vm, t, controls);
+      return ready(vm, t, controls, map);
   }
 }
 
-/** `controls` is shown in the controls slot of the ready and unavailable views. */
-export const renderStatusView = (vm: StatusViewModel, t: Translate, controls?: TemplateResult) =>
-  html`<section class="view" data-kind=${vm.kind} ?data-stale=${vm.stale}>${body(vm, t, controls)}</section>`;
+/** `controls` and `map` are shown in the ready and unavailable views (the map first). */
+export const renderStatusView = (
+  vm: StatusViewModel,
+  t: Translate,
+  controls?: TemplateResult,
+  map?: TemplateResult,
+) =>
+  html`<section class="view" data-kind=${vm.kind} ?data-stale=${vm.stale}>${body(vm, t, controls, map)}</section>`;

@@ -64,6 +64,18 @@ describe("roborock-card layout styles", () => {
   });
 });
 
+describe("roborock-card layout styles: map area (AC-26)", () => {
+  // Position of the map in the two-column layout (from 800 px) and skeleton size follow after the
+  // ui-designer's specification; here only the reserved area, independent of the state.
+  it("AC-26: the .map frame reserves its area with aspect-ratio regardless of its state", () => {
+    expect(declarationsOf("\\.map")).toMatch(/aspect-ratio:\s*\S+/);
+  });
+
+  it("AC-26: the image fills the reserved frame instead of defining its height", () => {
+    expect(declarationsOf("\\.map img")).toMatch(/(width:\s*100%|inline-size:\s*100%)/);
+  });
+});
+
 interface Rule {
   selectors: string[];
   body: string;
@@ -98,22 +110,22 @@ describe("roborock-card layout styles: banner and notice next to the controls (A
   ];
 
   for (const { name, target, requires } of items) {
-    it(`AC-20: from 800 px the ${name} sits in column 1, row 3 when controls are present`, () => {
+    it(`AC-20: from 800 px the ${name} sits in column 1, row 4 when controls are present (map occupies row 1)`, () => {
       const body = rulesFor(target, requires)
         .map((r) => r.body)
         .join(";");
 
       expect(body).toMatch(/grid-column:\s*1\s*(;|$)/);
-      expect(body).toMatch(/grid-row:\s*3\s*(;|$)/);
+      expect(body).toMatch(/grid-row:\s*4\s*(;|$)/);
     });
 
-    it(`AC-20: from 800 px the controls span three rows when a ${name} is present`, () => {
+    it(`AC-20: from 800 px the controls span three rows from row 2 when a ${name} is present`, () => {
       const body = rulesFor(".controls", requires)
         .map((r) => r.body)
         .join(";");
 
       expect(body).toMatch(/grid-column:\s*2\s*(;|$)/);
-      expect(body).toMatch(/grid-row:\s*1\s*\/\s*span 3/);
+      expect(body).toMatch(/grid-row:\s*2\s*\/\s*span 3/);
     });
 
     it(`AC-20: the ${name} is not forced to full width by an unconditional rule`, () => {
@@ -125,18 +137,32 @@ describe("roborock-card layout styles: banner and notice next to the controls (A
     });
   }
 
-  it("AC-20: a nested .controls .notice or .controls .error-banner does not trigger row 3 / span 3", () => {
-    const rowThreeRules = wideRules().filter((r) => /span 3|grid-row:\s*3\s*(;|$)/.test(r.body));
-    const selectors = rowThreeRules.flatMap((r) => r.selectors);
+  it("AC-20: a nested .controls .notice or .controls .error-banner does not trigger row 4 / span 3", () => {
+    const rowFourRules = wideRules().filter((r) => /span 3|grid-row:\s*4\s*(;|$)/.test(r.body));
+    const selectors = rowFourRules.flatMap((r) => r.selectors);
 
     expect(selectors.length).toBeGreaterThan(0);
     expect(selectors.filter((s) => /:has\(\s*\.(notice|error-banner)\s*\)/.test(s))).toEqual([]);
   });
 
-  it("AC-20: without a banner the controls keep spanning two rows", () => {
+  it("AC-20: without a banner the controls span two rows from row 2", () => {
     const body = declarationsOf("\\.view:has\\(\\.controls:not\\(:empty\\)\\) > \\.controls");
 
-    expect(body).toMatch(/grid-row:\s*1\s*\/\s*span 2/);
+    expect(body).toMatch(/grid-row:\s*2\s*\/\s*span 2/);
+  });
+
+  it("AC-20: from 800 px the status header sits in column 1, row 2 below the map", () => {
+    const body = declarationsOf("\\.view:has\\(\\.controls:not\\(:empty\\)\\) > \\.status-header");
+
+    expect(body).toMatch(/grid-column:\s*1\s*(;|$)/);
+    expect(body).toMatch(/grid-row:\s*2\s*(;|$)/);
+  });
+
+  it("AC-20: from 800 px the progress track sits in column 1, row 3 below the header", () => {
+    const body = declarationsOf("\\.view:has\\(\\.controls:not\\(:empty\\)\\) > \\.progress");
+
+    expect(body).toMatch(/grid-column:\s*1\s*(;|$)/);
+    expect(body).toMatch(/grid-row:\s*3\s*(;|$)/);
   });
 
   it("AC-20: the placeholder stays full width", () => {
@@ -145,5 +171,191 @@ describe("roborock-card layout styles: banner and notice next to the controls (A
     );
 
     expect(rule).toBeDefined();
+  });
+
+  it("AC-26: the skeleton controls block sits in column 2, row 2, spanning two rows", () => {
+    const body = wideRules()
+      .filter((r) => r.selectors.some((s) => s.endsWith(".controls-block")))
+      .map((r) => r.body)
+      .join(";");
+
+    expect(body).toMatch(/grid-column:\s*2\s*(;|$)/);
+    expect(body).toMatch(/grid-row:\s*2\s*\/\s*span 2/);
+  });
+
+  it("AC-26: the skeleton header and track sit in rows 2 and 3 below the skeleton map", () => {
+    const rows = (target: string) =>
+      wideRules()
+        .filter((r) => r.selectors.some((s) => s.startsWith(".placeholder") && s.endsWith(target)))
+        .map((r) => r.body)
+        .join(";");
+
+    expect(rows(".status-header")).toMatch(/grid-row:\s*2\s*(;|$)/);
+    expect(rows(".track")).toMatch(/grid-row:\s*3\s*(;|$)/);
+  });
+});
+
+/** Inner text of every at-rule block whose header matches `header` (brace matching, nesting-safe). */
+function blocksOf(header: RegExp): string {
+  const out: string[] = [];
+  const re = new RegExp(header.source, `${header.flags.replace("g", "")}g`);
+  for (const m of css.matchAll(re)) {
+    const open = css.indexOf("{", m.index ?? 0);
+    let depth = 1;
+    let i = open + 1;
+    while (i < css.length && depth > 0) {
+      if (css[i] === "{") depth++;
+      else if (css[i] === "}") depth--;
+      i++;
+    }
+    out.push(css.slice(open + 1, i - 1));
+  }
+  return out.join("\n");
+}
+
+/** Declarations of every flat rule in `scope` whose selector list contains `selector` exactly. */
+function bodyIn(scope: string, selector: string): string {
+  return [...scope.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((m) =>
+      (m[1] ?? "")
+        .split(",")
+        .map((s) => s.replace(/\s+/g, " ").trim())
+        .includes(selector),
+    )
+    .map((m) => m[2] ?? "")
+    .join(";");
+}
+
+describe("roborock-card layout styles: map in the grid (AC-26, increment 7)", () => {
+  it("AC-26: from 800 px the map spans both columns in row 1", () => {
+    const body = wideRules()
+      .filter((r) => r.selectors.some((s) => s === ".map" || s === ".view > .map"))
+      .map((r) => r.body)
+      .join(";");
+
+    expect(body).toMatch(/grid-column:\s*1\s*\/\s*-1/);
+    expect(body).toMatch(/grid-row:\s*1\s*(;|$)/);
+  });
+
+  it("AC-26: the skeleton map block spans both columns in row 1 of the wide placeholder", () => {
+    const body = wideRules()
+      .filter((r) => r.selectors.some((s) => s.endsWith(".map-block")))
+      .map((r) => r.body)
+      .join(";");
+
+    expect(body).toMatch(/grid-column:\s*1\s*\/\s*-1/);
+    expect(body).toMatch(/grid-row:\s*1\s*(;|$)/);
+  });
+});
+
+describe("roborock-card layout styles: map frame (AC-26, increment 7)", () => {
+  const map = () => declarationsOf("\\.map");
+
+  it("AC-26: the frame is positioned, clipped, rounded and full width", () => {
+    expect(map()).toMatch(/position:\s*relative/);
+    expect(map()).toMatch(/overflow:\s*hidden/);
+    expect(map()).toMatch(/border-radius:\s*12px/);
+    expect(map()).toMatch(/(inline-size|width):\s*100%/);
+  });
+
+  it("AC-26: the frame takes its aspect ratio from --rc-map-ratio", () => {
+    expect(map()).toMatch(/aspect-ratio:\s*var\(--rc-map-ratio/);
+  });
+
+  it("AC-26: the ratio is 4 / 3 below 480 px (default)", () => {
+    const beforeSizeQueries = css.slice(0, css.search(/@container\s*\(min-width|@media/));
+
+    expect(beforeSizeQueries).toMatch(/--rc-map-ratio:\s*4\s*\/\s*3/);
+  });
+
+  it("AC-26: the ratio is 3 / 2 from 480 px up to 799 px", () => {
+    expect(blocksOf(/@container\s*\(min-width:\s*480px\)/)).toMatch(/--rc-map-ratio:\s*3\s*\/\s*2/);
+  });
+
+  it("AC-26: the ratio is 2 / 1 from 800 px, capped at 360 px height", () => {
+    expect(blocksOf(/@container\s*\(min-width:\s*800px\)/)).toMatch(/--rc-map-ratio:\s*2\s*\/\s*1/);
+    expect(bodyIn(blocksOf(/@container\s*\(min-width:\s*800px\)/), ".map")).toMatch(
+      /max-block-size:\s*360px/,
+    );
+  });
+
+  it("AC-26: the image is absolutely positioned, fills the frame and is never cropped", () => {
+    const img = declarationsOf("\\.map img");
+
+    expect(img).toMatch(/position:\s*absolute/);
+    expect(img).toMatch(/inset:\s*0/);
+    expect(img).toMatch(/object-fit:\s*contain/);
+    expect(img).toMatch(/(block-size|height):\s*100%/);
+  });
+
+  it("AC-26: the skeleton map block uses the same --rc-map-ratio", () => {
+    expect(declarationsOf("\\.skeleton\\.map-block")).toMatch(
+      /aspect-ratio:\s*var\(--rc-map-ratio/,
+    );
+  });
+
+  it("AC-26: the map is not a hover or click target", () => {
+    expect(map()).not.toMatch(/cursor:\s*pointer/);
+    expect(css).not.toMatch(/\.map[^{]*:(hover|focus)/);
+  });
+});
+
+describe("roborock-card layout styles: map states (AC-26, AC-27, increment 7)", () => {
+  const loading = /\.map\[data-state=["']?loading["']?\]/;
+  const ready = /\.map\[data-state=["']?ready["']?\]/;
+  const rulesMatching = (scope: string, pattern: RegExp) =>
+    [...scope.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => pattern.test(m[1] ?? ""))
+      .map((m) => `${m[1]}{${m[2]}}`)
+      .join("\n");
+
+  it("AC-26: the loading frame pulses and hides the image", () => {
+    const rules = rulesMatching(css, loading);
+
+    expect(rules).toMatch(/animation:/);
+    expect(rules).toMatch(/img[^{]*\{[^}]*opacity:\s*0\s*(;|\})/);
+  });
+
+  it("AC-26: reduced motion keeps the loading frame static at opacity 0.8", () => {
+    const rules = rulesMatching(blocksOf(/@media\s*\(prefers-reduced-motion:\s*reduce\)/), loading);
+
+    expect(rules).toMatch(/animation:\s*none/);
+    expect(rules).toMatch(/opacity:\s*0\.8/);
+  });
+
+  it("AC-26: the ready image fades in over 200 ms", () => {
+    const rules = rulesMatching(css, ready);
+
+    expect(rules).toMatch(/(transition|animation)[^;]*200ms/);
+  });
+
+  it("AC-26: reduced motion fades nothing in", () => {
+    const rules = rulesMatching(blocksOf(/@media\s*\(prefers-reduced-motion:\s*reduce\)/), ready);
+
+    expect(rules).toMatch(/(transition|animation):\s*none/);
+  });
+
+  it("AC-27: empty, unavailable and error keep the full frame (no flatter ratio per state)", () => {
+    expect(css).not.toMatch(
+      /\.map\[data-state=["']?(empty|unavailable|error)["']?\][^{]*\{[^}]*aspect-ratio/,
+    );
+  });
+
+  it("AC-27: the state content is centred", () => {
+    expect(css).toMatch(
+      /\.map\[data-state[^{]*\{[^}]*(align-items|place-items|justify-content):\s*center/,
+    );
+  });
+
+  it("AC-26: prefers-contrast adds a 1 px border to the map", () => {
+    const body = bodyIn(blocksOf(/@media\s*\(prefers-contrast:\s*more\)/), ".map");
+
+    expect(body).toMatch(/border:\s*1px solid var\(--primary-text-color/);
+  });
+
+  it("AC-26: forced colors give the map a CanvasText border", () => {
+    const body = bodyIn(blocksOf(/@media\s*\(forced-colors:\s*active\)/), ".map");
+
+    expect(body).toMatch(/border:\s*1px solid CanvasText/);
   });
 });

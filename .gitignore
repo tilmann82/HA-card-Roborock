@@ -12,4 +12,7 @@ dev/homeassistant/config/*
 dev/homeassistant/config/.*
 !dev/homeassistant/config/configuration.yaml
 !dev/homeassistant/config/.gitkeep
+!dev/homeassistant/config/www/
+dev/homeassistant/config/www/*
+!dev/homeassistant/config/www/robert-map-*.svg
 .claude/settings.local.json

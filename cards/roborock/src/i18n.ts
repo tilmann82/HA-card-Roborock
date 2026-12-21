@@ -19,6 +19,13 @@ const TEXTS = {
     action_no_response:
       "No response from the device. Check that the vacuum is online and try again.",
     no_features: "Controls unavailable: the vacuum reports no supported features.",
+    map_alt: "Map of {device}",
+    map_empty_title: "No map available",
+    map_empty_hint: "No map entity was found for this vacuum.",
+    map_unavailable_title: "Map unavailable",
+    map_unavailable_hint: "The map is not responding.",
+    map_error_title: "Couldn't load the map",
+    map_error_hint: "It will be retried on the next update.",
   },
   de: {
     battery: "Akku",
@@ -41,6 +48,13 @@ const TEXTS = {
     action_no_response:
       "Keine Rückmeldung vom Gerät. Prüfe, ob der Roboter online ist, und versuche es erneut.",
     no_features: "Steuerung nicht verfügbar: Der Roboter meldet keine unterstützten Funktionen.",
+    map_alt: "Karte von {device}",
+    map_empty_title: "Keine Karte verfügbar",
+    map_empty_hint: "Für diesen Roboter wurde keine Kartenentität gefunden.",
+    map_unavailable_title: "Karte nicht verfügbar",
+    map_unavailable_hint: "Die Karte antwortet nicht.",
+    map_error_title: "Karte konnte nicht geladen werden",
+    map_error_hint: "Beim nächsten Update wird es erneut versucht.",
   },
 } as const;
 

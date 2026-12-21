@@ -20,7 +20,8 @@
           "status": "sensor.robert_status",
           "battery": "sensor.robert_akku",
           "progress": "sensor.robert_fortschritt",
-          "error": "sensor.robert_fehler"
+          "error": "sensor.robert_fehler",
+          "map_image": "image.robert_karte"
         }
       }
     ]

@@ -22,6 +22,81 @@ export const statusViewStyles = css`
     --rc-track: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 6%, transparent);
     /* Accent mixed 25 % towards the text color: keeps 3:1 against the track for light, mid-tone and dark accents. */
     --rc-fill: color-mix(in srgb, var(--primary-color, #0a64c8) 75%, var(--primary-text-color, #1c1c1e));
+    /* Aspect ratio of the map frame and its skeleton; narrower cards get a taller frame. */
+    --rc-map-ratio: 4 / 3;
+  }
+
+  /*
+   * Map frame: the ratio sits on the frame, never on the image, so no state changes its size.
+   * From 800 px it is the hero above both columns (see the wide container query).
+   */
+  .map {
+    position: relative;
+    overflow: hidden;
+    box-sizing: border-box;
+    inline-size: 100%;
+    aspect-ratio: var(--rc-map-ratio, 4 / 3);
+    border-radius: 12px;
+    background: var(--rc-track);
+    cursor: default;
+  }
+
+  .map img {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+    object-position: center;
+    display: block;
+  }
+
+  .map[data-state="loading"] {
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+
+  .map[data-state="loading"] img {
+    opacity: 0;
+  }
+
+  .map[data-state="ready"] img {
+    opacity: 1;
+    transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .map[data-state="empty"],
+  .map[data-state="unavailable"],
+  .map[data-state="error"],
+  .map-message {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 16px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .map-message {
+    padding: 0;
+  }
+
+  .map .icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .map-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--primary-text-color, #1c1c1e);
+  }
+
+  .map-hint {
+    font-size: 13px;
+    /* The plain secondary color only reaches about 4.3:1 on the tinted frame in the HA light theme; mixed towards the primary text it stays above 4.5:1. */
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
   }
 
   .view[data-stale] {
@@ -370,6 +445,13 @@ export const statusViewStyles = css`
     border-radius: 14px;
   }
 
+  /* Same frame as the finished map (same ratio variable), so nothing jumps when the card is ready. */
+  .skeleton.map-block {
+    inline-size: 100%;
+    aspect-ratio: var(--rc-map-ratio, 4 / 3);
+    border-radius: 12px;
+  }
+
   .visually-hidden {
     position: absolute;
     width: 1px;
@@ -425,9 +507,16 @@ export const statusViewStyles = css`
     }
   }
 
+  @container (max-width: 239px) {
+    .map-hint {
+      display: none;
+    }
+  }
+
   @container (min-width: 480px) {
     .view {
       padding: 20px;
+      --rc-map-ratio: 3 / 2;
     }
   }
 
@@ -448,6 +537,13 @@ export const statusViewStyles = css`
   @container (min-width: 800px) {
     .view {
       padding: 24px;
+      --rc-map-ratio: 2 / 1;
+    }
+
+    .map {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      max-block-size: 360px;
     }
 
     /* Two columns only once the controls slot has content: status left, controls right. */
@@ -457,30 +553,30 @@ export const statusViewStyles = css`
 
     .view:has(.controls:not(:empty)) > .status-header {
       grid-column: 1;
-      grid-row: 1;
+      grid-row: 2;
     }
 
     .view:has(.controls:not(:empty)) > .progress {
       grid-column: 1;
-      grid-row: 2;
+      grid-row: 3;
     }
 
     .view:has(.controls:not(:empty)) > .controls {
       grid-column: 2;
-      grid-row: 1 / span 2;
+      grid-row: 2 / span 2;
       align-self: center;
     }
 
     .view:has(.controls:not(:empty)):has(> .error-banner) > .controls,
     .view:has(.controls:not(:empty)):has(> .notice) > .controls {
       grid-column: 2;
-      grid-row: 1 / span 3;
+      grid-row: 2 / span 3;
     }
 
     .view:has(.controls:not(:empty)):has(> .error-banner) > .error-banner,
     .view:has(.controls:not(:empty)):has(> .notice) > .notice {
       grid-column: 1;
-      grid-row: 3;
+      grid-row: 4;
     }
 
     .placeholder {
@@ -491,14 +587,25 @@ export const statusViewStyles = css`
       grid-template-columns: 1fr 1fr;
     }
 
-    .placeholder > .status-header,
+    .placeholder > .map-block {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      max-block-size: 360px;
+    }
+
+    .placeholder > .status-header {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
     .placeholder > .track {
       grid-column: 1;
+      grid-row: 3;
     }
 
     .placeholder > .controls-block {
       grid-column: 2;
-      grid-row: 1 / span 2;
+      grid-row: 2 / span 2;
       align-self: center;
     }
   }
@@ -521,9 +628,14 @@ export const statusViewStyles = css`
       transition: none;
     }
 
-    .skeleton {
+    .skeleton,
+    .map[data-state="loading"] {
       animation: none;
       opacity: 0.8;
+    }
+
+    .map[data-state="ready"] img {
+      transition: none;
     }
   }
 
@@ -550,7 +662,8 @@ export const statusViewStyles = css`
       border-color: var(--primary-text-color, #1c1c1e);
     }
 
-    .progress {
+    .progress,
+    .map {
       border: 1px solid var(--primary-text-color, #1c1c1e);
     }
   }
@@ -560,7 +673,17 @@ export const statusViewStyles = css`
       background: Highlight;
     }
 
-    .progress {
+    .progress,
+    .map {
+      border: 1px solid CanvasText;
+    }
+
+    .map .icon {
+      color: CanvasText;
+    }
+
+    .skeleton.map-block {
+      background: none;
       border: 1px solid CanvasText;
     }
 

@@ -2,9 +2,11 @@ import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { ActionRunner } from "./action-runner";
 import { validateConfig } from "./config";
 import { type ActionId, buildControls, type ControlsModel } from "./core/actions";
+import { buildMapViewModel, type MapLoad, type MapViewModel } from "./core/map-view-model";
 import { type RoleResolution, resolveRoles } from "./core/roles";
 import { buildStatusViewModel, type StatusViewModel } from "./core/view-model";
 import { type ConfigForm, configForm } from "./editor-schema";
+import { toMapReading } from "./ha/map-input";
 import { toRoleResolutionInput } from "./ha/role-input";
 import { callVacuumAction } from "./ha/services";
 import { isRegistryLoaded, statusEntityIds, toStatusReadings } from "./ha/status-input";
@@ -12,6 +14,7 @@ import { translator } from "./i18n";
 import { LoadingTimeout } from "./loading-timeout";
 import type { Hass, RoborockCardConfig } from "./types";
 import { renderControls } from "./ui/controls-view";
+import { renderMap } from "./ui/map-view";
 import { renderStatusView } from "./ui/status-view";
 import { statusViewStyles } from "./ui/styles";
 
@@ -91,6 +94,9 @@ export class RoborockCard extends LitElement {
   private readonly actionRunner = new ActionRunner(this);
   private viewModel?: StatusViewModel;
   private controls?: ControlsModel;
+  private mapModel?: MapViewModel;
+  private mapLoad: MapLoad = "pending";
+  private mapSrc: string | null = null;
   private vacuumState: string | null = null;
   private focusedControlBeforeUpdate: HTMLButtonElement | null = null;
 
@@ -143,7 +149,9 @@ export class RoborockCard extends LitElement {
     ) {
       return true;
     }
-    const ids = statusEntityIds(this.resolution(next, config), config.entity);
+    const resolution = this.resolution(next, config);
+    const ids = statusEntityIds(resolution, config.entity);
+    if (resolution.roles.map_image) ids.push(resolution.roles.map_image);
     return ids.some((id) => previous.states[id] !== next.states[id]);
   }
 
@@ -189,7 +197,37 @@ export class RoborockCard extends LitElement {
       supported_features: vacuum?.attributes.supported_features,
       state: this.vacuumState,
     });
+    this.updateMap(hass, resolution.roles.map_image);
   }
+
+  /**
+   * Derives the map view model. A follow-up image (new URL) keeps showing the loaded one
+   * instead of falling back to loading; after an error or without an image it starts over.
+   */
+  private updateMap(hass: Hass | undefined, entityId: string | null): void {
+    const input = {
+      entity_id: entityId,
+      reading: toMapReading(hass, entityId),
+      load: this.mapLoad,
+    };
+    const src = buildMapViewModel({ ...input, load: "pending" }).src;
+    if (src !== this.mapSrc) {
+      this.mapSrc = src;
+      if (src === null || this.mapLoad !== "loaded") this.mapLoad = "pending";
+      input.load = this.mapLoad;
+    }
+    this.mapModel = buildMapViewModel(input);
+  }
+
+  private readonly onMapLoad = (): void => {
+    this.mapLoad = "loaded";
+    this.requestUpdate();
+  };
+
+  private readonly onMapError = (): void => {
+    this.mapLoad = "failed";
+    this.requestUpdate();
+  };
 
   private readonly onAction = (action: ActionId): void => {
     const { hass, _config: config, controls } = this;
@@ -216,7 +254,14 @@ export class RoborockCard extends LitElement {
             this.onAction,
           )
         : undefined;
-    return html`<ha-card>${renderStatusView(this.viewModel, t, controls)}</ha-card>`;
+    const device =
+      this._config.name ??
+      this.hass?.states[this._config.entity]?.attributes.friendly_name ??
+      this._config.entity;
+    const map = this.mapModel
+      ? renderMap(this.mapModel, device, t, { onLoad: this.onMapLoad, onError: this.onMapError })
+      : undefined;
+    return html`<ha-card>${renderStatusView(this.viewModel, t, controls, map)}</ha-card>`;
   }
 }
 
