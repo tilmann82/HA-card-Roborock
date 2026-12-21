@@ -232,7 +232,7 @@ describe("controls: waiting state and double trigger (Randfall langsame Verbindu
     expect(isEnabled(button(root, "pause"))).toBe(true);
   });
 
-  // Spec gives no time limit (open point); 60 s is a generous upper bound.
+  // AC-90 sets the limit to 20 s; 60 s stays a generous upper bound here.
   it("ends the waiting state after the time limit when the state never changes", async () => {
     const { card, call, root } = await pendingStart();
     call.resolve({ context: {} });
@@ -248,6 +248,91 @@ describe("controls: waiting state and double trigger (Randfall langsame Verbindu
     await settle(card);
     await click(card, button(root, "start"));
     expect(hass.callService).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("controls: time limit without feedback (AC-90)", () => {
+  async function waiting(language?: string) {
+    const call = deferred();
+    const base = hassForControls({
+      vacuum_state: "docked",
+      status: "docked",
+      callService: () => call.promise,
+    });
+    const hass: ControlsHass = language ? { ...base, language } : base;
+    const m = await mountCard(hass);
+    await click(m.card, button(m.root, "start"));
+    expect(busy(m.root).length).toBeGreaterThan(0); // precondition: waiting
+    call.resolve({ context: {} });
+    return { hass, base, ...m };
+  }
+  const alertText = (root: ParentNode) => (alerts(root)[0]?.textContent ?? "").trim();
+
+  it("AC-90: still waits just before 20 seconds", async () => {
+    const { card, root } = await waiting();
+    await vi.advanceTimersByTimeAsync(19_999);
+    await settle(card);
+    expect(busy(root).length).toBeGreaterThan(0);
+  });
+
+  it("AC-90: shows no alert text just before 20 seconds", async () => {
+    const { card, root } = await waiting();
+    await vi.advanceTimersByTimeAsync(19_999);
+    await settle(card);
+    expect(alertText(root)).toBe("");
+  });
+
+  it("AC-90: ends the waiting state after 20 seconds", async () => {
+    const { card, root } = await waiting();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await settle(card);
+    expect(busy(root)).toHaveLength(0);
+  });
+
+  it("AC-90: shows the German no-response hint in the alert container after 20 seconds", async () => {
+    const { card, root } = await waiting();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await settle(card);
+    expect(alertText(root)).toMatch(/keine Rückmeldung/i);
+  });
+
+  it("AC-90: shows the English no-response hint in the alert container after 20 seconds", async () => {
+    const { card, root } = await waiting("en");
+    await vi.advanceTimersByTimeAsync(20_000);
+    await settle(card);
+    expect(alertText(root)).toMatch(/no response/i);
+  });
+
+  it("AC-90: keeps exactly one alert container when the hint appears", async () => {
+    const { card, root } = await waiting();
+    const before = alerts(root)[0];
+    await vi.advanceTimersByTimeAsync(20_000);
+    await settle(card);
+    expect([alerts(root).length, alerts(root)[0] === before]).toEqual([1, true]);
+  });
+
+  it("AC-90: makes the control buttons operable again after 20 seconds", async () => {
+    const { card, root } = await waiting();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await settle(card);
+    expect(isEnabled(button(root, "start"))).toBe(true);
+  });
+
+  it("AC-90: allows another call after 20 seconds", async () => {
+    const { hass, card, root } = await waiting();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await settle(card);
+    await click(card, button(root, "start"));
+    expect(hass.callService).toHaveBeenCalledTimes(2);
+  });
+
+  it("AC-90: shows no hint when the state changes before the limit", async () => {
+    const { base, card, root, update } = await waiting();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await update(withVacuumState(base, "cleaning"));
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settle(card);
+    expect(alertText(root)).toBe("");
   });
 });
 

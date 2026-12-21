@@ -55,7 +55,9 @@ Releases (v0.1 bis v0.5). Diese Anforderungen treiben die Architektur:
 - **U-5:** `input_text` stellt `max` als Zustandsattribut bereit (die Attributkonstanten `ATTR_MAX` und
   `ATTR_MIN` existieren, die Ausgabe am Helfer ist nicht geprüft). Prüfung: Spike G-3f.
 - **U-6:** `ha-form` unterstützt `type: "expandable"` mit verschachteltem Namen (für `entities.*`).
-  Rückfall: flache Schlüssel (siehe Entscheidung 2).
+  Rückfall: flache Schlüssel (siehe Entscheidung 2). Stand Inkrement 5: Das Schema folgt der
+  `ha-form`-Konvention (Review bestätigt die Form, nicht das Verhalten in echter HA); die Prüfung
+  in HA erfolgt im E2E-Lauf von Inkrement 6 (Aufklapper, Hilfetexte in `computeHelper`, Leeren eines Feldes).
 - **U-7:** `hass.connected` meldet eine unterbrochene Verbindung (Offline-Verhalten der Spec).
   Rückfall: nur `unavailable` je Entität auswerten.
 
@@ -418,11 +420,18 @@ Jedes Inkrement durchläuft `/tdd` und `/spec-review`. Release-Grenzen sind fett
    Akku-Regel in `core/roles.ts` gekoppelt; bei deren Änderung mitführen, Hinweis im Code ergänzen.
 5. Editor über `getConfigForm` mit Überschreibungen (AC-7, AC-8). Aus dem Review von Inkrement 3:
    Ladetimer bei Konfigurationsfehler zurücksetzen, damit nach korrigierter Config ohne Zustand
-   zunächst der Ladezustand und nicht sofort „Nicht verfügbar“ erscheint.
+   zunächst der Ladezustand und nicht sofort „Nicht verfügbar“ erscheint. Umgesetzt (Review Inkr. 5):
+   Die Entitäts-Auswahl der Rollenfelder im Editor ist auf die Integration `roborock` gefiltert;
+   Überschreibungen auf andere Entitäten (z. B. Template-Sensoren im E2E) sind nur per YAML möglich,
+   `validateConfig` akzeptiert sie. Geleerte Editor-Felder (`""` oder `undefined`) gelten als nicht gesetzt.
 6. Layout `@container`, `getGridOptions`, E2E-Entitäten und `ha-e2e.config.json`, Theme und Kontrast
    (AC-20, AC-21, AC-23; U-2 prüfen). Aus dem Review von Inkrement 3: im Browser prüfen
    (`prefers-reduced-motion`, `prefers-contrast`, gemessener Kontrast), `--error-color` als Symbol
-   mit mindestens 3:1 in dunklen Themes absichern, Skeleton der Kennzahlen verfeinern.
+   mit mindestens 3:1 in dunklen Themes absichern, Skeleton der Kennzahlen verfeinern. Aus dem Review
+   von Inkrement 4: Der Text auf der gefüllten Hauptaktion nutzt `contrast-color()` (nur in
+   `@supports`); bei Akzentfarben im Mittelton bleibt der Kontrast unter 4,5:1. Ein Editor-Hinweis oder
+   eine Akzent-Option ist zurückgestellt (Entscheidung des Nutzers, kein Teil von v0.1); in der
+   Theme-Abnahme hier prüfen, ob der Mangel in den gängigen Themes auftritt, und ggf. ein Issue anlegen.
    **→ Release v0.1**
 
 **v0.2 Karte** (parallel: Spike G-1 und G-3 durch den Nutzer)

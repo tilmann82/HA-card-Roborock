@@ -16,6 +16,8 @@ const TEXTS = {
     action_return_home: "Return to dock",
     sending: "Sending command …",
     action_failed: "“{action}” failed. Check the connection and try again.",
+    action_no_response:
+      "No response from the device. Check that the vacuum is online and try again.",
     no_features: "Controls unavailable: the vacuum reports no supported features.",
   },
   de: {
@@ -36,6 +38,8 @@ const TEXTS = {
     action_return_home: "Zum Dock",
     sending: "Befehl wird gesendet …",
     action_failed: "„{action}“ ist fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.",
+    action_no_response:
+      "Keine Rückmeldung vom Gerät. Prüfe, ob der Roboter online ist, und versuche es erneut.",
     no_features: "Steuerung nicht verfügbar: Der Roboter meldet keine unterstützten Funktionen.",
   },
 } as const;

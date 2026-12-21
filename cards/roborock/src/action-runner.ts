@@ -15,6 +15,7 @@ export class ActionRunner implements ReactiveController {
   private run = 0;
   private _pending: ActionId | null = null;
   private _failed: ActionId | null = null;
+  private _timedOut = false;
 
   constructor(host: ReactiveControllerHost) {
     this.host = host;
@@ -31,6 +32,11 @@ export class ActionRunner implements ReactiveController {
     return this._failed;
   }
 
+  /** True when the wait ended after ACTION_TIMEOUT_MS without a state change (AC-90). */
+  get timedOut(): boolean {
+    return this._timedOut;
+  }
+
   /** Starts `call` unless another command is still waiting; `state` is the current vacuum state. */
   trigger(action: ActionId, state: string | null, call: () => Promise<void>): void {
     if (this._pending !== null) return;
@@ -38,6 +44,7 @@ export class ActionRunner implements ReactiveController {
     this.baseline = state;
     this._pending = action;
     this._failed = null;
+    this._timedOut = false;
     this.timer = setTimeout(() => this.settleRun(run), ACTION_TIMEOUT_MS);
     this.host.requestUpdate();
     call().catch(() => {
@@ -53,6 +60,7 @@ export class ActionRunner implements ReactiveController {
     this.clearTimer();
     this._pending = null;
     this._failed = null;
+    this._timedOut = false;
     this.baseline = state;
   }
 
@@ -62,6 +70,7 @@ export class ActionRunner implements ReactiveController {
     this.clearTimer();
     this._pending = null;
     this._failed = null;
+    this._timedOut = false;
     this.baseline = null;
   }
 
@@ -76,6 +85,7 @@ export class ActionRunner implements ReactiveController {
     this.clearTimer();
     this._pending = null;
     this._failed = failedAction;
+    this._timedOut = failedAction === null;
     this.host.requestUpdate();
   }
 

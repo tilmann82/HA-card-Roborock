@@ -399,6 +399,15 @@ betreffen nur Teilbereiche (Kartenbild bzw. Auftragsanzeige), während die übri
   (Steueraktionen deaktiviert, Lade-Kennzeichnung entfernt); trifft der Zustand später ein, zeigt die
   Karte ohne Neuladen den regulären Inhalt.
 
+### v0.1 Ergänzung: Zeitgrenze einer Steueraktion
+
+- **AC-90:** Given der Nutzer löst eine Steueraktion aus (Start/Fortsetzen, Pause, Stop, Zum Dock) und der
+  Zustand der Vacuum-Entität ändert sich 20 Sekunden lang nicht, When die Zeitgrenze abläuft, Then endet
+  der Wartezustand, die Karte zeigt dieselbe Fehlerrückmeldung wie bei AC-19 mit dem Hinweis „keine
+  Rückmeldung vom Gerät“ (de/en) und die Steuertasten sind wieder bedienbar. Trifft der Zustandswechsel
+  vor Ablauf ein, erscheint kein Hinweis. (Nachtrag aus dem Review von Inkrement 4, bestätigt durch den
+  Nutzer.)
+
 ## Randfälle & Fehlerverhalten
 
 - Gerät hat keine Dock-Entitäten (anderes Modell): Dock-Bereiche entfallen ohne Fehlermeldung.

@@ -10,6 +10,8 @@ export interface ControlsState {
   pending: ActionId | null;
   /** The action whose last call failed. */
   failed: ActionId | null;
+  /** The wait ended without any state change (AC-90). */
+  timedOut: boolean;
 }
 
 const ICONS: Record<ActionId, () => TemplateResult> = {
@@ -46,12 +48,19 @@ function button(
   </button>`;
 }
 
-const failure = (state: ControlsState, model: ControlsModel, t: Translate) =>
-  state.failed === null
+function failureText(state: ControlsState, model: ControlsModel, t: Translate): string | null {
+  if (state.failed !== null) {
+    return t("action_failed").replace("{action}", t(labelKey(state.failed, model.resume)));
+  }
+  return state.timedOut ? t("action_no_response") : null;
+}
+
+const failure = (state: ControlsState, model: ControlsModel, t: Translate) => {
+  const text = failureText(state, model, t);
+  return text === null
     ? nothing
-    : html`<div class="notice">${alertIcon()}<span
-          >${t("action_failed").replace("{action}", t(labelKey(state.failed, model.resume)))}</span
-        ></div>`;
+    : html`<div class="notice">${alertIcon()}<span>${text}</span></div>`;
+};
 
 /** Controls in the status view's controls slot (AC-11 to AC-19, AC-22). */
 export function renderControls(

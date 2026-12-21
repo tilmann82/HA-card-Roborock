@@ -4,6 +4,7 @@ import { validateConfig } from "./config";
 import { type ActionId, buildControls, type ControlsModel } from "./core/actions";
 import { type RoleResolution, resolveRoles } from "./core/roles";
 import { buildStatusViewModel, type StatusViewModel } from "./core/view-model";
+import { type ConfigForm, configForm } from "./editor-schema";
 import { toRoleResolutionInput } from "./ha/role-input";
 import { callVacuumAction } from "./ha/services";
 import { isRegistryLoaded, statusEntityIds, toStatusReadings } from "./ha/status-input";
@@ -33,7 +34,13 @@ export class RoborockCard extends LitElement {
   declare _config?: RoborockCardConfig;
 
   setConfig(config: unknown): void {
-    const next = validateConfig(config);
+    let next: RoborockCardConfig;
+    try {
+      next = validateConfig(config);
+    } catch (error) {
+      this.loadingTimeout.reset();
+      throw error;
+    }
     if (next.entity !== this._config?.entity) this.actionRunner.reset();
     this._config = next;
   }
@@ -48,6 +55,10 @@ export class RoborockCard extends LitElement {
       (entry) => entry.entity_id.startsWith("vacuum.") && entry.platform === "roborock",
     );
     return vacuum ? { entity: vacuum.entity_id } : {};
+  }
+
+  static getConfigForm(): ConfigForm {
+    return configForm;
   }
 
   static override styles = statusViewStyles;
@@ -180,7 +191,11 @@ export class RoborockCard extends LitElement {
       showControls && this.controls
         ? renderControls(
             this.controls,
-            { pending: this.actionRunner.pending, failed: this.actionRunner.failed },
+            {
+              pending: this.actionRunner.pending,
+              failed: this.actionRunner.failed,
+              timedOut: this.actionRunner.timedOut,
+            },
             t,
             this.onAction,
           )

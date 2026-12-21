@@ -33,6 +33,12 @@ export class LoadingTimeout implements ReactiveController {
     }, LOADING_TIMEOUT_MS);
   }
 
+  /** Forgets an expired or running countdown; the next `track(true)` counts the full limit anew. */
+  reset(): void {
+    this.clear();
+    this.expired = false;
+  }
+
   hostConnected(): void {
     this.host.requestUpdate();
   }

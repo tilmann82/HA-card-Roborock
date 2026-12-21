@@ -4,6 +4,10 @@ const KNOWN_OPTIONS = ["type", "entity", "name", "job_helper", "entities"];
 
 const isRole = (key: string): key is Role => (ROLES as readonly string[]).includes(key);
 
+/** Leere Editor-Felder (undefined, "" oder nur Leerraum) gelten als nicht gesetzt. */
+const isCleared = (value: unknown): boolean =>
+  value === undefined || (typeof value === "string" && value.trim() === "");
+
 function requireDomain(option: string, value: unknown, domain: string): string {
   if (typeof value !== "string") {
     throw new Error(`'${option}' muss Text sein (Entität vom Typ ${domain})`);
@@ -23,6 +27,7 @@ function validateEntities(value: unknown): Partial<Record<Role, string>> {
     if (!isRole(key)) {
       throw new Error(`Unbekannte Rolle in 'entities': ${key}`);
     }
+    if (isCleared(override)) continue;
     if (typeof override !== "string" || !override.includes(".")) {
       throw new Error(`'entities.${key}' muss eine Entitäts-ID sein, z. B. sensor.beispiel`);
     }
@@ -54,11 +59,11 @@ export function validateConfig(config: unknown): RoborockCardConfig {
     type: options.type ?? "custom:roborock-card",
     entity: requireDomain("entity", options.entity, "vacuum"),
   };
-  if (options.name !== undefined) {
+  if (!isCleared(options.name)) {
     if (typeof options.name !== "string") throw new Error("'name' muss Text sein");
     result.name = options.name;
   }
-  if (options.job_helper !== undefined) {
+  if (!isCleared(options.job_helper)) {
     result.job_helper = requireDomain("job_helper", options.job_helper, "input_text");
   }
   if (options.entities !== undefined) {

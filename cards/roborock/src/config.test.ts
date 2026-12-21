@@ -149,4 +149,67 @@ describe("validateConfig", () => {
       expect(messageOf(withHelper(12))).toMatch(/job_helper/);
     });
   });
+
+  describe("AC-7: cleared optional fields from the editor count as unset", () => {
+    const base = { type: "custom:roborock-card", entity: "vacuum.robert" };
+    const cleared: ReadonlyArray<readonly [string, unknown]> = [
+      ["empty string", ""],
+      ["whitespace only", "   "],
+      ["undefined", undefined],
+    ];
+
+    describe.each(cleared)("when a value is %s", (_label, value) => {
+      it("AC-7: tolerates a cleared name", () => {
+        expect(messageOf({ ...base, name: value })).toBe("");
+      });
+
+      it("AC-7: omits a cleared name from the result", () => {
+        expect(validateConfig({ ...base, name: value })).not.toHaveProperty("name");
+      });
+
+      it("AC-7: tolerates a cleared job_helper", () => {
+        expect(messageOf({ ...base, job_helper: value })).toBe("");
+      });
+
+      it("AC-7: omits a cleared job_helper from the result", () => {
+        expect(validateConfig({ ...base, job_helper: value })).not.toHaveProperty("job_helper");
+      });
+
+      it("AC-7: tolerates a cleared role override", () => {
+        expect(messageOf({ ...base, entities: { battery: value } })).toBe("");
+      });
+
+      it("AC-7: omits a cleared role override from the result", () => {
+        const result = validateConfig({ ...base, entities: { battery: value } });
+        expect(result.entities ?? {}).not.toHaveProperty("battery");
+      });
+
+      it("AC-7: keeps a set role override next to a cleared one", () => {
+        const result = validateConfig({
+          ...base,
+          entities: { battery: value, error: "sensor.robert_error" },
+        });
+        expect(result.entities).toEqual({ error: "sensor.robert_error" });
+      });
+    });
+
+    it("AC-7: reduces entities that only hold cleared values to an empty object", () => {
+      const result = validateConfig({ ...base, entities: { battery: "", error: undefined } });
+      expect(result.entities).toEqual({});
+    });
+
+    it("AC-7: still rejects a non-empty job_helper of the wrong domain", () => {
+      expect(messageOf({ ...base, job_helper: "input_number.robert_job" })).toMatch(/input_text/);
+    });
+
+    it("AC-7: still rejects a non-text role override next to a cleared one", () => {
+      expect(messageOf({ ...base, entities: { battery: "", error: 5 } })).toMatch(/error/);
+    });
+
+    it("AC-7: still requires entity when other fields are cleared", () => {
+      expect(messageOf({ type: base.type, entity: "", name: "", job_helper: "" })).toMatch(
+        /entity/,
+      );
+    });
+  });
 });
