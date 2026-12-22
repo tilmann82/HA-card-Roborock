@@ -38,8 +38,7 @@ export interface FrameState {
 }
 
 export type FrameEvent =
-  | { type: "measured"; imageKey: string; crop: Crop | null }
-  | { type: "reset" };
+  { type: "measured"; imageKey: string; crop: Crop | null } | { type: "reset" };
 
 export const INITIAL_FRAME: FrameState = { ratio: null, imageKey: null };
 
