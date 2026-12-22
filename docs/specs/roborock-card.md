@@ -266,6 +266,8 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
   jedes Raums visuell und für Screenreader erkennbar, und die Reihenfolge der Auswahl wird angezeigt.
 - **AC-37:** Given ausgewählte Räume, When der Nutzer die Reihenfolge ändert, Then wird die neue
   Reihenfolge angezeigt und beim Start verwendet; die Umordnung ist auch per Tastatur möglich.
+  *(Nachtrag Inkrement 10d: Zusätzlich ist die Umordnung per Drag & Drop über einen Griff möglich; die
+  Tasten „nach vorn/nach hinten“ bleiben als gleichwertige Alternative, AC-134 bis AC-139.)*
 - **AC-38:** Given ausgewählte Räume und Wiederholungen = n (1 bis 3), When der Nutzer „Räume reinigen"
   auslöst, Then wird genau einmal `app_segment_clean` mit den Segment-IDs in gewählter Reihenfolge und
   n Wiederholungen an die Vacuum-Entität gesendet.
@@ -429,6 +431,11 @@ Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgelei
   „x von n erledigt" sowie dem Gesamtfortschritt des Laufs aus dem Fortschrittssensor.
 - **AC-69:** Given „Aktueller Raum" nennt einen geplanten Raum, When die Karte angezeigt wird, Then hat
   genau dieser Raum den Status „läuft".
+  *(Präzisiert nach Review Inkrement 12: Der zuletzt gemeldete Raum gilt beim Laufbeginn als gemeldet,
+  auch wenn die Meldung vor dem Laufbeginn kam (Dock steht im Raum, der Sensor ändert sich beim Start
+  nicht); seine Verweildauer beginnt mit dem Laufbeginn. Ist er der nach Plan nächste offene Raum, wird er
+  sofort „läuft“, ist er ein anderer offener Planraum, gilt AC-73, sonst AC-74. Frühere Meldungen vor
+  diesem letzten Raum ändern nichts.)*
 - **AC-70:** Given ein geplanter Raum hatte den Status „läuft", When „Aktueller Raum" zu einem anderen
   geplanten Raum wechselt, Then erhält der verlassene Raum den Status „erledigt".
 - **AC-71:** Given der Lauf endet regulär (Roboter kehrt ohne Fehler ins Dock zurück bzw. meldet Ende),
@@ -445,10 +452,15 @@ Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgelei
   Räume bleiben „offen", und ein textlicher Hinweis „abweichend von der Reihenfolge" ist sichtbar.
   *(Präzisiert nach G-3b/d: Der Roboter hält die gesendete Reihenfolge ein, „Aktueller Raum" meldet aber
   auch Durchfahrten. Die 60 Sekunden sind eine Annahme, die Dauer von Durchfahrten wurde nicht gemessen.)*
+  *(Präzisiert nach Review Inkrement 12: Pausenzeit zählt zur 60-s-Verweildauer; bewusst akzeptiert, das
+  Risiko besteht nur bei langer Pause in einem Durchfahrtsraum. Beim Übergang `paused` → `returning`
+  endet der Zustand „pausiert“.)*
 - **AC-74:** Given „Aktueller Raum" nennt einen Raum, der nicht im Plan ist (z. B. Durchfahrt), When die
   Karte angezeigt wird, Then ändern sich die Status der geplanten Räume nicht und der Raum wird
   höchstens als „unterwegs: <Raum>" angezeigt. *(Nach G-3d gilt das auch für bereits „erledigte"
   Planräume, siehe AC-75; Raumnamen aus Sensor und `get_maps` stimmen exakt überein.)*
+  *(Präzisiert nach Review Inkrement 12: Das gilt auch für einen vor dem Laufbeginn gemeldeten Raum, der
+  nicht im Plan oder bereits „erledigt“ ist, siehe AC-69.)*
 - **AC-75:** Given ein Plan mit Wiederholungen n > 1, When der Roboter einen Raum n-mal hintereinander
   reinigt, Then behält der Raum „läuft" über alle Durchgänge und wird erst „erledigt", wenn ein anderer
   Planraum „läuft" bzw. der Lauf regulär endet. Given ein bereits „erledigter" Raum wird erneut gemeldet,
@@ -461,6 +473,17 @@ Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgelei
   das Vacuum nach ca. 1 s `paused` meldet und fortgesetzt werden kann (AC-120). Endet der Lauf über
   `returning` → `docked`, wird der zuletzt laufende Raum „erledigt"; bleiben danach Planräume „offen"
   (z. B. „Zum Dock" mitten im Lauf), gilt „Abgebrochen", sonst „Abgeschlossen" nach AC-71.)*
+  *(Präzisiert nach Review Inkrement 12, ersetzt den vorigen Satz zu `returning` → `docked`: „Abgebrochen“
+  gilt für Stopp (Ende mit `idle`), „Zum Dock“ mitten im Lauf und Fehler-Abbruch (Lauf endet nach einem
+  Fehler, ohne regulär ins Dock zurückzukehren). Bei jedem Abbruch bleibt der zuletzt laufende Raum
+  „offen“, nicht „erledigt“, weil er nicht fertig gereinigt wurde. Nur ein Ende über `returning` →
+  `docked`, bei dem außer dem laufenden Raum kein Planraum mehr „offen“ ist, schließt den laufenden Raum
+  als „erledigt“ und gilt als „Abgeschlossen“ (AC-71). Endet der Lauf über `returning` → `docked` mit
+  weiteren offenen Planräumen, gilt „Abgebrochen“ und auch der laufende Raum bleibt „offen“. Jedes andere
+  Ende (z. B. `paused` → `docked`, `paused` → `idle`) gilt als „Abgebrochen“. Ein `error`, nach dem der
+  Lauf fortgesetzt wird und regulär endet, verhindert „Abgeschlossen“ nicht. Bekannte Grenze: „Zum Dock“
+  während des letzten offenen Planraums ist von einem regulären Ende nicht unterscheidbar und erscheint
+  als „Abgeschlossen“.)*
 
 *Rückfall und Fremdstarts*
 
@@ -473,6 +496,12 @@ Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgelei
   Startzeitpunkt vor einem früheren Lauf, anderer Karte zugeordnet, oder der Lauf wurde über die
   Roborock-App bzw. eine Automation gestartet), When die Karte angezeigt wird, Then nutzt sie den
   Rückfall nach AC-77 und zeigt keinen veralteten Plan.
+  *(Präzisiert nach Review Inkrement 12: Der Startzeitpunkt im Helfer stammt von der Uhr des startenden
+  Browsers, der Laufbeginn (erster Wechsel aus `docked`/`idle` nach `cleaning`, AC-142) vom HA-Server. Der
+  Plan gehört zum Lauf, wenn `−30 s ≤ Laufbeginn − Startzeitpunkt ≤ 120 s` gilt (bis 120 s Verzögerung des
+  Starts, bis 30 s vorgehende Browseruhr), die Karte im Helfer der ausgewählten Karte entspricht und kein
+  anderer Laufbeginn im Bereich `[Startzeitpunkt − 30 s, Laufbeginn)` liegt, mit derselben Toleranz von
+  30 s. Ein Plan wird also höchstens dem ersten passenden Laufbeginn zugeordnet.)*
 - **AC-79:** Given der Helfer enthält ungültige oder fremde Daten, When die Karte angezeigt wird, Then
   stürzt sie nicht ab, nutzt den Rückfall und überschreibt den Helfer erst beim nächsten eigenen Start.
 - **AC-80:** Given der Verlauf von „Aktueller Raum" ist nicht abrufbar (z. B. kein Verlauf gespeichert),
@@ -855,6 +884,11 @@ Zustand des Helfers, sofern er eine Option des Selects ist.
   „Unterbrochen“, bis das Vacuum `paused` verlässt. Given die Karte wird erst nach dem Fehler im Zustand
   `paused` geöffnet, Then ermittelt sie F aus dem Verlauf des Fehler-Sensors seit Laufbeginn; ist der
   Verlauf nicht abrufbar, zeigt sie „Unterbrochen“ ohne Fehlertext, ohne Absturz.
+  *(Präzisiert nach Review Inkrement 12: Der gemerkte Fehlertext wird nur angezeigt, solange das Vacuum
+  `error` oder `paused` meldet. Wechselt es in einen anderen Zustand (z. B. Fortsetzen mit `cleaning`),
+  wird der Text gelöscht; nach Abbruch oder Ende des Laufs erscheint er nicht mehr in der Ansicht. Ein
+  späterer Fehler im selben Lauf ersetzt den Text. `unavailable`/`unknown` zwischendurch gelten nicht als
+  Verlassen von `paused` (wie AC-142).)*
 
 *Standardmodus in der Karte ändern*
 
@@ -971,6 +1005,89 @@ kein Dialog.
   - v0.4 (AC-42 bis AC-48) erweitert die Zusammenfassung um weitere Werte; ihre Kürzung bei schmaler
     Breite klärt der UI-Entwurf von v0.4.
 
+### Nachtrag: Drag & Drop der Reihenfolge (v0.3, Inkrement 10d, Nutzerwunsch 2026-12-22)
+
+Anlass: Die Reihenfolge der gewählten Räume (Liste „Reihenfolge“, AC-37) soll zusätzlich per Ziehen
+änderbar sein. Die Tasten „nach vorn/nach hinten“ bleiben unverändert und gleichwertig: Sie sind die
+Alternative ohne Ziehbewegung (WCAG 2.2, 2.5.7 „Dragging Movements“) und der Weg für Tastatur und
+Screenreader. Gezogen wird nur in der Reihenfolge-Liste, nicht an den Raum-Chips.
+
+- **AC-134:** Given mindestens zwei Räume sind ausgewählt, When die Reihenfolge-Liste angezeigt wird, Then
+  hat jeder Eintrag am Zeilenanfang einen Griff mit sichtbarem Griffsymbol, dessen Trefferfläche
+  mindestens 44 × 44 px groß ist; der Griff ist für Screenreader verborgen (`aria-hidden="true"`) und
+  nicht per Tab erreichbar, die Tasten „nach vorn/nach hinten“ sind unverändert vorhanden und bedienbar.
+  Nur der Griff unterbindet das Scrollen per Touch (`touch-action: none`); eine Wischgeste auf dem Namen,
+  den Tasten oder dem übrigen Eintrag scrollt die Seite wie bisher und startet kein Ziehen. Ist genau ein
+  Raum ausgewählt, wird kein Griff angezeigt.
+- **AC-135:** Given die Reihenfolge-Liste zeigt Griffe und es läuft kein Start (AC-125), When der Nutzer
+  einen Griff mit Maus (Primärtaste), Finger oder Stift drückt und den Zeiger um mindestens 4 px
+  bewegt, Then beginnt das Ziehen: Der Eintrag ist sichtbar angehoben und folgt dem Zeiger senkrecht,
+  eine Einfügemarke zeigt die Position, an der er beim Loslassen landet, und die Zielposition ergibt sich
+  daraus, wie viele andere Einträge mit ihrer Mitte oberhalb des Zeigers liegen; oberhalb des ersten bzw.
+  unterhalb des letzten Eintrags gilt die erste bzw. letzte Position. Ein Drücken ohne Bewegung
+  (≥ 4 px) ändert nichts. Während eines Ziehens werden weitere Zeiger (zweiter Finger, andere
+  Maustaste) ignoriert. Die Positionszahlen an den Raum-Chips (AC-36) ändern sich während des Ziehens
+  noch nicht.
+- **AC-136:** Given ein Ziehen läuft, When der Nutzer loslässt und die Zielposition von der
+  Ausgangsposition abweicht, Then steht der Raum an der Zielposition, die übrigen behalten ihre
+  relative Reihenfolge, Reihenfolge-Liste und Positionszahlen der Raum-Chips zeigen gleichzeitig die
+  neue Reihenfolge, ein folgender Start verwendet sie (AC-38), und die vorhandene Status-Region sagt
+  dieselbe Meldung wie die Tasten an („<Raum> ist jetzt Position n von m“). Die Änderung wirkt wie eine
+  Umordnung per Taste (z. B. verschwindet eine alte Startfehlermeldung nach AC-41). Stimmt die
+  Zielposition mit der Ausgangsposition überein, bleibt alles unverändert und es gibt keine Ansage. Der
+  Fokus wird durch Ziehen und Loslassen nicht verschoben. Ziehen sendet nie einen Aufruf an Home
+  Assistant.
+- **AC-137:** Given ein Ziehen läuft, When der Nutzer Escape drückt, das System den Zeiger abbricht
+  (`pointercancel`, Verlust der Zeigererfassung) oder sich währenddessen Auswahl oder Raumliste ändern
+  (z. B. Kartenwechsel nach AC-40, Neu laden nach AC-126, An-/Abwählen eines Raums per Tastatur), Then
+  endet das Ziehen ohne Änderung: Einfügemarke und Anhebung verschwinden, die Reihenfolge ist die vor
+  dem Ziehen bzw. die durch die andere Änderung entstandene, und es gibt keine Ansage. Ein späteres
+  Loslassen desselben Zeigers bewirkt nichts.
+- **AC-138:** Given der Start-Aufruf läuft (AC-125), When der Nutzer einen Griff drückt und zieht, Then
+  beginnt kein Ziehen und die Reihenfolge bleibt unverändert; die Griffe sind dabei wie die Tasten als
+  gesperrt dargestellt. Given ein Ziehen läuft, When der Start-Aufruf beginnt, Then endet das Ziehen wie
+  in AC-137 ohne Änderung, und gestartet wird die Reihenfolge vor dem Ziehen. In den Zuständen von
+  AC-124 (`cleaning`, `paused` usw.) ist Ziehen wie die Tasten weiterhin möglich.
+- **AC-139:** Given ein Ziehen endet (Loslassen oder Abbruch), When der Eintrag an seinen Platz
+  zurückkehrt, Then dauert eine Übergangsanimation höchstens 200 ms; bei
+  `prefers-reduced-motion: reduce` springt der Eintrag ohne Animation an seinen Platz und die
+  Einfügemarke erscheint und verschwindet ohne Übergang. Das Folgen des Eintrags unter dem Zeiger gilt
+  nicht als Animation und bleibt auch bei reduzierter Bewegung erhalten. Griff, Anhebung und
+  Einfügemarke nutzen Theme-Variablen und sind in Hell und Dunkel erkennbar (Einfügemarke mit
+  Kontrast ≥ 3:1 zur Kartenfläche).
+- **Annahmen zu AC-134 bis AC-139:**
+  - Kein automatisches Scrollen am Rand: Die Liste umfasst wenige Räume und liegt beim Ziehen im
+    sichtbaren Bereich. Wird das bei sehr vielen Räumen ein Problem, folgt ein eigener Nachtrag.
+  - Kein langes Drücken als Auslöser: Der Griff ist eigens zum Ziehen da und startet nach 4 px Bewegung.
+  - Der Griff ist für Hilfstechnologien verborgen, weil die Tasten dieselbe Funktion vollständig
+    abdecken; ein zweiter, gleichbedeutender Bedienweg im Fokus- und Lesefluss wäre Rauschen.
+  - Ziehen zwischen zwei Karteninstanzen oder aus der Liste heraus (z. B. zum Abwählen) ist nicht
+    vorgesehen.
+
+*Lauf-Zuordnung, Randfälle (Präzisiert nach Review Inkrement 12)*
+
+- **AC-140:** Given der Plan enthält mehrere Räume mit gleichem Namen X und „Aktueller Raum“ meldet X,
+  When die Karte angezeigt wird, Then wird die Meldung nach Planreihenfolge zugeordnet: Hat der laufende
+  Raum den Namen X, bleibt er „läuft“ (AC-75). Sonst erhält der nach Plan nächste offene Raum „läuft“
+  (AC-69, AC-70), wenn er X heißt. Sonst gilt für den ersten offenen Raum namens X in Planreihenfolge
+  die Regel von AC-73 (Durchfahrt unter 60 s, danach „läuft“ mit Hinweis „abweichend von der
+  Reihenfolge“). Sind alle Räume namens X „erledigt“, gilt die Meldung als Durchfahrt (AC-74, AC-75).
+  *(Bekannte Grenze: Folgen zwei gleichnamige Räume im Plan direkt aufeinander, ändert sich „Aktueller
+  Raum“ beim Wechsel nicht; der erste bleibt „läuft“, der zweite „offen“, bis ein anderer Raum gemeldet
+  wird.)*
+- **AC-141:** Given ein Lauf ist aktiv und der Plan liegt erst nach dem Laufbeginn vor (z. B. Karte wird
+  mitten im Lauf geöffnet; der Helfer steht nicht im Verlauf), When die Karte den Plan erhält, Then prüft
+  sie ihn gegen den letzten bekannten Laufbeginn mit denselben Regeln wie AC-78. Passt er, gilt er für den
+  aktiven Lauf, und die Status je Raum werden aus allen seit Laufbeginn gemeldeten Räumen nachgezogen, mit
+  demselben Ergebnis wie bei einer Karte, die den Lauf von Anfang an verfolgt hat (AC-67; Verweildauern
+  nach den Zeitstempeln der Meldungen). Passt er nicht, gilt der Rückfall (AC-77). Ist der Laufbeginn
+  unbekannt (Verlauf nicht abrufbar), wird kein Plan zugeordnet, es gilt AC-80.
+- **AC-142:** Given das Vacuum meldet zwischen zwei Zuständen `unavailable` oder `unknown` (z. B.
+  `docked` → `unavailable` → `cleaning`), When Laufbeginn, Laufende oder der Wechsel `returning` →
+  `docked` bestimmt werden, Then zählt als Vorgänger der letzte bekannte Zustand ohne
+  `unavailable`/`unknown`; der Laufbeginn ist der Zeitpunkt des Wechsels nach `cleaning`. Ein solcher
+  Zwischenzustand beendet weder den Lauf noch ändert er Status je Raum.
+
 ## Randfälle & Fehlerverhalten
 
 - Gerät hat keine Dock-Entitäten (anderes Modell): Dock-Bereiche entfallen ohne Fehlermeldung.
@@ -998,7 +1115,8 @@ kein Dialog.
   das Gerät (AC-115), bei ungültigem Helferwert wird nicht gestartet (AC-114).
 - Mehrere Karten (Flags) mit leerem Namen: Zuordnung über `Map <flag>`; nur mit einer Karte geprüft.
 - Raumnamen im Sensor „Aktueller Raum" weichen von den Namen aus der Raumliste ab: Zuordnung nur bei
-  eindeutiger Übereinstimmung, sonst Behandlung wie AC-74.
+  eindeutiger Übereinstimmung, sonst Behandlung wie AC-74. Mehrere Planräume mit gleichem Namen: Zuordnung
+  nach Planreihenfolge (AC-140).
 - Sprache: Zustände und Optionen werden über die HA-Übersetzungen lokalisiert; fehlt eine Übersetzung,
   wird der Rohwert lesbar angezeigt.
 - Kartenbild ohne transparenten Rand (Inhalt reicht bis an die Kanten): Ausschnitt = ganzes Bild,

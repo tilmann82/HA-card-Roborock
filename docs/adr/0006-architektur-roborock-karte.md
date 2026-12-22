@@ -258,10 +258,10 @@ Gewählt: **3A.**
 - **Zuordnung zu einem Lauf (AC-78):** Ein Lauf beginnt beim ersten Wechsel aus `docked`/`idle` nach
   `cleaning`. `paused` und `returning` gehören zum Lauf. Er endet bei `docked` oder `idle`, falls
   zuvor `cleaning` war. Ein Plan gehört zum Lauf, wenn gilt:
-  - `start_lauf − 30 s ≤ t_plan ≤ start_lauf + 120 s` (Toleranz für Cloud-Latenz und Uhrabweichung
-    zwischen Browsern),
+  - `−30 s ≤ start_lauf − t_plan ≤ 120 s` (Toleranz für Cloud-Latenz und vorgehende Browseruhr;
+    korrigiert nach Review Inkrement 12, die frühere Formel war vertauscht),
   - `mapFlag` entspricht der ausgewählten Karte,
-  - und kein anderer Laufbeginn liegt zwischen `t_plan` und `start_lauf`.
+  - und kein anderer Laufbeginn liegt in `[t_plan − 30 s, start_lauf)`.
   Sonst gilt der Rückfall (Fremdstart über App oder Automation, veralteter Plan).
 - **Verlauf:** eine Abfrage `history/history_during_period` für `[vacuum, current_room]` mit
   `minimal_response` und `no_attributes`, Start bei `min(t_plan, last_changed des Vacuum) − 60 s`.
@@ -513,10 +513,15 @@ Jedes Inkrement durchläuft `/tdd` und `/spec-review`. Release-Grenzen sind fett
     Zusammenfassung, Warnhinweis in der Kopfzeile, Zustand in `localStorage` (AC-128 bis AC-133;
     Nachtrag „Einstellungsbereich“). *(Nachtrag 2026-12-22; Nummer nach dem Bezug zu 10/10b, umgesetzt
     nach 11, weil 11 bereits begonnen ist und denselben Startpfad in `rooms-view` berührt.)*
+10d. Drag & Drop der Reihenfolge-Liste über einen Griff mit Pointer Events, Tasten bleiben (AC-134 bis
+    AC-139; Nachtrag „Drag & Drop der Reihenfolge“). *(Nachtrag 2026-12-22; unabhängig von 12 bis 14,
+    umzusetzen nach dem laufenden Inkrement 12 und vor Release v0.3.)*
 12. Lauf-Reducer und Zuordnung Plan ↔ Lauf, nur Kern, mit Reihenfolge- und Verweildauerregel und den
-    Laufenden aus G-3e (AC-68 bis AC-76, AC-78, AC-79).
+    Laufenden aus G-3e (AC-68 bis AC-76, AC-78, AC-79; nach Review ergänzt AC-140 bis AC-142 und der
+    Reducer-Teil von AC-141, siehe F-9).
 13. `RunController`: Verlauf laden (inkl. Fehler-Sensor), Rückfall, Live-Ereignisse, geräteübergreifend,
-    gemerkter Fehlertext (AC-67, AC-77, AC-80, AC-83, AC-120).
+    gemerkter Fehlertext (AC-67, AC-77, AC-80, AC-83, AC-120; Ereignisse seit Laufbeginn an den Reducer,
+    AC-141, F-9).
 14. Auftragsliste: Größenklassen, Lade- und Leerzustände, Barrierefreiheit, Dialog nach Stopp (AC-81,
     AC-82, AC-84 bis AC-87, AC-119). **→ Release v0.3**
 
@@ -648,7 +653,8 @@ AC-112 bis AC-121. Nutzerentscheidungen vom 2026-12-22 sind in Entscheidung 7 un
   - Laufende `idle` (Stopp) → „Abgebrochen“.
   - Laufende `returning` → `docked`: Der zuletzt aktive Planraum wird „erledigt“. Sind danach alle
     Planräume erledigt → „Abgeschlossen“, sonst „Abgebrochen“ (deckt „Zum Dock“ mitten im Lauf ab,
-    ohne dass G-3e dazu ein Ergebnis braucht).
+    ohne dass G-3e dazu ein Ergebnis braucht). *(Geändert durch F-9: Bei „Abgebrochen“ bleibt der
+    laufende Raum „offen“.)*
   - Ein Start nach Stopp ist ein **neuer** Lauf; die bestehende Regel „kein anderer Laufbeginn zwischen
     `t_plan` und `start_lauf`“ verhindert, dass der alte Plan zugeordnet wird. Die Anzeige zeigt dafür den
     Rückfall (AC-119).
@@ -683,6 +689,33 @@ AC-112 bis AC-121. Nutzerentscheidungen vom 2026-12-22 sind in Entscheidung 7 un
   nichts aus. Umgesetzt mit dem nativen `<dialog>` (Fokusfalle, Escape) bzw. `ha-dialog`, ohne neue
   Abhängigkeit; Ort `ui/confirm-dialog.ts`. Die Beschriftung bestätigt der Nutzer in der Abnahme. Eine
   Funktion „Restliche Räume reinigen“ ist nicht Teil der Spec (Idee für ein Issue).
+- **F-9 Präzisierungen nach Review Inkrement 12 (2026-12-22, `run-reducer.ts`):**
+  - Zeitfenster (AC-78): `t_plan` = `started_at` (Sekunden, Browseruhr), `start_lauf` vom HA-Server.
+    Regel `−30 s ≤ start_lauf − t_plan ≤ 120 s`, kein anderer Laufbeginn in `[t_plan − 30 s, start_lauf)`.
+  - Abbruch (AC-76, ersetzt den Teil „zuletzt aktiver Planraum wird erledigt“ in F-3): Bei jedem Abbruch
+    bleibt der laufende Raum „offen“. Nur `returning` → `docked` ohne weitere offene Planräume schließt
+    ihn als „erledigt“ („Abgeschlossen“). Grenze: „Zum Dock“ im letzten Planraum wirkt wie ein reguläres
+    Ende.
+  - Fehlertext (AC-120, ergänzt F-7): sichtbar nur in `error`/`paused`; Verlassen löscht ihn, ein neuer
+    Fehler ersetzt ihn.
+  - Gleichnamige Planräume (AC-140): Zuordnung nach Planreihenfolge (laufender Raum, sonst nächster
+    offener, sonst erster offener mit 60-s-Regel, sonst Durchfahrt).
+  - Später Plan (AC-141): Der Reducer bleibt eine reine Funktion von Plan, Ereignisfolge und `now`; trifft
+    der Plan nach dem Laufbeginn ein, wird er gegen den letzten Laufbeginn geprüft und die Ereignisfolge
+    seit Laufbeginn neu angewendet (Verweildauern aus Ereigniszeitstempeln). **Vertragspflicht für den
+    `RunController` (Inkrement 13):** Er liefert dem Reducer alle Vacuum- und Raum-Ereignisse seit dem
+    Laufbeginn (Verlauf plus live angehängte), nicht erst ab Eintreffen des Plans, und den Plan, sobald
+    der Helfer gelesen ist. Ohne bekannten Laufbeginn keine Planzuordnung (AC-80).
+  - Vorgängerzustand (AC-142): `unavailable`/`unknown` werden bei Laufbeginn, Laufende und `returning` →
+    `docked` übersprungen; der letzte bekannte andere Zustand zählt.
+  - Raum vor dem Laufbeginn (AC-69, AC-73, AC-74; ersetzt das bisherige Verwerfen als „Dock-Rest“): Der
+    zuletzt vor dem Laufbeginn gemeldete Raum gilt beim Laufbeginn als gemeldet, Verweildauer ab
+    Laufbeginn. Nach Plan nächster offener Raum: sofort „läuft“; anderer offener Planraum: 60-s-Regel;
+    sonst Durchfahrt. Ältere Meldungen ändern nichts. **Ergänzung der Vertragspflicht:** Der
+    `RunController` liefert zusätzlich die letzte Raum-Meldung vor dem Laufbeginn (bzw. den Raumzustand
+    zum Laufbeginn aus dem Verlauf).
+  - Pause (AC-73, ergänzt F-3): `paused` → `returning` beendet die Phase „pausiert“. Pausenzeit zählt zur
+    60-s-Verweildauer (bewusst akzeptiert; Risiko nur bei langer Pause in einem Durchfahrtsraum).
 
 ## Entscheidung 7: Standard-Reinigungsmodus (Nachtrag 2026-12-22)
 
@@ -836,6 +869,61 @@ bei jedem Umschalten geschrieben. Neue Abhängigkeiten: keine (natives `<button>
 **Teuer später:** Mit v0.4 wächst die Zusammenfassung (Wisch-Modus, Intensität, Saugstärke); ihre Kürzung
 auf schmalen Breiten ist dann Aufgabe des UI-Entwurfs. Ein Zustand je Karteninstanz statt je Entität
 bräuchte eine stabile Instanzkennung, die HA nicht liefert.
+
+## Nachtrag: Drag & Drop der Reihenfolge (Inkrement 10d, 2026-12-22)
+
+**Kontext:** Nutzerwunsch: Die Reihenfolge-Liste (AC-37) soll zusätzlich per Ziehen umsortierbar sein
+(Spec AC-134 bis AC-139). Reine UI-Erweiterung: keine neuen Entitäten, Aufrufe oder Daten; das Ergebnis
+ist dieselbe `RoomSelection` wie bei den Tasten. Die Tasten bleiben als Alternative ohne Ziehbewegung
+(WCAG 2.5.7) und als Tastatur-/Screenreader-Weg.
+
+### Optionen
+
+- **A: Eigene Umsetzung mit Pointer Events.** Ein Ereignismodell für Maus, Touch und Stift;
+  `setPointerCapture` liefert Bewegung und Loslassen auch außerhalb des Griffs; `touch-action: none` nur
+  am Griff lässt das Scrollen der Karte sonst unberührt. Aufwand gering (Liste mit wenigen Einträgen,
+  nur senkrecht, keine Container-Wechsel). Risiko: Randfälle (Abbruch, zweiter Zeiger) selbst abdecken,
+  durch AC-137 und Tests begrenzt.
+- **B: HTML5 Drag and Drop (`draggable`, `dragstart`/`drop`).** Verworfen: auf Touch-Geräten (HA
+  Companion App, Tablets an der Wand) uneinheitlich bis nicht unterstützt, Auslösung nur über langes
+  Drücken, Vorschaubild kaum stilbar, Ereignisse aus dem Shadow DOM umständlich; in happy-dom schlecht
+  testbar.
+- **C: Bibliothek (z. B. SortableJS).** Verworfen: neue Laufzeitabhängigkeit mit mehreren zehn KB im
+  einzigen Release-Asset für eine Liste von wenigen Einträgen; manipuliert das DOM selbst und kollidiert
+  mit Lits `repeat`-Rendering (DOM und Zustand laufen auseinander); Bibliotheken auf Basis von HTML5-DnD
+  erben die Probleme von B.
+
+### Entscheidung
+
+**A.** Keine neue Abhängigkeit. Der Zustand während des Ziehens ist flüchtiger Ansichtszustand der
+Karte; die Auswahl ändert sich erst beim Loslassen und dann über denselben Weg wie die Tasten
+(`changeSelection` mit Ansage `rooms_moved`). Visuell: angehobener Eintrag folgt dem Zeiger, eine
+Einfügemarke zeigt das Ziel; die übrigen Einträge verschieben sich nicht (keine Layoutmessung je Frame,
+einfacher prüfbar). Die Mittelpunkte der Einträge werden beim Ziehbeginn relativ zur Liste gemessen,
+die Lage der Liste bei jeder Bewegung neu gelesen (verträgt Scrollen per Mausrad während des Ziehens).
+
+### Zuschnitt
+
+| Ort | Verantwortung |
+|---|---|
+| `src/core/room-selection.ts` | Neu, rein: `moveRoomTo(selection, id, index): number[]` (Index wird auf `0..n-1` begrenzt; nicht ausgewählte ID oder gleicher Index ergibt eine unveränderte Kopie) und `dropIndex(midpoints: readonly number[], from: number, y: number): number` (Anzahl der Einträge `j ≠ from` mit Mitte `< y`, also der Endindex nach dem Verschieben). Kein DOM. |
+| `src/ui/order-drag.ts` (neu) | Kleine Zustandsmaschine `idle → pressed → dragging` je Zeiger-ID: Schwelle 4 px, Zeigererfassung, Escape-Listener nur während des Ziehens, `pointercancel`/`lostpointercapture` → Abbruch. Meldet `onPreview(targetIndex)`, `onCommit(id, index)`, `onCancel()`. Messung der Einträge über eine übergebene Funktion, damit Tests Rechtecke vorgeben können. |
+| `src/ui/rooms-view.ts` | Griff je Eintrag (nur bei ≥ 2 Einträgen, `aria-hidden`, kein `tabindex`), Klassen für angehoben/gesperrt, Einfügemarke aus dem übergebenen Ziehzustand. Tasten unverändert. |
+| `src/roborock-card.ts` | Hält den Ziehzustand, sperrt bei `startingRooms`, bricht ab bei Änderung von Auswahl, Raumliste oder Startbeginn (AC-137, AC-138), Commit über `moveRoomTo` + `changeSelection`. |
+| `src/ui/styles.ts` | Griff ≥ 44 px, `touch-action: none` nur am Griff, Anhebung über bestehende Tiefen-Tokens, Einfügemarke in `--primary-color`, Übergang ≤ 200 ms mit `prefers-reduced-motion`-Abschaltung. Keine neuen i18n-Texte. |
+
+### Teststrategie
+
+| Schicht | Inhalt |
+|---|---|
+| Unit | `moveRoomTo`: nach vorn, nach hinten, an die Ränder, Index außerhalb, unbekannte ID, gleicher Index. `dropIndex`: oberhalb/unterhalb aller, genau auf einer Mitte, Ausgangseintrag wird nicht mitgezählt. |
+| Komponente (happy-dom) | Synthetische `PointerEvent`s am Griff mit vorgegebenen Rechtecken: Schwelle, Commit mit Reihenfolge, Chip-Positionen und Ansage, gleicher Platz ohne Ansage, Escape/`pointercancel`, zweiter Zeiger ignoriert, Sperre und Abbruch bei AC-125, Abbruch bei Auswahländerung, Griff fehlt bei einem Raum, Griff `aria-hidden` und nicht fokussierbar, Start nach Ziehen sendet die neue Reihenfolge. |
+| E2E (HA-Layer) | Einmal im Inkrement „E2E v0.3“: zwei Räume per Maus umsortieren, Start-Aufruf enthält die neue Reihenfolge. |
+| Bewusst nicht automatisiert | Touch auf echten Geräten (iOS/Android Companion App), Scrollverhalten neben dem Griff, Animationsverlauf und Reduced Motion: Sichtprüfung durch `ui-designer`. |
+
+**Teuer später:** Automatisches Scrollen am Rand, Ziehen in einem Raster (z. B. Chips) oder zwischen
+Listen würde die reine Senkrecht-Logik von `dropIndex` sprengen; dann wäre eine Bibliothek erneut
+abzuwägen (neuer ADR-Nachtrag).
 
 ## Quellen
 
