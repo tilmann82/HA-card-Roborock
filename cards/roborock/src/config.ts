@@ -2,6 +2,9 @@ import { ROLES, type RoborockCardConfig, type Role } from "./types";
 
 const KNOWN_OPTIONS = ["type", "entity", "name", "job_helper", "entities"];
 
+/** Rahmenschlüssel von Home Assistant: werden akzeptiert und ignoriert (HA wertet sie selbst aus). */
+const HA_FRAME_OPTIONS = ["grid_options", "layout_options", "view_layout", "visibility"];
+
 const isRole = (key: string): key is Role => (ROLES as readonly string[]).includes(key);
 
 /** Leere Editor-Felder (undefined, "" oder nur Leerraum) gelten als nicht gesetzt. */
@@ -43,7 +46,7 @@ export function validateConfig(config: unknown): RoborockCardConfig {
   }
   const options = config as Record<string, unknown>;
   for (const key of Object.keys(options)) {
-    if (!KNOWN_OPTIONS.includes(key)) {
+    if (!KNOWN_OPTIONS.includes(key) && !HA_FRAME_OPTIONS.includes(key)) {
       throw new Error(`Unbekannte Option: ${key}`);
     }
   }

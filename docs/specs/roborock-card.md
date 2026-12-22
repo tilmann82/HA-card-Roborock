@@ -131,7 +131,9 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
 - **AC-2:** Given eine Konfiguration mit einer Entität, die keine Vacuum-Entität ist, When die Karte
   geladen wird, Then erscheint eine Fehlermeldung, die den erwarteten Entitätstyp nennt.
 - **AC-3:** Given eine Konfiguration mit unbekannten Optionen oder falschen Werttypen, When die Karte
-  geladen wird, Then nennt die Fehlermeldung die betroffene Option.
+  geladen wird, Then nennt die Fehlermeldung die betroffene Option. *Annahme:* Rahmenschlüssel von
+  Home Assistant (`grid_options`, `layout_options`, `view_layout`, `visibility`) sind immer erlaubt und
+  akzeptiert und ignoriert (Home Assistant wertet sie selbst aus); nur eigene unbekannte Optionen (z. B. Tippfehler) werden abgelehnt.
 - **AC-4:** Given die Karte wird im Dashboard-Kartenwähler hinzugefügt, When eine Roborock-Vacuum-Entität
   existiert, Then wird eine Startkonfiguration mit dieser Entität vorgeschlagen und die Karte ist ohne
   weitere Eingaben funktionsfähig.

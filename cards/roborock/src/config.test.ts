@@ -130,6 +130,52 @@ describe("validateConfig", () => {
     });
   });
 
+  describe("AC-3: Home Assistant card frame keys are never rejected", () => {
+    const base = { type: "custom:roborock-card", entity: "vacuum.robert" };
+    const frameKeys: ReadonlyArray<readonly [string, unknown]> = [
+      ["grid_options", { columns: 6, rows: 4 }],
+      ["layout_options", { grid_columns: 4, grid_rows: 3 }],
+      ["view_layout", { column: 2 }],
+      ["visibility", [{ condition: "state", entity: "vacuum.robert", state: "docked" }]],
+    ];
+
+    it.each(frameKeys)("AC-3: accepts the frame key %s", (key, value) => {
+      expect(messageOf({ ...base, [key]: value })).toBe("");
+    });
+
+    it("AC-3: accepts all frame keys together", () => {
+      expect(messageOf({ ...base, ...Object.fromEntries(frameKeys) })).toBe("");
+    });
+
+    it("AC-3: keeps the valid rest of the configuration unchanged next to frame keys", () => {
+      const result = validateConfig({
+        ...base,
+        name: "Robert",
+        job_helper: "input_text.robert_job",
+        entities: { battery: "sensor.robert_battery" },
+        grid_options: { columns: 6, rows: 4 },
+      });
+      expect(result).toMatchObject({
+        ...base,
+        name: "Robert",
+        job_helper: "input_text.robert_job",
+        entities: { battery: "sensor.robert_battery" },
+      });
+    });
+
+    it("AC-3: still rejects a typo like entiy next to a frame key", () => {
+      expect(messageOf({ ...base, entiy: "vacuum.robert", grid_options: { columns: 6 } })).toMatch(
+        /Unbekannte Option: entiy/,
+      );
+    });
+
+    it("AC-3: still rejects a near-miss of a frame key such as grid_option", () => {
+      expect(messageOf({ ...base, grid_option: { columns: 6 } })).toMatch(
+        /Unbekannte Option: grid_option/,
+      );
+    });
+  });
+
   describe("AC-63: job helper entity type (validation part)", () => {
     const withHelper = (job_helper: unknown) => ({
       type: "custom:roborock-card",
