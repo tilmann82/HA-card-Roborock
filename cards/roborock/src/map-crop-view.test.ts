@@ -359,7 +359,8 @@ describe("map crop view: spurs in follow-up images (AC-98, AC-102, AC-109)", () 
     return mounted;
   }
 
-  it("AC-102: a follow-up spur below the 2 % threshold neither widens the crop nor the frame", async () => {
+  // The square has a maximum fill of 56, so the 10 % threshold is 5.6: a spur must be 6 px thick to count.
+  it("AC-102: a follow-up spur below the 10 % threshold neither widens the crop nor the frame", async () => {
     const { card, root } = await shownSquare();
 
     await loadImage(card, root, withSpurOf(6, 1));
@@ -368,10 +369,10 @@ describe("map crop view: spurs in follow-up images (AC-98, AC-102, AC-109)", () 
     expect(num(root, "--rc-frame-ratio")).toBeCloseTo(1, 5);
   });
 
-  it("AC-102: a follow-up spur above the 2 % threshold widens the crop", async () => {
+  it("AC-102: a follow-up spur above the 10 % threshold widens the crop", async () => {
     const { card, root } = await shownSquare();
 
-    await loadImage(card, root, withSpurOf(3, 2));
+    await loadImage(card, root, withSpurOf(3, 6));
 
     expect(num(root, "--rc-crop-w")).toBeCloseTo(0.63, 5);
   });
@@ -379,7 +380,7 @@ describe("map crop view: spurs in follow-up images (AC-98, AC-102, AC-109)", () 
   it("AC-98: keeps the frame ratio when a spur above the threshold changes the ratio by less than 10 %", async () => {
     const { card, root } = await shownSquare();
 
-    await loadImage(card, root, withSpurOf(3, 2));
+    await loadImage(card, root, withSpurOf(3, 6));
 
     expect(num(root, "--rc-frame-ratio")).toBeCloseTo(1, 5);
   });
@@ -387,7 +388,7 @@ describe("map crop view: spurs in follow-up images (AC-98, AC-102, AC-109)", () 
   it("AC-98: takes the new frame ratio when a spur above the threshold changes it by 10 % or more", async () => {
     const { card, root } = await shownSquare();
 
-    await loadImage(card, root, withSpurOf(12, 2));
+    await loadImage(card, root, withSpurOf(12, 6));
 
     expect(num(root, "--rc-frame-ratio")).toBeCloseTo(1.2, 5);
   });

@@ -57,6 +57,8 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
   zugeschnittene Bild angepasstes Seitenverhältnis der Bildfläche (AC-92 bis AC-101).
   Nachtrag **v0.2.3:** Beim Zuschnitt bleiben dünne Ausläufer am Rand des Grundrisses (Zacken, Lidar- oder
   Wandartefakte) unberücksichtigt, damit sie den Ausschnitt nicht unnötig vergrößern (AC-102 bis AC-109).
+  Nachtrag **v0.2.4:** Grenzwerte der Ausläufer-Erkennung nach Messung am echten Grundriss angepasst
+  (Zackenschwelle 10 %, Kappungsgrenze 20 %; AC-102 bis AC-109).
 - **v0.3 Raumreinigung:** Raumliste/Chips neben dem Kartenbild (kein Tippen aufs Bild), Mehrfachauswahl,
   Reihenfolge, Wiederholungen, Start der Roborock-Segmentreinigung. Dazu die **Auftragsanzeige**
   (AC-62 ff.): Plan des laufenden Auftrags in Reihenfolge, Status je Raum (offen, läuft, erledigt),
@@ -521,21 +523,29 @@ das bisherige feste Verhältnis der jeweiligen Größenklasse (Stand v0.2.1).
   Standardverhältnis. Die Berechnung darf die Bedienung nicht spürbar blockieren (Richtwert: höchstens
   50 ms je Bild auf einem Mittelklasse-Handy); das Verfahren legt der Architect fest.
 
-### v0.2.3 Ergänzung: Dünne Ausläufer am Rand des Grundrisses
+### v0.2.3/v0.2.4 Ergänzung: Dünne Ausläufer am Rand des Grundrisses
 
 Anlass: Nutzerfeedback zu v0.2.2 mit echtem Roborock-Grundriss. Dünne Ausläufer am Rand (Zacken, Lidar-
 oder Wandartefakte) vergrößern den Inhaltsbereich; rechts und unten gehen dadurch etwa 10 bis 15 % der
 Bildfläche an fast leere Streifen verloren. Gewünscht: Beim Zuschnitt werden Spalten und Zeilen am Rand
 ignoriert, in denen nur sehr wenige nicht vollständig transparente Bildpunkte stehen.
 
+Nachtrag **v0.2.4 (Parameteranpassung):** Die Werte aus v0.2.3 (Zackenschwelle 2 %, Kappungsgrenze 12 %)
+wirkten am echten Grundriss des Nutzers kaum (rechts 24 px, unten 16 px entfernt), weil dessen Ausläufer
+3 bis 5 % der Höchstfüllung erreichen und rechts etwa 17 % der Inhaltsbreite einnehmen. Ab v0.2.4 gelten
+Zackenschwelle 10 % und Kappungsgrenze 20 %. Arbeitsstand, an echtem Grundriss gemessen: 10 %/20 %
+(Messwerte siehe Annahmen zu AC-102 bis AC-109 und ADR 0007, Nachtrag v0.2.4). Verfahren, Begriffe und
+Plausibilitätsgrenze bleiben unverändert.
+
 Begriffe (ergänzend zu v0.2.2): **Füllung** einer Spalte bzw. Zeile = Anzahl ihrer nicht vollständig
 transparenten Bildpunkte (Deckkraft > 0), gezählt über die ganze Bildhöhe bzw. Bildbreite.
 **Höchstfüllung** = größte Füllung aller Spalten (für Spalten) bzw. aller Zeilen (für Zeilen).
-**Zackenschwelle** = 2 % der jeweiligen Höchstfüllung. **Dünn** = Füllung kleiner als die Zackenschwelle.
+**Zackenschwelle** = 10 % der jeweiligen Höchstfüllung (v0.2.3: 2 %). **Dünn** = Füllung kleiner als die
+Zackenschwelle; Füllung genau gleich der Zackenschwelle ist nicht dünn.
 **Dünner Randbereich** = die zusammenhängende Folge dünner Spalten bzw. Zeilen, die an einer Kante des
 Inhaltsbereichs beginnt und nach innen bis vor die erste nicht dünne Spalte bzw. Zeile reicht.
-**Kappungsgrenze** = 12 % der Breite (für links und rechts) bzw. der Höhe (für oben und unten) des
-Inhaltsbereichs, abgerundet auf ganze Bildpunkte. **Kernbereich** = Inhaltsbereich, an jeder der vier
+**Kappungsgrenze** = 20 % (v0.2.3: 12 %) der Breite (für links und rechts) bzw. der Höhe (für oben und
+unten) des Inhaltsbereichs, abgerundet auf ganze Bildpunkte. **Kernbereich** = Inhaltsbereich, an jeder der vier
 Seiten unabhängig um ihren dünnen Randbereich verkleinert, je Seite höchstens um die Kappungsgrenze.
 Spalten und Zeilen werden unabhängig voneinander bewertet (die Füllung einer Spalte hängt nicht davon ab,
 ob Zeilen entfernt werden, und umgekehrt).
@@ -543,8 +553,8 @@ ob Zeilen entfernt werden, und umgekehrt).
 Prüfbild P (für die Beispiele): 1000 × 1000 px, vollständig transparent bis auf ein gefülltes Quadrat mit
 den Kanten x = 200 bis 800 und y = 200 bis 800 (600 px) und eine 3 px hohe, gefüllte Zacke, die von der
 rechten Quadratkante 60 px nach rechts reicht (bis x = 860). Inhaltsbereich: x = 200 bis 860, y = 200 bis
-800; Höchstfüllung der Spalten 600, Zackenschwelle 12, Füllung der Zackenspalten 3; Kappungsgrenze rechts
-79 px.
+800; Höchstfüllung der Spalten 600, Zackenschwelle 60, Füllung der Zackenspalten 3; Kappungsgrenze rechts
+132 px (20 % von 660 px).
 
 - **AC-102:** Given ein Kartenbild, dessen Inhaltsbereich an mindestens einer Seite einen dünnen
   Randbereich hat, When der Ausschnitt berechnet ist, Then zeigt die Bildfläche den Kernbereich, links und
@@ -558,10 +568,12 @@ rechten Quadratkante 60 px nach rechts reicht (bis x = 860). Inhaltsbereich: x =
   transparente Lücke zwischen zwei getrennten Räumen), werden nie entfernt. Beispiel: Zwei getrennte
   Räume, deren Spalten und Zeilen jeweils die Zackenschwelle erreichen, erscheinen beide vollständig.
 - **AC-104:** Given ein dünner Randbereich ist breiter als die Kappungsgrenze dieser Seite (Beispiel:
-  Prüfbild P mit einer Zacke von 150 px statt 60 px, Inhaltsbereich x = 200 bis 950, Kappungsgrenze 90 px),
-  When der Ausschnitt berechnet ist, Then wird auf dieser Seite genau um die Kappungsgrenze verkleinert
-  (Kernbereich endet rechts bei x = 860) und der übrige Teil des Ausläufers bleibt sichtbar; die anderen
-  Seiten werden davon unabhängig bewertet.
+  Prüfbild P mit einer Zacke von 200 px statt 60 px, die bis zum rechten Bildrand reicht, Inhaltsbereich
+  x = 200 bis 1000, Kappungsgrenze 160 px), When der Ausschnitt berechnet ist, Then wird auf dieser Seite
+  genau um die Kappungsgrenze verkleinert (Kernbereich endet rechts bei x = 840) und der übrige Teil des
+  Ausläufers bleibt sichtbar; die anderen Seiten werden davon unabhängig bewertet. *(Eine Zacke von 150 px
+  wie im Beispiel von v0.2.3 liegt mit Kappungsgrenze 150 px jetzt vollständig innerhalb der Kappung und
+  wird ganz entfernt.)*
 - **AC-105:** Given ein Kartenbild ohne dünnen Randbereich (z. B. Bild vollständig gefüllt, gefülltes
   Rechteck, 1 px breiter oder 1 px hoher Inhalt, einzelner Bildpunkt, Grundriss ohne Ausläufer), When der
   Ausschnitt berechnet ist, Then ist er identisch mit dem Ausschnitt nach v0.2.2 (AC-92).
@@ -588,26 +600,42 @@ rechten Quadratkante 60 px nach rechts reicht (bis x = 860). Inhaltsbereich: x =
   die Zackenschwelle über- oder unterschreitet, das Verhältnis der Bildfläche nur bei einer Abweichung
   von mehr als 10 % (AC-98), die Erkennung löst keine zusätzliche Netzwerkanfrage aus (AC-100), und es gibt
   weder eine neue Einstellung im visuellen Editor noch eine neue Konfigurationsoption.
-- **Annahmen zu AC-102 bis AC-109 (Arbeitsstand, Vorschlag aus dem Nutzerfeedback, Werte vom Nutzer nicht
-  einzeln bestätigt):**
-  - *Zackenschwelle 2 % der Höchstfüllung:* relativ statt absolut, damit sie unabhängig von Bildgröße und
-    Auflösung wirkt. Typische Ausläufer (1 bis 5 px stark) liegen bei Grundrissen von einigen hundert
-    Bildpunkten Ausdehnung klar darunter; echte Räume am Rand liegen klar darüber.
-  - *Kappungsgrenze 12 % je Seite:* schützt vor Verlust echten Inhalts, falls ein Grundriss am Rand nur
-    schmal ausläuft. Bezugsgröße ist bewusst der Inhaltsbereich und nicht das ganze Bild, weil der
-    transparente Rand je Integration und Karte stark schwankt und eine Bild-bezogene Grenze bei viel Rand
-    zu viel Inhalt abschneiden könnte. Die beobachteten 10 bis 15 % Verlust werden damit überwiegend,
-    aber bei sehr langen Ausläufern nicht vollständig behoben (AC-104); Prüfung am echten Grundriss in der
-    Abnahme.
-  - *Plausibilitätsgrenze 20 %:* Wegen der Kappungsgrenze bleibt im Normalfall mindestens etwa 58 % der
-    Fläche des Inhaltsbereichs erhalten; die 20 %-Grenze ist daher eine reine Absicherung gegen Fehler in
-    der Berechnung und im Regelfall nur durch gezielt herbeigeführte Fehler prüfbar.
+- **Annahmen zu AC-102 bis AC-109 (Arbeitsstand, an echtem Grundriss gemessen: 10 %/20 %; Maintainer-
+  Entscheidung für v0.2.4, Prüfung an weiteren echten Grundrissen offen):**
+  - *Messung am echten Grundriss (v0.2.4):* Kartenbild 1468 × 1824 px, Deckkraft nur 0 oder 255,
+    Abtastung in voller Auflösung. Rechts sind die ersten etwa 120 Spalten vom Rand nur zu 0,4 bis 4,1 %
+    der Höchstfüllung gefüllt (Ausläufer etwa 16,9 % der Inhaltsbreite), danach springt die Füllung auf
+    36 %. Unten sind die ersten 85 bis 90 Zeilen zu 1,1 bis 5,2 % gefüllt, danach mindestens 37 %. Links
+    folgt auf eine Randspalte mit 4,5 % sofort 70 %, oben beginnt der Rand bei 20 %. Wirkung: 2 %/12 %
+    entfernt rechts 24 px und unten 16 px, 5 %/12 % rechts 85 px und unten 56 px, 10 %/20 % rechts 116 px
+    und unten 84 px (Kernbereich etwa 74 % der Fläche des Inhaltsbereichs).
+  - *Zackenschwelle 10 % der Höchstfüllung:* relativ statt absolut, damit sie unabhängig von Bildgröße und
+    Auflösung wirkt. Sie liegt mit Abstand über den gemessenen Ausläufern (bis 5,2 %) und deutlich unter
+    der Füllung des eigentlichen Grundrisses am Rand (ab 20 %, im Regelfall ab 36 %).
+  - *Kappungsgrenze 20 % je Seite:* deckt den gemessenen Ausläufer rechts (etwa 17 % der Inhaltsbreite) ab
+    und schützt weiter vor Verlust echten Inhalts, falls ein Grundriss am Rand nur schmal ausläuft.
+    Bezugsgröße ist bewusst der Inhaltsbereich und nicht das ganze Bild, weil der transparente Rand je
+    Integration und Karte stark schwankt und eine Bild-bezogene Grenze bei viel Rand zu viel Inhalt
+    abschneiden könnte. Noch längere Ausläufer bleiben teilweise sichtbar (AC-104).
+  - *Bekannte Grenze der Werte ab v0.2.4:* Schmale oder kleine Räume, Nischen und Erker am Rand, deren
+    Spalten bzw. Zeilen unter 10 % der Höchstfüllung bleiben, werden innerhalb der Kappungsgrenze wie ein
+    Ausläufer entfernt und damit stärker beschnitten als mit den Werten von v0.2.3. Beispiel echter
+    Grundriss: Bei einer Höchstfüllung von 1076 px je Spalte gilt eine Spalte mit weniger als 108 gefüllten
+    Bildpunkten als dünn. Die Werte sind nur an einem Grundriss gemessen; die Prüfung an weiteren echten
+    Grundrissen ist offen (siehe Offene Punkte).
+  - *Plausibilitätsgrenze 20 % (unverändert):* Wegen der Kappungsgrenze bleibt im Normalfall mindestens
+    etwa 36 % (0,6 × 0,6) der Fläche des Inhaltsbereichs erhalten; die 20 %-Grenze ist daher weiterhin eine
+    reine Absicherung gegen Fehler in der Berechnung und im Regelfall nur durch gezielt herbeigeführte
+    Fehler prüfbar.
   - Halbtransparente Bildpunkte zählen wie in v0.2.2 zur Füllung.
   - Zu Roboter und Ladestation: Die Karte erkennt keine Symbole im Bild; sie sind nur über ihre Füllung
-    geschützt. Weil ihre Symbole meist deutlich dicker als ein Ausläufer sind, bleiben sie in der Regel
-    sichtbar (AC-108). Ein Symbol, das schmaler als die Zackenschwelle ist, kann in einem dünnen
-    Randbereich abgeschnitten werden; das wird vorläufig in Kauf genommen (Entscheidung des Nutzers
-    ausstehend, siehe Offene Punkte).
+    geschützt (AC-108). Mit der Zackenschwelle von 10 % muss ein Symbol deutlich größer sein als in v0.2.3,
+    um das Entfernen zu stoppen (Prüfbild P: 60 px; echter Grundriss: etwa 108 px hoch an der linken und
+    rechten bzw. 70 px breit an der oberen und unteren Seite, bei Höchstfüllung 1076 px je Spalte und
+    696 px je Zeile). Übliche Symbole sind kleiner; ein Symbol in einem dünnen Randbereich innerhalb der
+    Kappungsgrenze wird daher ab v0.2.4 im Regelfall abgeschnitten. Liegt es am Grundriss oder in einer
+    dichten Spalte bzw. Zeile, bleibt es sichtbar. Das wird vorläufig in Kauf genommen (Entscheidung des
+    Nutzers ausstehend, siehe Offene Punkte).
   - Der Richtwert von höchstens 50 ms je Bild (Annahmen zu AC-92 bis AC-101) gilt einschließlich der
     Ausläufer-Erkennung.
 
@@ -640,16 +668,18 @@ rechten Quadratkante 60 px nach rechts reicht (bis x = 860). Inhaltsbereich: x =
   Ausschnitt vollständig mit Leerfläche an zwei Seiten (AC-94).
 - Roboter oder Ladestation am Rand des Grundrisses bzw. außerhalb: Bis v0.2.2 Teil des Inhaltsbereichs und
   nie abgeschnitten (AC-92). Ab v0.2.3 sichtbar, solange ihr Symbol die Zackenschwelle erreicht (AC-108);
-  liegt ein sehr schmales Symbol in einem dünnen Randbereich, kann es abgeschnitten werden (Annahme). Der
+  liegt ein schmaleres Symbol in einem dünnen Randbereich, kann es abgeschnitten werden (Annahme). Mit der
+  Zackenschwelle von 10 % ab v0.2.4 trifft das übliche Symbolgrößen im Regelfall. Der
   Ausschnitt kann zwischen Folgebildern leicht schwanken, die Bildfläche bleibt nach AC-98 ruhig.
 - Ausläufer länger als die Kappungsgrenze: wird nur bis zur Kappungsgrenze entfernt, der Rest bleibt
   sichtbar (AC-104).
 - Dünne Linie parallel zu einer Kante, abgesetzt neben dem Grundriss (z. B. senkrechte Wand- oder
   Lidarlinie rechts daneben): Ihre Spalten sind dicht gefüllt, sie gilt daher nicht als Ausläufer und
   bleibt mit dem Zwischenraum sichtbar (bekannte Grenze von v0.2.3).
-- Kleiner, abgesetzter Raum am Rand, dessen Spalten bzw. Zeilen unter 2 % der Höchstfüllung bleiben und der
-  innerhalb der Kappungsgrenze liegt: wird wie ein Ausläufer entfernt (bekannte Grenze; übliche Räume
-  liegen deutlich über der Schwelle).
+- Kleiner oder schmaler Raum, Nische oder Erker am Rand, dessen Spalten bzw. Zeilen unter 10 % der
+  Höchstfüllung bleiben (v0.2.3: 2 %) und der innerhalb der Kappungsgrenze liegt: wird wie ein Ausläufer
+  entfernt (bekannte Grenze ab v0.2.4; am gemessenen Grundriss liegt der Grundriss am Rand bei mindestens
+  20 %, Prüfung an weiteren echten Grundrissen offen).
 - Folgebilder, in denen ein Ausläufer mal knapp über, mal knapp unter der Zackenschwelle liegt: Der
   Ausschnitt schwankt, die Bildfläche bleibt nach AC-98 ruhig (AC-109).
 - Feste Kartenhöhe aus dem Abschnitts-Raster: Der Ausschnitt bleibt vollständig und unverzerrt im
@@ -712,12 +742,17 @@ rechten Quadratkante 60 px nach rechts reicht (bis x = 860). Inhaltsbereich: x =
   Abnahme (Referenz: Nutzer-Screenshot v0.2.0).
 - **Bestätigt:** In v0.2.3 bleiben dünne Ausläufer am Rand des Grundrisses beim Zuschnitt unberücksichtigt
   (Nutzerfeedback zu v0.2.2, AC-102 bis AC-109).
-- **Annahme:** Grenzwerte der Ausläufer-Erkennung (Zackenschwelle 2 % der Höchstfüllung, Kappungsgrenze
-  12 % je Seite bezogen auf den Inhaltsbereich, Plausibilitätsgrenze 20 %) sind Arbeitsstand; Begründung
-  siehe Annahmen zu AC-102 bis AC-109. Prüfung am echten Grundriss des Nutzers in der Abnahme.
-- **Offen (Entscheidung des Nutzers):** Dürfen Roboter- oder Ladestationssymbol abgeschnitten werden, wenn
-  sie in einem dünnen Randbereich liegen und schmaler als die Zackenschwelle sind? Arbeitsstand: ja, in
-  Kauf genommen (AC-108).
+- **Annahme (v0.2.4, Maintainer-Entscheidung):** Grenzwerte der Ausläufer-Erkennung ab v0.2.4:
+  Zackenschwelle 10 % der Höchstfüllung, Kappungsgrenze 20 % je Seite bezogen auf den Inhaltsbereich,
+  Plausibilitätsgrenze 20 % (unverändert). Arbeitsstand, an echtem Grundriss gemessen: 10 %/20 %; die
+  Werte von v0.2.3 (2 %/12 %) wirkten dort kaum. Begründung und Messwerte siehe Annahmen zu AC-102 bis
+  AC-109.
+- **Offen:** Prüfung der Werte 10 %/20 % an weiteren echten Grundrissen, insbesondere mit schmalen oder
+  kleinen Räumen am Rand (bekannte Grenze: können stärker beschnitten werden).
+- **Zurückgestellt (Issue #5):** Roboter- oder Ladestationssymbole, die in einem dünnen Randbereich liegen
+  und schmaler als die Zackenschwelle sind, können abgeschnitten werden (AC-108, Arbeitsstand: in Kauf
+  genommen). Ab v0.2.4 betrifft das wegen der Zackenschwelle von 10 % übliche Symbolgrößen. Ein Symbolschutz
+  (ADR 0007, Entscheidung 6B) wird nach dem Abschluss des vollständigen Featuresets (v0.5) angegangen.
 - **Offen, nicht Teil von v0.2.3:** Konfigurationsoption für die Ausläufer-Erkennung (Ein/Aus oder
   Schwellen). Bei Bedarf als eigene Spec-Ergänzung bzw. Issue.
 - **Annahme:** Die Bildpunkte des Kartenbilds sind für die Karte lesbar, weil das Bild von derselben

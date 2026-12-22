@@ -5,10 +5,10 @@ export const MIN_RATIO = 0.5;
 export const MAX_RATIO = 2;
 export const RATIO_THRESHOLD = 0.1;
 export const MAX_SAMPLE_PIXELS = 4_000_000;
-/** A line is a spur if its fill is below 1/SPUR_THRESHOLD (2 %) of the maximum line fill. */
-export const SPUR_THRESHOLD = 50;
+/** A line is a spur if its fill is below 1/SPUR_THRESHOLD (10 %) of the maximum line fill. */
+export const SPUR_THRESHOLD = 10;
 /** At most SPUR_CAP percent of the extent is trimmed per side. */
-export const SPUR_CAP = 12;
+export const SPUR_CAP = 20;
 /** The core is accepted if it covers at least 1/MIN_CORE_AREA (20 %) of the content area. */
 export const MIN_CORE_AREA = 5;
 
@@ -109,8 +109,8 @@ export function contentBounds(sample: AlphaSample): Bounds | null {
 }
 
 /**
- * Trims thin lines (fill < 2 % of the maximum) from both ends of `first..last` (inclusive).
- * At most 12 % of the extent is removed per side. Returns the start and the exclusive end,
+ * Trims thin lines (fill < 10 % of the maximum) from both ends of `first..last` (inclusive).
+ * At most 20 % of the extent is removed per side. Returns the start and the exclusive end,
  * not yet clamped to the image.
  */
 function trimThinLines(

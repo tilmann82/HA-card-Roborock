@@ -1,11 +1,12 @@
-// Increment 8e (ADR 0007, addendum v0.2.3): spur detection, AC-102 to AC-108 (logic only).
+// Increment 8e/8g (ADR 0007, addendum v0.2.3/v0.2.4): spur detection, AC-102 to AC-109 (logic only).
+// Parameters since v0.2.4: thin = fill < 10 % of the maximum fill, cap = 20 % per side.
 // Signatures as in the ADR, open details resolved the simplest way:
 //  - coreBounds(sample) -> Bounds | null, same grid and exclusive right/bottom as contentBounds.
 //  - acceptCore(content, core) -> Bounds: `core` if finite, non-empty and >= 20 % of the content
 //    area (exactly 20 % stays), else `content`.
 //  - scale > 1 (ADR decision 4): sides without removal keep the one-cell widening of contentBounds;
 //    sides stopped by a dense line get no widening; sides stopped by the cap give one cell back
-//    (removed = cap - 1). The cap rounds down in sample cells: floor(0.12 * extent of content box).
+//    (removed = cap - 1). The cap rounds down in sample cells: floor(0.2 * extent of content box).
 //  - Downscaled test images are built with a box filter (cell mean, rounded), see downscale().
 import { describe, expect, it } from "vitest";
 import {
@@ -69,6 +70,7 @@ const P = (extra: Rect[] = []) =>
   sampleOf(1000, 1000, [{ x: 200, y: 200, w: 600, h: 600 }, ...extra]);
 const SPUR_RIGHT_60: Rect = { x: 800, y: 500, w: 60, h: 3 };
 const SPUR_RIGHT_150: Rect = { x: 800, y: 500, w: 150, h: 3 };
+const SPUR_RIGHT_200: Rect = { x: 800, y: 500, w: 200, h: 3 };
 
 describe("coreBounds: removes thin spurs (AC-102)", () => {
   it("AC-102: test image P yields the square as core", () => {
@@ -152,14 +154,15 @@ describe("coreBounds: stops at the first dense line (AC-103)", () => {
     expect(coreBounds(s)).toEqual(box(40, 20, 100, 100));
   });
 
-  it("AC-103: opposite sides never overlap (only the thickest column survives between caps)", () => {
-    // 2 px wide vertical bar at x 50..52, one thin horizontal line across the whole image
+  it("AC-103: opposite sides never overlap (the middle survives between the 20 % caps)", () => {
+    // 2 px wide vertical bar at x 50..52, one thin horizontal line across the whole image;
+    // columns 0..49 and 52..99 and rows 0..49 and 51..99 are thin (fill < 10), cap = 20 per side
     const s = sampleOf(100, 100, [
       { x: 50, y: 0, w: 2, h: 100 },
       { x: 0, y: 50, w: 100, h: 1 },
     ]);
     const core = coreBounds(s);
-    expect(core).toEqual(box(12, 0, 88, 100));
+    expect(core).toEqual(box(20, 20, 80, 80));
   });
 
   it("AC-103: a gap column that is not dense does not end the removal", () => {
@@ -173,27 +176,31 @@ describe("coreBounds: stops at the first dense line (AC-103)", () => {
   });
 });
 
-describe("coreBounds: cap of 12 % per side (AC-104)", () => {
-  it("AC-104: removes exactly the cap from a 150 px spur (core ends at 860)", () => {
-    expect(coreBounds(P([SPUR_RIGHT_150]))?.right).toBe(860);
+describe("coreBounds: cap of 20 % per side (AC-104)", () => {
+  it("AC-104: removes exactly the cap from a 200 px spur (core ends at 840)", () => {
+    expect(coreBounds(P([SPUR_RIGHT_200]))?.right).toBe(840);
+  });
+
+  it("AC-104: removes a 150 px spur completely because it lies within the cap of 150", () => {
+    expect(coreBounds(P([SPUR_RIGHT_150]))?.right).toBe(800);
   });
 
   it("AC-104: leaves the other sides of test image P with the long spur untouched", () => {
-    expect(coreBounds(P([SPUR_RIGHT_150]))).toEqual(box(200, 200, 860, 800));
+    expect(coreBounds(P([SPUR_RIGHT_200]))).toEqual(box(200, 200, 840, 800));
   });
 
   it("AC-104: evaluates the sides independently (short top spur is removed fully)", () => {
-    const s = P([SPUR_RIGHT_150, { x: 500, y: 140, w: 3, h: 60 }]);
-    expect(coreBounds(s)).toEqual(box(200, 200, 860, 800));
+    const s = P([SPUR_RIGHT_200, { x: 500, y: 140, w: 3, h: 60 }]);
+    expect(coreBounds(s)).toEqual(box(200, 200, 840, 800));
   });
 
   it("AC-104: the cap refers to the content box, not to the whole image", () => {
-    // 60 x 60 square in a 1000 x 1000 image with a 1 px high spur of 30 px: cap = floor(0.12 * 90) = 10
+    // 60 x 60 square in a 1000 x 1000 image with a 1 px high spur of 30 px: cap = floor(0.2 * 90) = 18
     const s = sampleOf(1000, 1000, [
       { x: 400, y: 400, w: 60, h: 60 },
       { x: 460, y: 420, w: 30, h: 1 },
     ]);
-    expect(coreBounds(s)?.right).toBe(490 - 10);
+    expect(coreBounds(s)?.right).toBe(490 - 18);
   });
 });
 
@@ -226,19 +233,19 @@ describe("coreBounds: identical to contentBounds without spurs (AC-105)", () => 
   });
 
   it("AC-105: a column filled exactly to the threshold counts as not thin", () => {
-    // max fill 50, threshold 1.0, spur fill 1 -> not thin
+    // max fill 50, threshold 5.0 (10 %), spur fill 5 -> not thin
     const s = sampleOf(100, 100, [
       { x: 10, y: 10, w: 20, h: 50 },
-      { x: 30, y: 30, w: 5, h: 1 },
+      { x: 30, y: 30, w: 5, h: 5 },
     ]);
     expect(coreBounds(s)).toEqual(box(10, 10, 35, 60));
   });
 
   it("AC-105: a column just below the threshold counts as thin", () => {
-    // max fill 51, threshold 1.02, spur fill 1 -> thin
+    // max fill 51, threshold 5.1 (10 %), spur fill 5 -> thin
     const s = sampleOf(100, 100, [
       { x: 10, y: 10, w: 40, h: 51 },
-      { x: 50, y: 30, w: 3, h: 1 },
+      { x: 50, y: 30, w: 3, h: 5 },
     ]);
     expect(coreBounds(s)).toEqual(box(10, 10, 50, 61));
   });
@@ -277,11 +284,11 @@ describe("acceptCore: plausibility fallback (AC-106)", () => {
 });
 
 describe("coreBounds with scale > 1 (AC-107)", () => {
-  // 1200 x 1200 image, square 240..960 (aligned to 2 and 3 cells), 3 px high spur at y 600..603.
+  // 1320 x 1200 image, square 240..960 (aligned to 2 and 3 cells), 3 px high spur at y 600..603.
   const square: Rect = { x: 240, y: 240, w: 720, h: 720 };
   const spur72: Rect = { x: 960, y: 600, w: 72, h: 3 };
-  const spur180: Rect = { x: 960, y: 600, w: 180, h: 3 };
-  const full = (extra: Rect[]) => sampleOf(1200, 1200, [square, ...extra]);
+  const spur240: Rect = { x: 960, y: 600, w: 240, h: 3 };
+  const full = (extra: Rect[]) => sampleOf(1320, 1200, [square, ...extra]);
   // Bounds of the full-resolution result in original pixels.
   const reference = (extra: Rect[]) => {
     const b = coreBounds(full(extra));
@@ -350,18 +357,18 @@ describe("coreBounds with scale > 1 (AC-107)", () => {
   );
 
   it.each([
-    [2, 517],
-    [3, 345],
+    [2, 505],
+    [3, 337],
   ])("AC-107: k=%i gives one cell back where the cap stops (right = %i cells)", (k, right) => {
-    const core = coreBounds(downscale(full([spur180]), k));
+    const core = coreBounds(downscale(full([spur240]), k));
     expect(core?.right).toBe(right);
   });
 
   it.each([2, 3])(
     "AC-107: k=%i never cuts more than full resolution at the cap, deviation <= 2k",
     (k) => {
-      const core = coreBounds(downscale(full([spur180]), k));
-      const ref = reference([spur180]);
+      const core = coreBounds(downscale(full([spur240]), k));
+      const ref = reference([spur240]);
       if (!core) throw new Error("core expected");
       expect(core.right * k - ref.right).toBeGreaterThanOrEqual(0);
       expect(core.right * k - ref.right).toBeLessThanOrEqual(2 * k);
@@ -369,8 +376,48 @@ describe("coreBounds with scale > 1 (AC-107)", () => {
   );
 });
 
+describe("coreBounds: profile of the real floor plan, scaled down (AC-102, AC-104)", () => {
+  // 300 x 400 synthetic floor plan with the measured ratios of the real one (1468 x 1824):
+  //  - body x 1..250, y 0..370 (columns filled up to 370 of max 400, rows ~250 of max ~300)
+  //  - right spur x 250..300 (about 17 % of the width), column fill 2..16 (0.5 to 4 % of max 400)
+  //  - bottom spur y 370..400 (7.5 % of the height), row fill 3..14 (1 to 4.7 % of max ~300)
+  //  - left edge column x 0 with fill 18 (4.5 % of max 400), top row filled to about 83 %
+  const rects: Rect[] = [{ x: 1, y: 0, w: 249, h: 370 }];
+  for (let x = 250; x < 300; x++) rects.push({ x, y: 100, w: 1, h: 2 + ((x - 250) % 15) });
+  for (let y = 370; y < 400; y++) rects.push({ x: 100, y, w: 3 + ((y - 370) % 12), h: 1 });
+  rects.push({ x: 0, y: 100, w: 1, h: 18 });
+  const plan = sampleOf(300, 400, rects);
+  const core = () => {
+    const c = coreBounds(plan);
+    if (!c) throw new Error("core expected");
+    return c;
+  };
+
+  it("AC-102: removes the right spur almost completely", () => {
+    expect(core().right).toBeLessThanOrEqual(252);
+  });
+
+  it("AC-102: removes the bottom spur almost completely", () => {
+    expect(core().bottom).toBeLessThanOrEqual(372);
+  });
+
+  it("AC-102: removes at most the single edge column on the left", () => {
+    expect(core().left).toBeLessThanOrEqual(1);
+  });
+
+  it("AC-102: removes nothing at the top", () => {
+    expect(core().top).toBe(0);
+  });
+
+  it("AC-104: keeps the body, the core covers at least 36 % of the content", () => {
+    const c = core();
+    const area = (c.right - c.left) * (c.bottom - c.top);
+    expect(area).toBeGreaterThanOrEqual(0.36 * 300 * 400);
+  });
+});
+
 describe("coreBounds: symbols at the end of a spur (AC-108)", () => {
-  // 400 x 200: floor plan x 20..220, y 20..180 (max column fill 160, threshold 3.2), spur at y = 100.
+  // 400 x 200: floor plan x 20..220, y 20..180 (max column fill 160, threshold 16), spur at y = 100.
   const plan: Rect = { x: 20, y: 20, w: 200, h: 160 };
 
   it("AC-108: a thick symbol at the end of the spur stops the removal", () => {

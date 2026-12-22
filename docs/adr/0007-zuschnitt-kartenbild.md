@@ -1,13 +1,16 @@
-# ADR 0007: Zuschnitt des Kartenbilds (v0.2.2, Nachtrag v0.2.3)
+# ADR 0007: Zuschnitt des Kartenbilds (v0.2.2, Nachträge v0.2.3 und v0.2.4)
 
 - **Status:** Entscheidungen 1 bis 3: umgesetzt mit v0.2.2, gelten unverändert weiter. Nachtrag v0.2.3
-  (Entscheidungen 4 bis 6): Vorgeschlagen.
+  (Entscheidungen 4 bis 6): umgesetzt mit v0.2.3. Nachtrag v0.2.4 (Entscheidung 7, Grenzwerte):
+  Vorgeschlagen.
 - **Datum:** 2026-12-22
 - **Änderungsvermerk:** 2026-12-22, Nachtrag „Ausläufer-Erkennung (v0.2.3)“ am Ende ergänzt. Die
   Abschnitte bis „Umsetzungsreihenfolge“ sind inhaltlich unverändert. Wo der Nachtrag sie ergänzt, steht es
-  im Nachtrag.
+  im Nachtrag. 2026-12-22, Nachtrag „Grenzwerte der Ausläufer-Erkennung (v0.2.4)“ ergänzt: Er ersetzt die
+  Werte der Konstanten `SPUR_THRESHOLD` und `SPUR_CAP` aus Entscheidung 5 und die davon abhängigen
+  Zahlenbeispiele des Nachtrags v0.2.3. Algorithmus und Schnittstelle (Entscheidungen 4 und 5) bleiben.
 - **Spec:** docs/specs/roborock-card.md, Abschnitt „v0.2.2 Ergänzung: Zuschnitt des Kartenbilds“ (AC-92 bis AC-101)
-  und Abschnitt „v0.2.3 Ergänzung: Dünne Ausläufer am Rand des Grundrisses“ (AC-102 bis AC-109)
+  und Abschnitt „v0.2.3/v0.2.4 Ergänzung: Dünne Ausläufer am Rand des Grundrisses“ (AC-102 bis AC-109)
 - **Bezug:** ADR 0006 (Entscheidung 1: Schichten `core`/`ha`/`ui`; Entscheidung 5: Layout per `@container`;
   Inkrement 7: Kartenbild), ADR 0005 (Designsprache)
 
@@ -623,3 +626,122 @@ Unverändert: `map-pixels.ts`, `map-view-model.ts`, `ui/map-view.ts`, `ui/styles
   - Abnahme am echten Grundriss durch den Nutzer und Antwort auf die Rückfrage zu 6B.
   - Version 0.2.3.
   - Abnahme-Review mit `opus`. **→ Release v0.2.3**
+
+---
+
+## Nachtrag: Grenzwerte der Ausläufer-Erkennung (v0.2.4)
+
+### Kontext
+
+- **Anlass:** Abnahme von v0.2.3 am echten Grundriss des Nutzers. Die Ausläufer werden kaum entfernt.
+- **Messung** (Diagnose am Original, nicht im Repo): 1468 × 1824 px, Deckkraft nur 0 oder 255, `scale` = 1,
+  Höchstfüllung 1076 px je Spalte und 696 px je Zeile.
+  - Rechts: Die ersten etwa 120 Spalten vom Rand sind zu 0,4 bis 4,1 % der Höchstfüllung gefüllt (Ausläufer
+    etwa 16,9 % der Inhaltsbreite). Ab Spalte 120 springt die Füllung auf 36 %.
+  - Unten: Die ersten 85 bis 90 Zeilen sind zu 1,1 bis 5,2 % gefüllt, danach mindestens 37 %.
+  - Links: eine Randspalte mit 4,5 %, danach 70 %. Oben: Der Rand beginnt bei 20 %.
+- **Wirkung gemessen:**
+
+  | Schwelle / Kappung | rechts entfernt | unten entfernt |
+  |---|---|---|
+  | 2 % / 12 % (v0.2.3) | 24 px | 16 px |
+  | 5 % / 12 % | 85 px | 56 px |
+  | 10 % / 20 % | 116 px | 84 px |
+
+  Mit 10 %/20 % umfasst der Kernbereich etwa 592 × 1060 px, das sind etwa 74 % der Fläche des
+  Inhaltsbereichs, weit über der Plausibilitätsgrenze von 20 %.
+- **Ursache:** Die Ausläufer sind stärker gefüllt (bis 5,2 %) als von der Spec angenommen (unter 2 %), und der
+  Ausläufer rechts ist länger als die Kappung von 12 %. Beide Werte begrenzen also gleichzeitig.
+
+### Entscheidung 7: Werte von `SPUR_THRESHOLD` und `SPUR_CAP`
+
+#### Option 7A: Nur die Konstanten anheben (10 % / 20 %), Verfahren unverändert
+
+- Vorteile:
+  - Zwei Zahlen im Kern, kein neuer Code, keine neue Schnittstelle. Die Begriffe und Beispiele der Spec
+    bleiben nachrechenbar.
+  - Am gemessenen Grundriss mit deutlichem Abstand: Schwelle 10 % liegt etwa doppelt so hoch wie der
+    stärkste Ausläufer (5,2 %) und weit unter der Grundrisskante rechts und unten (ab 36 %). Kappung 20 %
+    deckt den Ausläufer rechts (16,9 %) mit Reserve.
+- Nachteile:
+  - Nur an einem Grundriss gemessen. Schmale oder kleine Räume, Nischen und Erker am Rand unter 10 % der
+    Höchstfüllung werden innerhalb der Kappung entfernt (bekannte Grenze, Spec).
+  - Symbole (AC-108) stoppen das Entfernen erst ab 10 % der Höchstfüllung, am echten Grundriss etwa 108 px
+    hoch bzw. 70 px breit. Übliche Symbole in einem dünnen Randbereich werden damit abgeschnitten.
+- Aufwand: XS (Konstanten, Kommentar, Testerwartungen). Risiko: gering bis mittel (Übertragbarkeit).
+
+#### Option 7B: Zurückhaltender anheben (5 % / 12 % bzw. 5 % / 20 %)
+
+- Vorteile: weniger Risiko für schmale Randräume und Symbole.
+- Nachteile: Gemessen entfernt 5 %/12 % rechts nur 85 von etwa 120 px und unten 56 von etwa 88 px. Die
+  Spitzen der Ausläufer (bis 5,2 %) und die Kappung begrenzen weiter. Das Ziel aus dem Nutzerfeedback wird
+  verfehlt.
+- Aufwand: XS. Risiko: gering, aber Wirkung unzureichend. Verworfen.
+
+#### Option 7C: Lauflängen-Bewertung statt Füllung (längster zusammenhängender Lauf je Spalte bzw. Zeile)
+
+- Idee: Eine Linie gilt als dünn, wenn ihr längster Lauf gefüllter Bildpunkte kurz ist, unabhängig davon,
+  wie viele Bildpunkte sie insgesamt enthält. Das würde Ausläufer erkennen, deren Spalten durch mehrere
+  kurze Stücke eine hohe Füllung erreichen, und dicke Symbole besser von verstreuten Artefakten trennen.
+- Nachteile:
+  - Ein neuer Begriff in der Spec, neue Erwartungswerte für alle ACs und Prüfbilder, mehr Code im Scan
+    (Laufzähler je Spalte), Neubewertung von AC-107 (Verkleinern verbindet bzw. trennt Läufe).
+  - Für den gemessenen Grundriss nicht nötig: Die Füllung trennt dort Ausläufer (bis 5,2 %) und Grundriss
+    (ab 20 %) bereits klar.
+- Aufwand: M. Risiko: mittel. **Zurückgestellt:** erst, wenn weitere echte Grundrisse zeigen, dass die
+  Füllung allein Ausläufer und Räume nicht trennt. Dann mit eigener Spec-Ergänzung.
+
+#### Entscheidung
+
+Gewählt: **7A** (Maintainer-Entscheidung für v0.2.4). Die Konstanten in `src/core/map-crop.ts`:
+
+- `SPUR_THRESHOLD = 10` (bisher 50). Die Konstante bleibt der Nenner des Anteils (1/10 = 10 % der
+  Höchstfüllung), damit der Vergleich ganzzahlig bleibt: dünn heißt `10 * fill < max`. Füllung genau
+  gleich 10 % ist nicht dünn (wie bisher). Der Kommentar an der Konstante nennt 10 %.
+- `SPUR_CAP = 20` (bisher 12), Prozent der Ausdehnung des Inhaltsbereichs je Seite:
+  `cap = floor(extent * 20 / 100)`.
+- `MIN_CORE_AREA = 5` (20 %) unverändert. Wegen der Kappung bleiben rechnerisch mindestens 0,6² = 36 % der
+  Fläche des Inhaltsbereichs; die Prüfung bleibt eine reine Absicherung.
+
+**Abtastung mit `scale > 1` (AC-107):** unverändert nach Entscheidung 4 (Dichtestopp ohne Erweiterung,
+Kappungsstopp mit `trim − 1`). Die Abschätzung an der Kappungskante wird zu etwa 1 + 0,40·k Pixel möglicher
+Überschneidung ohne Rückgabe (bisher 1 + 0,24·k); mit Rückgabe einer Zelle gilt weiter „nur nach außen,
+höchstens 2k“. Die Voraussetzung für die Grenze k am Dichtestopp (Grundrisskante mindestens doppelt so voll
+wie die Schwelle, also jetzt 20 %) erfüllt der gemessene Grundriss an den Seiten mit Ausläufern (36 % bzw.
+37 %). Betrifft weiterhin nur Bilder über 4 MP; der gemessene Grundriss (2,7 MP) wird in voller Auflösung
+abgetastet.
+
+**Unverändert:** Algorithmus 4A, Schnittstelle 5B (`coreBounds`, `acceptCore`, `contentBounds`), Verdrahtung,
+Ansicht, CSS, `hass`-Datenfluss. Keine neue Abhängigkeit, keine Konfigurationsoption (AC-109).
+
+### Zahlenbeispiele neu (Prüfbild P, `scale` = 1)
+
+- Höchstfüllung der Spalten 600, Schwelle 60, Zackenfüllung 3 (dünn). Kappung rechts `floor(0,20 · 660)` =
+  132 ≥ 60, Kernbereich endet bei 800, Ausschnitt x und y 0,18 bis 0,82, `r` = 1 (AC-102, unverändert).
+- AC-104: Die 150-px-Zacke aus v0.2.3 liegt jetzt mit Kappung `floor(0,20 · 750)` = 150 vollständig in der
+  Kappung und wird ganz entfernt. Neues Beispiel: Zacke 200 px bis zum Bildrand, Inhaltsbereich 200 bis 1000,
+  Kappung 160, Kernbereich endet bei 840.
+- E2E-Bild `robert-map-margin.svg`: Spalten-Höchstfüllung 440, Schwelle 44 > Füllung 2 des rechten
+  Ausläufers; Kappung rechts `floor(0,20 · 135)` = 27 ≥ 15. Zeilen-Höchstfüllung 135, Schwelle 13,5 >
+  Füllung 1 des unteren Ausläufers; Kappung unten `floor(0,20 · 440)` = 88 ≥ 40. Beide werden weiter
+  vollständig entfernt, die 8f-Prüfungen bleiben gültig.
+
+### Konsequenzen und Risiken (Nachtrag v0.2.4)
+
+1. **Übertragbarkeit:** Werte an einem Grundriss gemessen. Schmale bzw. kleine Randräume unter 10 % werden
+   innerhalb von 20 % je Seite entfernt. Gegenmittel: weitere echte Grundrisse in der Abnahme; bei Befund
+   Konstanten nach Spec-Änderung anpassen oder Option 7C aufgreifen.
+2. **Symbole (AC-108):** Die Rückfrage zu Entscheidung 6 gewinnt an Gewicht, weil übliche Symbole jetzt
+   unter der Schwelle liegen. 6A bleibt Arbeitsstand.
+3. **Schwankung zwischen Folgebildern** bleibt durch AC-98 gedämpft; die größere Kappung kann den Sprung der
+   Lage vergrößern. Beobachtung in der Sichtprüfung.
+
+### Umsetzungsreihenfolge (Nachtrag v0.2.4)
+
+- **8g – Grenzwerte, Tests und Release (ein Inkrement):**
+  - Testerwartungen an 10 %/20 % anpassen (rot), dann Konstanten und Kommentar ändern (grün).
+  - Optional verschärft der `test-engineer` das E2E-Bild um einen Ausläufer, dessen Füllung zwischen 2 % und
+    10 % liegt, damit die neuen Werte auch im Browser belegt sind.
+  - Abgedeckt: AC-102 bis AC-109 mit neuen Zahlen. Etwa 50 bis 120 Zeilen, überwiegend Tests.
+  - Abnahme am echten Grundriss durch den Nutzer, Version 0.2.4, Abnahme-Review mit `opus`.
+    **→ Release v0.2.4**
