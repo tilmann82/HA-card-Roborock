@@ -69,6 +69,8 @@ export interface RoborockCardConfig {
   entity: string;
   name?: string;
   job_helper?: string;
+  /** input_select helper holding the default cleaning mode (AC-112). */
+  cleaning_mode_helper?: string;
   entities?: Partial<Record<Role, string>>;
 }
 

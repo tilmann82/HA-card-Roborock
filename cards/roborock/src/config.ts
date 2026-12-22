@@ -1,6 +1,6 @@
 import { ROLES, type RoborockCardConfig, type Role } from "./types";
 
-const KNOWN_OPTIONS = ["type", "entity", "name", "job_helper", "entities"];
+const KNOWN_OPTIONS = ["type", "entity", "name", "job_helper", "cleaning_mode_helper", "entities"];
 
 /** Rahmenschlüssel von Home Assistant: werden akzeptiert und ignoriert (HA wertet sie selbst aus). */
 const HA_FRAME_OPTIONS = ["grid_options", "layout_options", "view_layout", "visibility"];
@@ -68,6 +68,13 @@ export function validateConfig(config: unknown): RoborockCardConfig {
   }
   if (!isCleared(options.job_helper)) {
     result.job_helper = requireDomain("job_helper", options.job_helper, "input_text");
+  }
+  if (!isCleared(options.cleaning_mode_helper)) {
+    result.cleaning_mode_helper = requireDomain(
+      "cleaning_mode_helper",
+      options.cleaning_mode_helper,
+      "input_select",
+    );
   }
   if (options.entities !== undefined) {
     result.entities = validateEntities(options.entities);

@@ -55,6 +55,14 @@ const TEXTS = {
     rooms_start_error_title: "Room cleaning could not be started",
     rooms_start_error_hint:
       "Check the connection to the robot. If you changed rooms in the Roborock app, reload them.",
+    mode_picker_label: "Default cleaning mode",
+    mode_picker_unavailable_value: "“{value}” is not available on the device",
+    mode_picker_empty: "Match the helper's options to the options of the cleaning mode.",
+    mode_picker_notice: "Default cleaning mode not available – the device decides",
+    mode_picker_error: "Default cleaning mode could not be changed",
+    mode_set_error: "Cleaning mode could not be set",
+    mode_not_ready_error: "Start cancelled: robot is not ready",
+    mode_invalid_error: "Default cleaning mode “{value}” is not available on the device",
   },
   de: {
     battery: "Akku",
@@ -113,6 +121,14 @@ const TEXTS = {
     rooms_start_error_title: "Raumreinigung konnte nicht gestartet werden",
     rooms_start_error_hint:
       "Prüfe die Verbindung zum Roboter. Falls du Räume in der Roborock-App geändert hast, lade sie neu.",
+    mode_picker_label: "Standard-Reinigungsmodus",
+    mode_picker_unavailable_value: "„{value}“ ist am Gerät nicht verfügbar",
+    mode_picker_empty: "Passe die Optionen des Helfers an die Optionen des Reinigungsmodus an.",
+    mode_picker_notice: "Standard-Reinigungsmodus nicht verfügbar – das Gerät entscheidet",
+    mode_picker_error: "Standard-Reinigungsmodus konnte nicht geändert werden",
+    mode_set_error: "Reinigungsmodus konnte nicht gesetzt werden",
+    mode_not_ready_error: "Start abgebrochen: Roboter ist nicht bereit",
+    mode_invalid_error: "Standard-Reinigungsmodus „{value}“ ist am Gerät nicht verfügbar",
   },
 } as const;
 

@@ -196,6 +196,41 @@ describe("validateConfig", () => {
     });
   });
 
+  describe("AC-112: default mode helper entity type (validation part)", () => {
+    const base = { type: "custom:roborock-card", entity: "vacuum.robert" };
+    const withMode = (cleaning_mode_helper: unknown) => ({ ...base, cleaning_mode_helper });
+
+    it("AC-112: accepts an input_select entity as cleaning_mode_helper", () => {
+      expect(validateConfig(withMode("input_select.robert_standardmodus"))).toMatchObject({
+        cleaning_mode_helper: "input_select.robert_standardmodus",
+      });
+    });
+
+    it("AC-112: accepts a configuration without cleaning_mode_helper", () => {
+      expect(validateConfig(base)).not.toHaveProperty("cleaning_mode_helper");
+    });
+
+    it("AC-112: treats an emptied cleaning_mode_helper from the editor as unset", () => {
+      expect(validateConfig(withMode(""))).not.toHaveProperty("cleaning_mode_helper");
+    });
+
+    it("AC-112: names the option cleaning_mode_helper when the entity is not an input_select", () => {
+      expect(messageOf(withMode("input_text.robert_job"))).toMatch(/cleaning_mode_helper/);
+    });
+
+    it("AC-112: names the expected entity type input_select", () => {
+      expect(messageOf(withMode("input_text.robert_job"))).toMatch(/input_select/);
+    });
+
+    it("AC-112: names the option cleaning_mode_helper when the value is not text", () => {
+      expect(messageOf(withMode(12))).toMatch(/cleaning_mode_helper/);
+    });
+
+    it("AC-112: rejects a select entity (the device select is not the helper)", () => {
+      expect(messageOf(withMode("select.robert_cleaning_mode"))).toMatch(/input_select/);
+    });
+  });
+
   describe("AC-7: cleared optional fields from the editor count as unset", () => {
     const base = { type: "custom:roborock-card", entity: "vacuum.robert" };
     const cleared: ReadonlyArray<readonly [string, unknown]> = [

@@ -786,12 +786,15 @@ Zustand des Helfers, sofern er eine Option des Selects ist.
 
 - **AC-112:** Given der visuelle Editor ist geöffnet, When der Nutzer den Abschnitt Raumreinigung
   ansieht, Then gibt es ein optionales Feld „Standardmodus-Helfer“, dessen Auswahl auf `input_select`
-  beschränkt ist, mit einem kurzen Hinweis: Zweck (die Karte setzt diesen Modus vor jedem Start), einmalige
-  Anlage in HA, und die Optionswerte, die der Helfer haben muss (die Optionen des erkannten Selects
-  „Reinigungsmodus“, z. B. `vacuum, vac_and_mop, mop, custom, smart_mode`; ohne erkanntes Select ein
-  allgemeiner Hinweis). Given eine Konfiguration, deren Standardmodus-Helfer keine `input_select`-Entität
-  ist, When die Karte geladen wird, Then nennt eine verständliche Fehlermeldung die Option und den
-  erwarteten Entitätstyp (wie AC-63).
+  beschränkt ist, mit einem statischen Hilfetext (de/en): Die Karte setzt den Helferwert vor jedem Start
+  als Reinigungsmodus; der Helfer wird einmalig in HA angelegt, und seine Optionen müssen den Optionen des
+  Geräte-Selects „Reinigungsmodus“ entsprechen (z. B. `vacuum`, `vac_and_mop`, `mop`). Given eine
+  Konfiguration, deren Standardmodus-Helfer keine `input_select`-Entität ist, When die Karte geladen wird,
+  Then nennt eine verständliche Fehlermeldung die Option und den erwarteten Entitätstyp (wie AC-63).
+  *(Nachtrag Review Inkrement 10b: Der Hilfetext nennt nicht die tatsächlichen Optionen des erkannten
+  Selects, weil der visuelle Editor (`getConfigForm`, statisch) keinen Zugriff auf die Geräte-Optionen hat.
+  Die Prüfung gegen die tatsächlichen Optionen erfolgt zur Laufzeit in der Karte: Ein ungültiger
+  Helferwert wird im Wähler mit Warnhinweis angezeigt (AC-121) und verhindert den Start (AC-114).)*
 - **AC-113:** Given ein gültiger Standard M, das Select „Reinigungsmodus“ ist verfügbar, When der Nutzer
   „Räume reinigen“ auslöst, Then setzt die Karte das Select genau einmal auf M, sofern sein Zustand von M
   abweicht, wartet, bis der Zustand M zeigt (höchstens 10 Sekunden), und sendet erst danach genau einmal
@@ -861,6 +864,21 @@ Zustand des Helfers, sofern er eine Option des Selects ist.
   keine Select-Option ist, zeigt der Wähler diesen Wert lesbar mit Warnhinweis (Start dann nach AC-114
   gesperrt). Der Wähler ist per Tastatur bedienbar, hat ein Touch-Ziel von mindestens 44 px und ist
   während `cleaning`, `paused` und `returning` weiterhin bedienbar (wirkt ab dem nächsten Start).
+
+*Nachtrag aus dem Review von Inkrement 10b: Zustandswechsel während des Moduswechsels, gegenseitige
+Sperre der Start-Aktionen*
+
+- **AC-127:** Given der Nutzer hat „Räume reinigen“ oder „Start“ ausgelöst und die Karte wartet nach
+  AC-113/AC-116 auf den Moduswechsel (höchstens 10 Sekunden), When die Vacuum-Entität in dieser Zeit
+  anderweitig (z. B. per App, Automation oder Taste am Gerät) in `cleaning`, `paused`, `returning`,
+  `error` oder `unavailable` wechselt, Then prüft die Karte den Zustand unmittelbar vor dem Absenden
+  erneut, sendet weder `app_segment_clean` noch `vacuum.start`, eine Raumauswahl bleibt erhalten und eine
+  kurze Meldung „Start abgebrochen: Roboter ist nicht bereit“ (en: „Start cancelled: robot is not
+  ready“) erscheint als Hinweis in `.rooms` bzw. `.controls`. Given eine der beiden
+  Start-Aktionen („Räume reinigen“ oder „Start“) ist im Wartezustand (AC-113, AC-125), When der Nutzer die
+  jeweils andere Taste ansieht oder auslöst, Then sind beide Tasten gesperrt (`aria-disabled="true"`,
+  bleiben per Tastatur fokussierbar, Auslösen sendet keinen Aufruf), bis der laufende Startversuch
+  zurückgekehrt ist.
 - **Annahmen zu AC-112 bis AC-121 (Arbeitsstand 2026-12-22):**
   - Speicherort ist ein `input_select`-Helfer (Nutzerentscheidung). Ob Nicht-Admins
     `input_select.select_option` aufrufen dürfen, ist ungeprüft; Prüfung in der Abnahme (ADR 0006,

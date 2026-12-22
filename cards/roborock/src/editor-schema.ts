@@ -60,6 +60,7 @@ const LABELS: Record<string, string> = {
   entity: "Staubsauger-Roboter",
   name: "Name (optional)",
   job_helper: "Auftrags-Speicher (optional)",
+  cleaning_mode_helper: "Standardmodus-Helfer (optional)",
   entities: "Entitäten überschreiben",
   ...ROLE_LABEL,
 };
@@ -69,6 +70,8 @@ const HELPERS: Record<string, string> = {
   name: "Wird als Titel angezeigt. Leer lassen, um den Namen des Geräts zu verwenden.",
   job_helper:
     "Ein Textfeld-Helfer (input_text), in dem die Karte den letzten Auftrag merkt. Empfohlene maximale Länge: 255 Zeichen.",
+  cleaning_mode_helper:
+    "Die Karte setzt diesen Modus vor jedem Start. Einmal in Home Assistant als input_select anlegen; seine Optionen müssen Optionen des Geräte-Selects „Reinigungsmodus“ entsprechen (z. B. vacuum, vac_and_mop, mop). Ohne Helfer entscheidet das Gerät.",
   ...Object.fromEntries(ROLES.map((role) => [role, ROLE_HELP])),
 };
 
@@ -82,6 +85,7 @@ export const configForm: ConfigForm = {
     { ...entityField("entity", "vacuum", "roborock"), required: true },
     { name: "name", selector: { text: {} } },
     entityField("job_helper", "input_text"),
+    entityField("cleaning_mode_helper", "input_select"),
     {
       name: "entities",
       type: "expandable",

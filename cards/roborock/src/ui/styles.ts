@@ -896,6 +896,117 @@ export const statusViewStyles = css`
     background: color-mix(in srgb, var(--primary-color, #0a64c8) 12%, transparent);
   }
 
+  /* Default cleaning mode (increment 10b): row between the repetitions and the start button. */
+  .rooms-mode {
+    display: grid;
+    gap: 8px;
+    margin-block-start: 4px;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--primary-text-color, #1c1c1e);
+  }
+
+  .rooms-mode-field {
+    position: relative;
+    min-inline-size: 0;
+  }
+
+  .rooms-mode select {
+    appearance: none;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 44px;
+    padding: 10px 36px 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--primary-text-color, #1c1c1e) 55%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 6%, transparent);
+    color: var(--primary-text-color, #1c1c1e);
+    color-scheme: light dark;
+    font: inherit;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    transition: background-color 150ms;
+  }
+
+  .rooms-mode-field .icon {
+    position: absolute;
+    inset-inline-end: 12px;
+    inset-block-start: 50%;
+    inline-size: 16px;
+    block-size: 16px;
+    transform: translateY(-50%);
+    color: var(--secondary-text-color, #5c5c60);
+    pointer-events: none;
+  }
+
+  .rooms-mode-warning,
+  .rooms-mode-empty,
+  .rooms-mode-notice,
+  .rooms-mode-error:not(:empty) {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    box-sizing: border-box;
+    margin: 4px 0 0;
+    padding: 12px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--primary-text-color, #1c1c1e);
+  }
+
+  .rooms-mode-empty {
+    flex-direction: column;
+    gap: 4px;
+    /* The plain secondary color reaches only 4.3:1 on the 6 % tint with the HA default theme. */
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 70%, var(--primary-text-color, #1c1c1e));
+  }
+
+  .rooms-mode-empty p {
+    margin: 0;
+  }
+
+  .rooms-mode-title {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--primary-text-color, #1c1c1e);
+  }
+
+  .rooms-mode-empty,
+  .rooms-mode-notice {
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 6%, transparent);
+  }
+
+  .rooms-mode-notice {
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 70%, var(--primary-text-color, #1c1c1e));
+  }
+
+  .rooms-mode-warning,
+  .rooms-mode-error:not(:empty) {
+    background: color-mix(in srgb, var(--error-color, #c62828) 12%, transparent);
+  }
+
+  .rooms-mode-warning .icon,
+  .rooms-mode-error .icon,
+  .rooms-mode-notice .icon {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+
+  .rooms-mode-warning .icon,
+  .rooms-mode-error .icon {
+    color: color-mix(in srgb, var(--error-color, #c62828) 70%, var(--primary-text-color, #1c1c1e));
+  }
+
+  .rooms-mode-error:empty {
+    display: none;
+  }
+
+  .rooms-mode-warning strong {
+    font-weight: 600;
+  }
+
   .room-chip-name {
     display: -webkit-box;
     overflow: hidden;
@@ -1076,6 +1187,27 @@ export const statusViewStyles = css`
       grid-column: 2;
       align-self: end;
     }
+
+    /*
+     * With a default mode block (picker, empty hint or fallback notice): repetitions and mode block in
+     * separate rows, the start button below at full width, so no full-width block splits the shared row.
+     */
+    .rooms:has(> :is(.rooms-mode, .rooms-mode-empty, .rooms-mode-notice)) > .room-repeats,
+    .rooms:has(> :is(.rooms-mode, .rooms-mode-empty, .rooms-mode-notice)) > .room-start {
+      grid-column: 1 / -1;
+    }
+
+    .rooms-mode {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 12px;
+    }
+
+    .rooms-mode-field {
+      justify-self: end;
+      inline-size: 100%;
+      max-inline-size: 320px;
+    }
   }
 
   @container (min-width: 800px) {
@@ -1182,7 +1314,8 @@ export const statusViewStyles = css`
 
     button.room-chip,
     button.rooms-reload,
-    button.room-start {
+    button.room-start,
+    .rooms-mode select {
       transition: none;
     }
 
@@ -1268,6 +1401,19 @@ export const statusViewStyles = css`
       border: 1px solid var(--primary-text-color, #1c1c1e);
     }
 
+    .rooms-mode select {
+      border: 2px solid var(--primary-text-color, #1c1c1e);
+      background: none;
+    }
+
+    .rooms-mode-warning,
+    .rooms-mode-empty,
+    .rooms-mode-notice,
+    .rooms-mode-error:not(:empty) {
+      border: 1px solid var(--primary-text-color, #1c1c1e);
+      background: none;
+    }
+
     .progress,
     .map {
       border: 1px solid var(--primary-text-color, #1c1c1e);
@@ -1311,6 +1457,29 @@ export const statusViewStyles = css`
 
     .map-select select {
       border: 1px solid ButtonText;
+    }
+
+    .rooms-mode select {
+      border: 1px solid ButtonText;
+      background: Field;
+      color: FieldText;
+    }
+
+    .rooms-mode-field .icon {
+      color: ButtonText;
+    }
+
+    .rooms-mode-warning,
+    .rooms-mode-empty,
+    .rooms-mode-notice,
+    .rooms-mode-error:not(:empty) {
+      border: 1px solid CanvasText;
+    }
+
+    .rooms-mode-warning .icon,
+    .rooms-mode-error .icon,
+    .rooms-mode-notice .icon {
+      color: CanvasText;
     }
 
     button.room-chip,

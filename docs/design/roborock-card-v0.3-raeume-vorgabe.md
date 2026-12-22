@@ -142,3 +142,73 @@ Hinweis zum Vertrag: Der Fehlertitel darf im Raumbereich nur einmal vorkommen (H
 - Fokus bleibt nach Verschieben auf dem bewegten Eintrag (inkl. Randfall mit `aria-disabled`).
 - Layoutsprung beim Einblenden der Reihenfolge-Gruppe und des Fehlers (Grid-Zuordnung bei 800 px prüfen).
 - Mittel-Raster (Wiederholungen neben Start) bei 480 px und Beschriftung der Segmente bei 320 px.
+
+---
+
+# Inkrement 10b: Standard-Reinigungsmodus
+
+Modus Vorgabe, kein Code. Grundlagen: Abschnitte 7 bis 10 oben, Spec AC-112 bis AC-116 und AC-121, DOM-Verträge in den Kopfkommentaren von `default-mode-picker.test.ts` und `default-mode-start.test.ts`. Nur bestehende Tokens (`--rc-accent`, `--rc-on-accent`, `--rc-track`, HA-Variablen). Der Wähler erscheint nur mit SEND_COMMAND (wie `.rooms`) und nur bei konfiguriertem `cleaning_mode_helper`; ohne Konfiguration existiert keines der Elemente unten.
+
+## 12. Platzierung und Aufbau
+- Neue Zeile `.rooms-mode` im `.rooms`-Block **zwischen** `.room-repeats` und `.room-start`, Abstand oben 16 (Reihenfolge = Tab-Reihenfolge: Chips → Reihenfolge → Wiederholungen → Standard-Reinigungsmodus → Start). Begründung: beide Einstellungen wirken auf den nächsten Start, der Start-Button schließt den Block ab.
+- Aufbau (ein Zeilenmuster mit `.room-repeats`): links `<label for=…>` „Standard-Reinigungsmodus“ / „Default cleaning mode“ (16/500, `--primary-text-color`), rechts natives `<select>` (Vertrag: `.rooms .rooms-mode select`, zugänglicher Name über `<label for>`; kein zusätzliches `aria-label`, damit Name und sichtbarer Text identisch bleiben, WCAG 2.5.3).
+- Select: `min-block-size: 44px`, Radius 12, Tönung 6 % von `--primary-text-color`, Rand 1 px `--divider-color`, Text 16/500 `--primary-text-color`, `appearance: none` mit eigenem Chevron-Icon (Inline-SVG 16 px, `currentColor`, `--secondary-text-color`, `aria-hidden`, per Hintergrundbild oder Wrapper-Element, `pointer-events: none`), Innenabstand rechts 36, links 12. `color-scheme: light dark` setzen, damit die native Auswahlliste im Dunkeln stimmt. Kein eigenes Dropdown (native Mobil-Pickers bleiben).
+- Unter dem Zeilenpaar, in dieser Reihenfolge und nur bei Bedarf: `.rooms-mode-warning`, `.rooms-mode-empty`, `.rooms-mode-notice` (je volle Breite, Abstand oben 8), danach der Fehler-Container `.rooms-mode-error` (Abstand oben 8, nur gefüllt sichtbar).
+- Größenklassen (Container-Queries bestehend, keine neuen Breakpoints):
+  - **Kompakt (< 320):** `.rooms` ausgeblendet, damit auch der Wähler.
+  - **Schmal (320 bis 479):** gestapelt, Label oben, Select volle Breite darunter, Abstand 8.
+  - **Mittel (480 bis 799):** Label links (`auto`), Select rechts füllt den Rest (`grid-template-columns: auto 1fr; align-items: center; gap: 12`), Select rechtsbündiger Text nicht nötig, `max-inline-size: 320px`, `justify-self: end`. Wiederholungen und Mode-Zeile teilen die Labelspalte nicht (kein Subgrid nötig), Start darunter volle Breite. Damit **ändert sich das Mittel-Raster aus Abschnitt 8**: `.room-repeats` und `.room-start` stehen nicht mehr in einer Reihe, sondern `.room-repeats` und `.rooms-mode` stehen als zwei Zeilen untereinander, `.room-start` volle Breite darunter. Begründung: Drei Einträge in einer Reihe sind bei 480 px zu eng (Select-Text „Wischen und Saugen“ plus Segmente plus Start); bei aktivem Wähler gilt das neue Muster, ohne Helfer bleibt das Raster aus Abschnitt 8 unverändert.
+  - **Breit (≥ 800):** Spalte schmal, gestapelt wie „Schmal“.
+- Optionstexte kommen unverändert aus `hass.formatEntityState` des Selects (Vertrag), keine eigene Übersetzung.
+
+## 13. Zustände
+| Zustand | Darstellung |
+|---|---|
+| bereit | Label + Select, Wert = Helferzustand, **immer bedienbar** (auch `cleaning`, `paused`, `returning`; kein `disabled`), auch während eines laufenden Starts bedienbar. |
+| Wert ungültig | Select bleibt sichtbar; **keine Platzhalteroption** (Vertrag: Optionen exakt die gültigen), `selectedIndex = -1`. Direkt darunter `.rooms-mode-warning`: Warn-Icon (20 px, nicht nur Farbe) + Text `„{Wert}“ ist am Gerät nicht verfügbar` / `“{value}” is not available on the device`, 15/400, Wert fett (600), Fläche 12 % Warnfarbe (vorhandenes Warn-/Fehler-Token der Steuerung, nichts Neues), Radius 12, Padding 12. Der rohe Wert steht lesbar im Text; er ist die einzige Stelle, an der der Wert erscheint. Statische Anzeige, kein `role="alert"` (liegt dauerhaft an, nicht Folge einer Aktion). |
+| leer | Kein `select`. `.rooms-mode-empty`: Hinweisfläche (Tönung 6 %, Radius 12, Padding 12, Text 15/400 `--secondary-text-color`) mit dem Text aus 15; das Label „Standard-Reinigungsmodus“ bleibt als Überschrift (16/500) darüber, damit der Bereich verständlich bleibt. Kein Alert. |
+| nicht verfügbar (Helfer fehlt/`unavailable`/`unknown`) | Kein `select`, kein Label-Paar. `.rooms-mode-notice`: Info-Icon 20 px + Text „Standard-Reinigungsmodus nicht verfügbar – das Gerät entscheidet“ (Gedankenstrich exakt `–`), 15/400 `--secondary-text-color`, Tönung 6 %, Radius 12, Padding 12. **Sichtbar vor dem Start**, sperrt nichts (AC-115). |
+| Rückfall beim Start | Derselbe `.rooms-mode-notice` bleibt stehen (er ist schon vorher da); kein zusätzlicher Alert, kein Verschieben. |
+| Fehler Wählerwechsel | `.rooms-mode-error`: persistenter, anfangs leerer `<div role="alert">` direkt unter der Zeile; gefüllt: Fehlerfläche wie `.room-error` (Token, Icon 20, Padding 12, Radius 12), nur Text 15/400 „Standard-Reinigungsmodus konnte nicht geändert werden“ / „Default cleaning mode could not be changed“, kein Neu-laden-Button. Select zeigt wieder den alten Wert (folgt dem Hass-Zustand). Verschwindet beim nächsten erfolgreichen Wechsel oder neuem Helferzustand, nie per Zeit. Fokus bleibt am Select. |
+| Fehler beim Start (Moduswechsel) | Raumstart: gefüllter `role="alert"` **innerhalb `.rooms`**; Start-Button: gefüllter Alert **innerhalb `.controls`**. Empfehlung: Raumstart nutzt den bestehenden Container `.room-error` mit **einer Textzeile** (ohne Titel „Raumreinigung konnte nicht gestartet werden“ und ohne „Neu laden“, da das Neuladen nichts behebt); `.rooms-mode-error` bleibt dem Wählerwechsel vorbehalten. So bleibt der Raumbereich bei höchstens zwei, im Normalfall leeren, Alerts. Texte siehe 15. Auswahl bleibt erhalten (AC-41); Meldung wird beim erneuten Start oder bei Auswahländerung geleert (wie 7.5). Fokus bleibt auf dem auslösenden Button. |
+
+## 14. Wartezustand während des Moduswechsels (Start)
+- Gilt für „Räume reinigen“ und für „Start“ der Steuerung. Der gedrückte Button: `aria-disabled="true"` plus `aria-busy="true"`, bleibt fokussierbar, Label unverändert, Ladering 16 px vor dem Label wie 7.4 (Ring ersetzt vorhandenes Icon in gleicher Breite; **kein Layoutsprung**, Außenmaße fix, `min-block-size` bleibt). Zweiter Klick ohne Wirkung (Vertrag AC-113).
+- Der **andere** Start-Button wird nicht gesperrt; Doppelauslösung verhindert die Logik, nicht die Optik. Der Wähler bleibt während des Wartens bedienbar; eine Änderung wirkt erst ab dem nächsten Start.
+- Optionaler Hinweis: unsichtbare Statusregion (`visually-hidden`, `role="status"`, `aria-live="polite"`), Text „Reinigungsmodus wird gesetzt …“ / „Setting cleaning mode …“, nur gesetzt während des Wartens, danach leer. Im Raumbereich nutzt sie die bestehende Statusregion aus 7.2 mit; kein weiterer sichtbarer Text, kein zusätzlicher Alert. Nur aufnehmen, wenn die Tests höchstens eine Statusregion im Block verlangen (Vertrag ist dazu stumm; sonst entfällt der Hinweis, der `aria-busy`-Zustand genügt).
+- Wartezeit bis 10 s: nach etwa 3 s darf kein weiterer Text erscheinen (Ruhe vor Aktionismus); das Ende (Erfolg oder Fehler) ist durch den Start bzw. die Fehlermeldung erkennbar.
+- `prefers-reduced-motion: reduce`: Ring statisch (Teilbogen), Deckkraft 0.7 als Hinweis.
+
+## 15. Texte und Schlüssel (i18n)
+| Schlüssel | de | en |
+|---|---|---|
+| `mode_picker_label` | Standard-Reinigungsmodus | Default cleaning mode |
+| `mode_picker_unavailable_value` | „{value}“ ist am Gerät nicht verfügbar | “{value}” is not available on the device |
+| `mode_picker_empty` | Passe die Optionen des Helfers an die Optionen des Reinigungsmodus an. | Match the helper's options to the options of the cleaning mode. |
+| `mode_picker_notice` | Standard-Reinigungsmodus nicht verfügbar – das Gerät entscheidet | Default cleaning mode not available – the device decides |
+| `mode_picker_error` | Standard-Reinigungsmodus konnte nicht geändert werden | Default cleaning mode could not be changed |
+| `mode_set_error` | Reinigungsmodus konnte nicht gesetzt werden | Cleaning mode could not be set |
+| `mode_invalid_error` | Standard-Reinigungsmodus „{value}“ ist am Gerät nicht verfügbar | Default cleaning mode “{value}” is not available on the device |
+| `mode_setting` (optional, Status) | Reinigungsmodus wird gesetzt … | Setting cleaning mode … |
+
+Hinweis zum Vertrag: `mode_picker_unavailable_value` und `mode_invalid_error` dürfen nicht doppelt im selben Alert stehen; der Warnhinweis im Wähler ist kein Alert. Der rohe Wert wird als Text eingesetzt (nie als HTML).
+
+## 16. Tokens, Kontrast, Fokus, Sonderfälle
+- Kontrast: Text ≥ 4,5:1 (`--primary-text-color` auf Karte/Tönung 6 %; `--secondary-text-color` auf Tönung 6 % ist zu messen, nicht anzunehmen), Select-Rand und Chevron ≥ 3:1 gegen den Kartenhintergrund (`--divider-color` kann zu schwach sein: dann Rand auf `color-mix(in srgb, var(--primary-text-color) 45%, transparent)`). Warn-/Fehlerflächen: Text `--primary-text-color` auf Tönung, Icon trägt die Signalfarbe; in Hell und Dunkel zu messen.
+- Touch ≥ 44 px (Select 44 hoch, volle Zeilenhöhe antippbar, Label ist Klickfläche über `for`).
+- Fokus: 3 px Ring wie alle Tasten (`--rc-accent`, Versatz 2), `:focus-visible` auf dem Select; Warn-/Hinweisflächen nicht fokussierbar.
+- `@media (prefers-contrast: more)`: Select-Rand 2 px `--primary-text-color`, Tönungen entfallen zugunsten sichtbarer Ränder.
+- `@media (forced-colors: active)`: Select `Field`/`FieldText`, Rand 1 px `ButtonText`, Chevron `ButtonText`; Warnfläche 1 px `CanvasText`-Rand (Icon und Text tragen die Bedeutung, nicht Farbe), Fokus `Highlight`.
+- Reduced Motion: Wähler selbst hat keine Animation (nur Hintergrundübergang 150 ms, bei `reduce` entfällt er).
+
+## 17. Editorfeld `cleaning_mode_helper`
+- Gleicher Abschnitt (Raumreinigung) wie `job_helper`, direkt darunter, optional, Entity-Selector auf Domain `input_select`, **ohne** Integrationsfilter (Test).
+- Label (de): „Standardmodus-Helfer“ (Test verlangt „Standardmodus“); en: „Default mode helper“.
+- Hilfetext (de, enthält die geforderten Begriffe „vor jedem Start“, „input_select“, „Optionen“, „Reinigungsmodus“): „Die Karte setzt diesen Modus vor jedem Start. Einmal in Home Assistant als input_select anlegen; seine Optionen müssen Optionen des Geräte-Selects „Reinigungsmodus“ entsprechen (z. B. vacuum, vac_and_mop, mop). Ohne Helfer entscheidet das Gerät.“
+- Hilfetext (en): „The card sets this mode before every start. Create it once in Home Assistant as an input_select; its options must match options of the device select “Cleaning mode” (e.g. vacuum, vac_and_mop, mop). Without a helper the device decides.“
+- Begründung: Der Editor ist statisch (`computeHelper` kennt keine Entitätszustände). Darum generisch mit Beispielwerten; die erkannten Optionen des Selects erscheinen nicht. Das ist eine bewusste, kleine Abweichung von AC-112 („Optionswerte des erkannten Selects“) zugunsten eines statischen Hinweises; ein dynamischer Hinweis ist nur mit Hass-Zugriff im Editor möglich und gehört, falls gewünscht, in eine Spec-Anpassung. Hinweis: Der deutsche Test sucht „Reinigungsmodus“ wörtlich, daher in de nicht „Reinigungs-Modus“ o. Ä.
+- Schlüssel: `editor_cleaning_mode_helper_label`, `editor_cleaning_mode_helper_helper`.
+
+## 18. Abweichungen vom DOM-Vertrag und Offenes
+- Keine Abweichung vom DOM-Vertrag des Wählers. Abweichung nur im Raster (Abschnitt 12, Mittel) mit Begründung dort; Tests prüfen kein Raster.
+- Offen für die Sichtprüfung: Kontraste (Select-Rand, Warn-/Hinweisflächen, Hell/Dunkel), Layoutsprung beim Einblenden von Warnung/Fehler, `selectedIndex = -1` im Safari/iOS (leere Anzeige), Rastermaße bei 480 px, Alert-Anzahl im Raumbereich gegen die Tests (Wiederverwendung von `.room-error` für Moduswechsel-Fehler), Status-Hinweis nur falls Tests ihn zulassen.

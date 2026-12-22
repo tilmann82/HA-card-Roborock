@@ -2,6 +2,12 @@ import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { ActionRunner } from "./action-runner";
 import { validateConfig } from "./config";
 import { type ActionId, buildControls, type ControlsModel } from "./core/actions";
+import {
+  buildModePicker,
+  type DefaultModeInput,
+  type ModePicker,
+  resolveDefaultMode,
+} from "./core/default-mode";
 import { parseFeatures } from "./core/features";
 import {
   type Crop,
@@ -28,12 +34,19 @@ import { buildRoomList, type RoomListModel } from "./core/rooms";
 import { buildStatusViewModel, type StatusViewModel } from "./core/view-model";
 import { type ConfigForm, configForm } from "./editor-schema";
 import { mapEntityIds, toMapCandidates, toMapReading, toMapSelectReading } from "./ha/map-input";
+import { toModeEntity } from "./ha/mode-input";
 import { toRoleResolutionInput } from "./ha/role-input";
-import { callSegmentClean, callSelectOption, callVacuumAction } from "./ha/services";
+import {
+  callHelperOption,
+  callSegmentClean,
+  callSelectOption,
+  callVacuumAction,
+} from "./ha/services";
 import { isRegistryLoaded, statusEntityIds, toStatusReadings } from "./ha/status-input";
 import { fill, type Translate, translator } from "./i18n";
 import { LoadingTimeout } from "./loading-timeout";
 import { readAlpha } from "./map-pixels";
+import { ModeStartRunner, type StartSource } from "./mode-start-runner";
 import { RoomsLoader } from "./rooms-loader";
 import type { Hass, RoborockCardConfig } from "./types";
 import { renderControls } from "./ui/controls-view";
@@ -81,6 +94,7 @@ export class RoborockCard extends LitElement {
     if (next.entity !== this._config?.entity) {
       this.actionRunner.reset();
       this.mapSelectRunner.reset();
+      this.modeStart.cancel();
       this.discardSelection();
     }
     this._config = next;
@@ -125,6 +139,8 @@ export class RoborockCard extends LitElement {
   private readonly actionRunner = new ActionRunner(this);
   /** Waits for the select state to follow a map change; the chosen option identifies the call. */
   private readonly mapSelectRunner = new ActionRunner<string>(this);
+  /** Sets the default cleaning mode in front of a start and waits for the select (AC-113). */
+  private readonly modeStart = new ModeStartRunner(this);
   private readonly roomsLoader = new RoomsLoader(this);
   private readonly idBase = `map-bar-${++cardCount}`;
   private readonly roomsIdBase = `rooms-${cardCount}`;
@@ -154,6 +170,13 @@ export class RoborockCard extends LitElement {
   private mapEntity: string | null = null;
   private frame: FrameState = INITIAL_FRAME;
   private crop: Crop | null = null;
+  private modeSelectId: string | null = null;
+  private modePicker: ModePicker = { kind: "hidden", value: null, options: [], value_valid: false };
+  private modeLabels: Record<string, string> = {};
+  private modeHelperState: string | null = null;
+  /** The last change of the helper through the picker failed (AC-121). */
+  private modeChangeFailed = false;
+  private modeChangeRun = 0;
   private vacuumState: string | null = null;
   private focusedControlBeforeUpdate: HTMLButtonElement | null = null;
 
@@ -210,7 +233,12 @@ export class RoborockCard extends LitElement {
       return true;
     }
     const resolution = this.resolution(next, config);
-    const ids = [...statusEntityIds(resolution, config.entity), ...mapEntityIds(resolution)];
+    const modeIds = [resolution.roles.cleaning_mode, config.cleaning_mode_helper ?? null];
+    const ids = [
+      ...statusEntityIds(resolution, config.entity),
+      ...mapEntityIds(resolution),
+      ...modeIds.filter((id): id is string => id !== null),
+    ];
     return ids.some((id) => previous.states[id] !== next.states[id]);
   }
 
@@ -221,6 +249,11 @@ export class RoborockCard extends LitElement {
   }
 
   protected override updated(): void {
+    // An invalid default shows no option (no placeholder option: the options stay exactly the valid ones).
+    const invalid = this.shadowRoot?.querySelector<HTMLSelectElement>(
+      ".rooms-mode select[data-invalid]",
+    );
+    if (invalid) invalid.selectedIndex = -1;
     const previous = this.focusedControlBeforeUpdate;
     this.focusedControlBeforeUpdate = null;
     const moved = this.movedFocus;
@@ -271,7 +304,88 @@ export class RoborockCard extends LitElement {
     });
     this.updateMapBar(hass, config, resolution);
     this.updateRooms(hass, config.entity, vacuum?.attributes.supported_features);
+    this.updateDefaultMode(hass, config, resolution);
   }
+
+  private modeInput(hass: Hass | undefined, config: RoborockCardConfig): DefaultModeInput {
+    return {
+      helper_configured: config.cleaning_mode_helper !== undefined,
+      helper: toModeEntity(hass, config.cleaning_mode_helper ?? null),
+      select: toModeEntity(hass, this.modeSelectId),
+    };
+  }
+
+  /** Derives the picker; a select that now shows the awaited mode releases the waiting start (AC-113). */
+  private updateDefaultMode(
+    hass: Hass | undefined,
+    config: RoborockCardConfig,
+    resolution: RoleResolution,
+  ): void {
+    this.modeSelectId = resolution.roles.cleaning_mode;
+    const input = this.modeInput(hass, config);
+    this.modePicker = buildModePicker(input);
+    const stateObj = this.modeSelectId === null ? undefined : hass?.states[this.modeSelectId];
+    this.modeLabels = Object.fromEntries(
+      this.modePicker.options.map((option) => [
+        option,
+        (stateObj && hass?.formatEntityState?.(stateObj, option)) || option,
+      ]),
+    );
+    const helperState = input.helper?.state ?? null;
+    if (helperState !== this.modeHelperState) {
+      this.modeHelperState = helperState;
+      this.modeChangeFailed = false;
+    }
+    this.modeStart.confirm(input.select?.state ?? null, this.vacuumState);
+  }
+
+  /** Runs the default-mode step (if a helper is configured) and then `launch` (AC-113 to AC-116). */
+  private startWithDefaultMode(source: StartSource, launch: () => void): void {
+    const { hass, _config: config } = this;
+    if (!hass || !config) return;
+    const selectId = this.modeSelectId;
+    this.modeStart.begin(
+      source,
+      resolveDefaultMode(this.modeInput(hass, config)),
+      (mode) =>
+        selectId === null
+          ? Promise.reject(new Error("select of the cleaning mode not found"))
+          : callSelectOption(hass, selectId, mode),
+      launch,
+    );
+  }
+
+  private modeStartError(source: StartSource, t: Translate): string | null {
+    const error = this.modeStart.error;
+    if (error === null || error.source !== source) return null;
+    switch (error.reason) {
+      case "value_invalid":
+        return fill(t("mode_invalid_error"), { value: error.value });
+      case "not_ready":
+        return t("mode_not_ready_error");
+      case "set_failed":
+        return t("mode_set_error");
+    }
+  }
+
+  /** The room start waits for the mode or its call is pending. */
+  private get startingRooms(): boolean {
+    return this.starting || this.modeStart.pending === "rooms";
+  }
+
+  private readonly onModeChange = (option: string): void => {
+    const { hass, _config: config } = this;
+    if (!hass || !config?.cleaning_mode_helper) return;
+    this.modeChangeFailed = false;
+    const change = ++this.modeChangeRun;
+    callHelperOption(hass, config.cleaning_mode_helper, option).catch(() => {
+      // Only the newest change may report a failure.
+      if (change !== this.modeChangeRun) return;
+      this.modeChangeFailed = true;
+      this.requestUpdate();
+    });
+    this.requestUpdate();
+  };
 
   /** Loads the rooms of the selected map (once per vacuum and map) and derives the room list. */
   private updateRooms(hass: Hass | undefined, entityId: string, supportedFeatures: unknown): void {
@@ -307,6 +421,8 @@ export class RoborockCard extends LitElement {
     this.startFailed = false;
     this.announcement = "";
     this.startRun++;
+    if (this.modeStart.pending === "rooms") this.modeStart.cancel();
+    this.modeStart.clearError("rooms");
   }
 
   /** Derives select, current room and the image of the selected map (AC-28 to AC-31). */
@@ -385,9 +501,18 @@ export class RoborockCard extends LitElement {
   private readonly onAction = (action: ActionId): void => {
     const { hass, _config: config, controls } = this;
     if (!hass || !config || !controls?.actions.some((a) => a.id === action && a.enabled)) return;
-    this.actionRunner.trigger(action, this.vacuumState, () =>
-      callVacuumAction(hass, config.entity, action),
-    );
+    this.modeStart.clearError("controls");
+    const launch = () =>
+      this.actionRunner.trigger(action, this.vacuumState, () =>
+        callVacuumAction(hass, config.entity, action),
+      );
+    // Resuming a paused run never touches the cleaning mode (AC-116).
+    const startsNewRun = action === "start" && ["docked", "idle"].includes(this.vacuumState ?? "");
+    if (!startsNewRun) {
+      launch();
+    } else if (this.modeStart.pending === null && this.actionRunner.pending === null) {
+      this.startWithDefaultMode("controls", launch);
+    }
   };
 
   private readonly onMapSelect = (option: string): void => {
@@ -408,12 +533,13 @@ export class RoborockCard extends LitElement {
   private changeSelection(selection: RoomSelection, announcement = ""): void {
     this.selection = selection;
     this.startFailed = false;
+    this.modeStart.clearError("rooms");
     this.announcement = announcement;
     this.requestUpdate();
   }
 
   private readonly onRoomToggle = (id: number): void => {
-    if (this.starting) return;
+    if (this.startingRooms) return;
     // The move buttons of a deselected room disappear: hand the focus to its chip first (AC-37).
     const active = this.shadowRoot?.activeElement;
     if (active instanceof HTMLElement && active.dataset.move && active.dataset.room === `${id}`) {
@@ -423,7 +549,7 @@ export class RoborockCard extends LitElement {
   };
 
   private readonly onRoomMove = (id: number, direction: MoveDirection): void => {
-    if (this.starting) return;
+    if (this.startingRooms) return;
     const moved = moveRoom(this.selection, id, direction);
     const position = moved.indexOf(id) + 1;
     if (moved.every((segment, index) => segment === this.selection[index])) return;
@@ -438,27 +564,34 @@ export class RoborockCard extends LitElement {
   };
 
   private readonly onRepeat = (repeat: RepeatCount): void => {
-    if (this.starting) return;
+    if (this.startingRooms) return;
     this.repeat = repeat;
     this.requestUpdate();
   };
 
   private readonly onRoomsStart = (): void => {
-    const { hass, _config: config, selection, repeat } = this;
     if (
-      !hass ||
-      !config ||
-      this.starting ||
-      selection.length === 0 ||
+      !this.hass ||
+      !this._config ||
+      this.startingRooms ||
+      this.modeStart.pending !== null ||
+      this.selection.length === 0 ||
       startBlockReason(this.vacuumState) !== null
     ) {
       return;
     }
     const run = ++this.startRun;
-    this.starting = true;
     this.startFailed = false;
     this.announcement = "";
+    this.startWithDefaultMode("rooms", () => this.launchRoomsStart(run));
     this.requestUpdate();
+  };
+
+  /** Sends the room start; a start discarded in the meantime (map change, new entity) sends nothing. */
+  private launchRoomsStart(run: number): void {
+    const { hass, _config: config, selection, repeat } = this;
+    if (!hass || !config || run !== this.startRun) return;
+    this.starting = true;
     callSegmentClean(hass, config.entity, selection, repeat).then(
       () => {
         if (run !== this.startRun) return;
@@ -472,7 +605,7 @@ export class RoborockCard extends LitElement {
         this.requestUpdate();
       },
     );
-  };
+  }
 
   private renderRoomArea(t: Translate) {
     if (!this.rooms.visible) return undefined;
@@ -492,9 +625,16 @@ export class RoborockCard extends LitElement {
         selection: this.selection,
         repeat: this.repeat,
         blockReason: startBlockReason(this.vacuumState),
-        starting: this.starting,
+        starting: this.startingRooms,
+        startLocked: this.modeStart.pending !== null,
         startFailed: this.startFailed,
         announcement: this.announcement,
+        mode: {
+          picker: this.modePicker,
+          labels: this.modeLabels,
+          changeFailed: this.modeChangeFailed,
+        },
+        modeStartError: this.modeStartError("rooms", t),
       },
       t,
       {
@@ -503,6 +643,7 @@ export class RoborockCard extends LitElement {
         onMove: this.onRoomMove,
         onRepeat: this.onRepeat,
         onStart: this.onRoomsStart,
+        onModeChange: this.onModeChange,
       },
     );
   }
@@ -516,9 +657,13 @@ export class RoborockCard extends LitElement {
         ? renderControls(
             this.controls,
             {
-              pending: this.actionRunner.pending,
+              pending:
+                this.actionRunner.pending ??
+                (this.modeStart.pending === "controls" ? "start" : null),
               failed: this.actionRunner.failed,
               timedOut: this.actionRunner.timedOut,
+              modeError: this.modeStartError("controls", t),
+              startLocked: this.modeStart.pending !== null,
             },
             t,
             this.onAction,

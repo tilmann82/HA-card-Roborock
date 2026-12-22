@@ -12,6 +12,10 @@ export interface ControlsState {
   failed: ActionId | null;
   /** The wait ended without any state change (AC-90). */
   timedOut: boolean;
+  /** Why the start did not happen because of the default mode (AC-114), already translated. */
+  modeError: string | null;
+  /** Any start waits for the cleaning mode: the Start button is locked (AC-113). */
+  startLocked: boolean;
 }
 
 const ICONS: Record<ActionId, () => TemplateResult> = {
@@ -39,7 +43,7 @@ function button(
     class=${action.id === "start" ? "primary" : "secondary"}
     ?disabled=${disabled}
     aria-busy=${ifDefined(waiting ? "true" : undefined)}
-    aria-disabled=${ifDefined(waiting ? "true" : undefined)}
+    aria-disabled=${ifDefined(waiting || (action.id === "start" && state.startLocked) ? "true" : undefined)}
     data-emphasis=${ifDefined(model.emphasis === action.id ? "" : undefined)}
     @click=${() => onAction(action.id)}
   >
@@ -49,6 +53,7 @@ function button(
 }
 
 function failureText(state: ControlsState, model: ControlsModel, t: Translate): string | null {
+  if (state.modeError !== null) return state.modeError;
   if (state.failed !== null) {
     return t("action_failed").replace("{action}", t(labelKey(state.failed, model.resume)));
   }

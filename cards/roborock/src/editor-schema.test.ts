@@ -138,9 +138,45 @@ describe("editor schema: further options", () => {
 
   it("only offers top-level fields that the config validation knows", () => {
     const names = getForm().schema.map((f) => f.name);
-    expect(names.filter((n) => !["entity", "name", "job_helper", "entities"].includes(n))).toEqual(
-      [],
-    );
+    expect(
+      names.filter(
+        (n) => !["entity", "name", "job_helper", "cleaning_mode_helper", "entities"].includes(n),
+      ),
+    ).toEqual([]);
+  });
+
+  it("AC-112: offers cleaning_mode_helper as an entity selector limited to input_select, not required", () => {
+    const field = topField("cleaning_mode_helper");
+    expect([domainsOf(field), field?.required === true]).toEqual([["input_select"], false]);
+  });
+
+  it("AC-112: does not restrict cleaning_mode_helper to the roborock integration (helpers have no device)", () => {
+    expect(integrationsOf(topField("cleaning_mode_helper"))).toEqual([undefined]);
+  });
+
+  it("AC-112: labels cleaning_mode_helper as default mode helper (German)", () => {
+    const field = topField("cleaning_mode_helper");
+    expect(field ? getForm().computeLabel?.(field) : "").toMatch(/Standardmodus/);
+  });
+
+  it("AC-112: explains in the help text the purpose (mode is set before every start)", () => {
+    const field = topField("cleaning_mode_helper");
+    expect(field ? getForm().computeHelper?.(field) : "").toMatch(/vor jedem Start/);
+  });
+
+  it("AC-112: names the helper type input_select and its one-time creation in the help text", () => {
+    const field = topField("cleaning_mode_helper");
+    expect(field ? getForm().computeHelper?.(field) : "").toMatch(/input_select/);
+  });
+
+  it("AC-112: tells in the help text that the helper options must match the cleaning mode options", () => {
+    const field = topField("cleaning_mode_helper");
+    expect(field ? getForm().computeHelper?.(field) : "").toMatch(/Optionen/);
+  });
+
+  it("AC-112: names the cleaning mode select in the help text", () => {
+    const field = topField("cleaning_mode_helper");
+    expect(field ? getForm().computeHelper?.(field) : "").toMatch(/Reinigungsmodus/);
   });
 
   it("produces a complete form value that the config validation accepts", () => {
@@ -151,6 +187,7 @@ describe("editor schema: further options", () => {
         entity: "vacuum.robert",
         name: "Robert",
         job_helper: "input_text.robert_job",
+        cleaning_mode_helper: "input_select.robert_standardmodus",
         entities: roles,
       }),
     ).not.toThrow();

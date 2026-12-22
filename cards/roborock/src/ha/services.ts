@@ -23,6 +23,16 @@ export async function callSelectOption(
   await hass.callService("select", "select_option", { entity_id: entityId, option });
 }
 
+/** Sets an option of an input_select helper; rejects when the call fails. */
+export async function callHelperOption(
+  hass: Hass,
+  entityId: string,
+  option: string,
+): Promise<void> {
+  if (!hass.callService) throw new Error("hass.callService is not available");
+  await hass.callService("input_select", "select_option", { entity_id: entityId, option });
+}
+
 /** Starts the cleaning of the selected rooms; rejects when the call fails. */
 export async function callSegmentClean(
   hass: Hass,

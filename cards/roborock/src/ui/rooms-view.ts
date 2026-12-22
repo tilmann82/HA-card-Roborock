@@ -1,6 +1,8 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
+import { live } from "lit/directives/live.js";
 import { repeat } from "lit/directives/repeat.js";
+import type { ModePicker } from "../core/default-mode";
 import type {
   MoveDirection,
   RepeatCount,
@@ -9,7 +11,16 @@ import type {
 } from "../core/room-selection";
 import type { Room, RoomListModel } from "../core/rooms";
 import { fill, type Translate } from "../i18n";
-import { chevronDownIcon, chevronUpIcon, infoIcon, spinnerIcon } from "./icons";
+import { alertIcon, chevronDownIcon, chevronUpIcon, infoIcon, spinnerIcon } from "./icons";
+
+/** The default mode picker (AC-121). */
+export interface ModePickerView {
+  picker: ModePicker;
+  /** Localized option names (the HA state formatter of the cleaning mode select); raw option as fallback. */
+  labels: Readonly<Record<string, string>>;
+  /** The last helper change failed. */
+  changeFailed: boolean;
+}
 
 export interface RoomsViewState {
   /** What the area shows; "loading" keeps the previous empty/error block while a reload runs. */
@@ -30,10 +41,16 @@ export interface RoomsViewState {
   blockReason: StartBlockReason | null;
   /** The start call is pending. */
   starting: boolean;
+  /** Any start waits for the cleaning mode: the start button is locked (AC-113). */
+  startLocked: boolean;
   /** The last start call failed (AC-117). */
   startFailed: boolean;
   /** Hidden status text, e.g. the new position after a move. */
   announcement: string;
+  /** The default mode picker; its picker kind is `hidden` without a configured helper. */
+  mode: ModePickerView;
+  /** Why the start did not happen because of the default mode (AC-114), already translated. */
+  modeStartError: string | null;
 }
 
 export interface RoomsViewHandlers {
@@ -42,6 +59,7 @@ export interface RoomsViewHandlers {
   onMove: (id: number, direction: MoveDirection) => void;
   onRepeat: (repeat: RepeatCount) => void;
   onStart: () => void;
+  onModeChange: (option: string) => void;
 }
 
 const SKELETON_WIDTHS = ["w72", "w96", "w84"] as const;
@@ -170,8 +188,57 @@ const repeats = (state: RoomsViewState, t: Translate, onRepeat: (r: RepeatCount)
     </div>
   </div>`;
 
+/** Picker row plus its notes; the persistent error container is rendered empty first (AC-121). */
+function modePicker(state: RoomsViewState, t: Translate, onChange: (option: string) => void) {
+  const { picker, labels, changeFailed } = state.mode;
+  if (picker.kind === "hidden") return nothing;
+  const selectId = `${state.idBase}-mode`;
+  const row =
+    picker.kind === "ready"
+      ? html`<div class="rooms-mode">
+          <label for=${selectId}>${t("mode_picker_label")}</label>
+          <div class="rooms-mode-field">
+            <select
+              id=${selectId}
+              data-invalid=${ifDefined(picker.value_valid ? undefined : "")}
+              @change=${(event: Event) => onChange((event.target as HTMLSelectElement).value)}
+            >
+              ${picker.options.map(
+                (option) =>
+                  html`<option .value=${option} .selected=${live(option === picker.value)}>${labels[option] ?? option}</option>`,
+              )}
+            </select>
+            ${chevronDownIcon()}
+          </div>
+        </div>`
+      : nothing;
+  const [before = "", after = ""] = t("mode_picker_unavailable_value").split("{value}");
+  const warning =
+    picker.kind === "ready" && !picker.value_valid
+      ? html`<p class="rooms-mode-warning">${alertIcon()}<span>${before}<strong>${picker.value ?? ""}</strong>${after}</span></p>`
+      : nothing;
+  const empty =
+    picker.kind === "empty"
+      ? html`<div class="rooms-mode-empty">
+          <p class="rooms-mode-title">${t("mode_picker_label")}</p>
+          <p>${t("mode_picker_empty")}</p>
+        </div>`
+      : nothing;
+  const notice =
+    picker.kind === "unavailable"
+      ? html`<p class="rooms-mode-notice">${infoIcon()}<span>${t("mode_picker_notice")}</span></p>`
+      : nothing;
+  return html`${row}${warning}${empty}${notice}<div class="rooms-mode-error" role="alert">${
+    changeFailed ? html`${alertIcon()}<span>${t("mode_picker_error")}</span>` : nothing
+  }</div>`;
+}
+
 const startButton = (state: RoomsViewState, t: Translate, onStart: () => void) => {
-  const locked = state.selection.length === 0 || state.blockReason !== null || state.starting;
+  const locked =
+    state.selection.length === 0 ||
+    state.blockReason !== null ||
+    state.starting ||
+    state.startLocked;
   const hintId = `${state.idBase}-start-hint`;
   return html`<button
       type="button"
@@ -193,12 +260,17 @@ const startError = (state: RoomsViewState, t: Translate, onReload: () => void) =
           <p class="rooms-empty-hint">${t("rooms_start_error_hint")}</p>
           ${reloadButton(state.reloading, t, onReload)}
         </div>`
-      : nothing
+      : state.modeStartError !== null
+        ? html`<div class="rooms-empty">
+            <p class="rooms-empty-title">${alertIcon()}<span>${state.modeStartError}</span></p>
+          </div>`
+        : nothing
   }</div>`;
 
 function selectionPanel(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {
   return html`${state.selection.length > 0 ? orderList(state, t, handlers.onMove) : nothing}
     ${repeats(state, t, handlers.onRepeat)}
+    ${modePicker(state, t, handlers.onModeChange)}
     ${startButton(state, t, handlers.onStart)}
     ${startError(state, t, handlers.onReload)}`;
 }
