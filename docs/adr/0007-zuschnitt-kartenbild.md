@@ -137,9 +137,11 @@ zweite Anfrage erfüllt. 1B wird erst erwogen, wenn die Messung am echten Gerät
 /* The img is scaled so that the crop has exactly that size, then shifted and centered. */
 inline-size: calc(var(--rc-cw) / var(--rc-crop-w));
 block-size:  calc(var(--rc-ch) / var(--rc-crop-h));
-inset-inline-start: calc((100cqw - var(--rc-cw)) / 2 - var(--rc-cw) * var(--rc-crop-x) / var(--rc-crop-w));
+left: calc((100cqw - var(--rc-cw)) / 2 - var(--rc-cw) * var(--rc-crop-x) / var(--rc-crop-w));
 inset-block-start:  calc((100cqh - var(--rc-ch)) / 2 - var(--rc-ch) * var(--rc-crop-y) / var(--rc-crop-h));
 ```
+
+Die Verschiebung nutzt bewusst das physische `left`: Das Bild hat Pixelkoordinaten ab der linken Kante, daher würde `inset-inline-start` in RTL-Layouts den Zuschnitt spiegeln.
 
 `.map` hat bereits `overflow: hidden` und schneidet den Rest ab. Das Ergebnis ist unverzerrt und zentriert, und
 das gilt unabhängig davon, ob die Bildfläche durch Höhenbegrenzung ein anderes Verhältnis als `r` hat (AC-94,

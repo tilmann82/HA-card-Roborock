@@ -35,10 +35,31 @@ export const statusViewStyles = css`
     overflow: hidden;
     box-sizing: border-box;
     inline-size: 100%;
-    aspect-ratio: var(--rc-map-ratio, 4 / 3);
+    aspect-ratio: var(--rc-frame-ratio, var(--rc-map-ratio, 4 / 3));
+    max-block-size: 60vh;
+    max-block-size: 60svh;
     border-radius: 12px;
     background: var(--rc-track);
     cursor: default;
+  }
+
+  /* Unnamed size container for the crop units; states without an image stay plain (.map-hint). */
+  .map[data-state="loading"],
+  .map[data-state="ready"] {
+    container-type: size;
+  }
+
+  /* Crop (ADR 0007): the image is scaled and shifted so the content box fills the frame, centered, undistorted. */
+  .map[data-crop] img {
+    --rc-cw: min(100cqw, 100cqh * var(--rc-crop-r));
+    --rc-ch: min(100cqh, 100cqw / var(--rc-crop-r));
+    inline-size: calc(var(--rc-cw) / var(--rc-crop-w));
+    block-size: calc(var(--rc-ch) / var(--rc-crop-h));
+    inset: auto;
+    left: calc((100cqw - var(--rc-cw)) / 2 - var(--rc-cw) * var(--rc-crop-x) / var(--rc-crop-w));
+    inset-block-start: calc((100cqh - var(--rc-ch)) / 2 - var(--rc-ch) * var(--rc-crop-y) / var(--rc-crop-h));
+    max-inline-size: none;
+    object-fit: fill;
   }
 
   .map img {
@@ -599,6 +620,8 @@ export const statusViewStyles = css`
   .skeleton.map-block {
     inline-size: 100%;
     aspect-ratio: var(--rc-map-ratio, 4 / 3);
+    max-block-size: 60vh;
+    max-block-size: 60svh;
     border-radius: 12px;
   }
 

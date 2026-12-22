@@ -2,6 +2,14 @@ import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { ActionRunner } from "./action-runner";
 import { validateConfig } from "./config";
 import { type ActionId, buildControls, type ControlsModel } from "./core/actions";
+import {
+  type Crop,
+  contentBounds,
+  cropFromBounds,
+  type FrameState,
+  INITIAL_FRAME,
+  nextFrame,
+} from "./core/map-crop";
 import { chooseMapImage } from "./core/map-image";
 import { buildMapSelect, currentRoomLabel, type MapSelectModel } from "./core/map-select";
 import { buildMapViewModel, type MapLoad, type MapViewModel } from "./core/map-view-model";
@@ -14,6 +22,7 @@ import { callSelectOption, callVacuumAction } from "./ha/services";
 import { isRegistryLoaded, statusEntityIds, toStatusReadings } from "./ha/status-input";
 import { translator } from "./i18n";
 import { LoadingTimeout } from "./loading-timeout";
+import { readAlpha } from "./map-pixels";
 import type { Hass, RoborockCardConfig } from "./types";
 import { renderControls } from "./ui/controls-view";
 import { renderMapBar } from "./ui/map-select-view";
@@ -113,6 +122,9 @@ export class RoborockCard extends LitElement {
   private mapAmbiguous = false;
   private mapLoad: MapLoad = "pending";
   private mapSrc: string | null = null;
+  private mapEntity: string | null = null;
+  private frame: FrameState = INITIAL_FRAME;
+  private crop: Crop | null = null;
   private vacuumState: string | null = null;
   private focusedControlBeforeUpdate: HTMLButtonElement | null = null;
 
@@ -262,9 +274,26 @@ export class RoborockCard extends LitElement {
       input.load = this.mapLoad;
     }
     this.mapModel = buildMapViewModel(input);
+    this.mapEntity = entityId;
+    if (this.mapModel.kind !== "loading" && this.mapModel.kind !== "ready") {
+      this.frame = nextFrame(this.frame, { type: "reset" });
+      this.crop = null;
+    }
   }
 
-  private readonly onMapLoad = (): void => {
+  /** Measures the loaded <img> (same element, no second request) and derives crop and frame ratio. */
+  private readonly onMapLoad = (event: Event): void => {
+    const sample =
+      event.currentTarget instanceof HTMLImageElement ? readAlpha(event.currentTarget) : null;
+    const bounds = sample && contentBounds(sample);
+    this.crop = sample && bounds ? cropFromBounds(bounds, sample.width, sample.height) : null;
+    if (this.mapEntity !== null) {
+      this.frame = nextFrame(this.frame, {
+        type: "measured",
+        imageKey: `${this.mapEntity}|${this.mapSelectState ?? ""}`,
+        crop: this.crop,
+      });
+    }
     this.mapLoad = "loaded";
     this.requestUpdate();
   };
@@ -314,7 +343,13 @@ export class RoborockCard extends LitElement {
       this.hass?.states[this._config.entity]?.attributes.friendly_name ??
       this._config.entity;
     const map = this.mapModel
-      ? renderMap(this.mapModel, device, t, { onLoad: this.onMapLoad, onError: this.onMapError })
+      ? renderMap(
+          this.mapModel,
+          device,
+          t,
+          { onLoad: this.onMapLoad, onError: this.onMapError },
+          { ratio: this.frame.ratio, crop: this.crop },
+        )
       : undefined;
     const mapBar = renderMapBar(
       {

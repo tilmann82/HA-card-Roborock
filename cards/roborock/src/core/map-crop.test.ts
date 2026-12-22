@@ -237,6 +237,34 @@ describe("nextFrame: first image (AC-96, AC-97)", () => {
   });
 });
 
+describe("nextFrame: 10 % threshold is robust against floating point (AC-98)", () => {
+  const ratios = [0.5, 0.7, 1.3, 1.7, 2];
+  const start = (R: number) =>
+    nextFrame(INITIAL_FRAME, { type: "measured", imageKey: "image.a", crop: crop(R) });
+  const next = (R: number, r: number) =>
+    nextFrame(start(R), { type: "measured", imageKey: "image.a", crop: crop(r) }).ratio;
+
+  it.each(ratios)("AC-98: keeps R=%s when r is exactly 10 %% above", (R) => {
+    expect(next(R, R * 1.1)).toBe(R);
+  });
+
+  it.each(ratios)("AC-98: keeps R=%s when r is exactly 10 %% below", (R) => {
+    expect(next(R, R * 0.9)).toBe(R);
+  });
+
+  it.each(ratios)("AC-98: takes the new ratio when r is just above 10 %% over R=%s", (R) => {
+    const r = R * 1.1 + 1e-6;
+
+    expect(next(R, r)).toBeCloseTo(clampRatio(r), 9);
+  });
+
+  it.each(ratios)("AC-98: takes the new ratio when r is just below 10 %% under R=%s", (R) => {
+    const r = R * 0.9 - 1e-6;
+
+    expect(next(R, r)).toBeCloseTo(clampRatio(r), 9);
+  });
+});
+
 describe("nextFrame: follow-up image of the same entity (AC-98)", () => {
   const shown = (r: number) =>
     nextFrame(INITIAL_FRAME, { type: "measured", imageKey: "image.a", crop: crop(r) });

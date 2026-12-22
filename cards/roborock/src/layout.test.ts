@@ -259,7 +259,7 @@ describe("roborock-card layout styles: map frame (AC-26, increment 7)", () => {
   });
 
   it("AC-26: the frame takes its aspect ratio from --rc-map-ratio", () => {
-    expect(map()).toMatch(/aspect-ratio:\s*var\(--rc-map-ratio/);
+    expect(map()).toMatch(/aspect-ratio:\s*var\(--rc-frame-ratio,\s*var\(--rc-map-ratio/);
   });
 
   it("AC-26: the ratio is 4 / 3 below 480 px (default)", () => {
@@ -357,5 +357,76 @@ describe("roborock-card layout styles: map states (AC-26, AC-27, increment 7)", 
     const body = bodyIn(blocksOf(/@media\s*\(forced-colors:\s*active\)/), ".map");
 
     expect(body).toMatch(/border:\s*1px solid CanvasText/);
+  });
+});
+
+describe("roborock-card layout styles: crop review findings (AC-92, AC-95)", () => {
+  const cropImgBodies = () =>
+    [...css.matchAll(/([^{}]*\[data-crop\]\s*img[^{}]*)\{([^{}]*)\}/g)].map((m) => m[2] ?? "");
+
+  it("AC-92: positions the cropped image from the physical left edge, not inset-inline-start (RTL)", () => {
+    const bodies = cropImgBodies().join("\n");
+
+    expect(bodies).not.toMatch(/inset-inline-start/);
+    expect(bodies).toMatch(/(?:^|[;\s])left:\s*calc\(/);
+  });
+
+  it("AC-95: .map has a 60vh fallback before 60svh", () => {
+    const body = declarationsOf("\\.map");
+
+    expect(body).toMatch(/max-block-size:\s*60vh;[\s\S]*max-block-size:\s*60svh/);
+  });
+
+  it("AC-95: the skeleton has a 60vh fallback before 60svh", () => {
+    const body = declarationsOf("\\.skeleton\\.map-block");
+
+    expect(body).toMatch(/max-block-size:\s*60vh;[\s\S]*max-block-size:\s*60svh/);
+  });
+});
+
+describe("roborock-card layout styles: map crop (ADR 0007, increment 8c)", () => {
+  const map = () => declarationsOf("\\.map");
+
+  it("AC-94: the frame ratio prefers --rc-frame-ratio and falls back to --rc-map-ratio", () => {
+    expect(map()).toMatch(/aspect-ratio:\s*var\(--rc-frame-ratio,\s*var\(--rc-map-ratio/);
+  });
+
+  it("AC-95: below 800 px the frame height is limited to 60svh", () => {
+    expect(map()).toMatch(/max-block-size:\s*60svh/);
+  });
+
+  it("AC-95: from 800 px the frame height stays limited to 360px", () => {
+    expect(bodyIn(blocksOf(/@container\s*\(min-width:\s*800px\)/), ".map")).toMatch(
+      /max-block-size:\s*360px/,
+    );
+  });
+
+  it("AC-94: a plain .map is no size container (states without an image keep their container)", () => {
+    expect(map()).not.toMatch(/container-type/);
+  });
+
+  it("AC-94: .map is a size container only in the loading and ready states", () => {
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*container-type:\s*size[^{}]*)\}/g)];
+    const selectors = rules.flatMap((m) => (m[1] ?? "").split(",").map((s) => s.trim()));
+
+    expect(rules.length).toBeGreaterThan(0);
+    expect(selectors).toContainEqual(expect.stringMatching(/\.map\[data-state=["']?loading/));
+    expect(selectors).toContainEqual(expect.stringMatching(/\.map\[data-state=["']?ready/));
+    expect(selectors.join(" ")).not.toMatch(/data-state=["']?(empty|unavailable|error)/);
+  });
+
+  it("AC-94: positions the image from the crop properties with container units", () => {
+    expect(css).toMatch(/inline-size:\s*calc\([^;]*var\(--rc-crop-w\)/);
+    expect(css).toMatch(/block-size:\s*calc\([^;]*var\(--rc-crop-h\)/);
+    expect(css).toMatch(/\d*cqw/);
+    expect(css).toMatch(/\d*cqh/);
+  });
+
+  it("AC-101: no transition on ratio, size or position (ratio changes without animation)", () => {
+    const transitions = [...css.matchAll(/transition:\s*([^;]+);/g)].map((m) => m[1] ?? "");
+
+    for (const value of transitions) {
+      expect(value).not.toMatch(/aspect-ratio|inline-size|block-size|inset|width|height|\ball\b/);
+    }
   });
 });
