@@ -12,7 +12,15 @@ import {
 import { withSelectedMap } from "./map-select-fixtures";
 import { callOrder, HELPER_ID, vacuumStartCalls, withMode } from "./mode-fixtures";
 import { sendCommandCalls } from "./rooms-fixtures";
-import { byRole, deepText, filledAlerts, mountCard, queryAllDeep, settle } from "./test-dom";
+import {
+  byRole,
+  deepText,
+  filledAlerts,
+  mountCard,
+  openSettings,
+  queryAllDeep,
+  settle,
+} from "./test-dom";
 
 /*
  * Behaviour contract assumed by these tests (increment 11; AC-62 to AC-66, AC-117, AC-118, AC-41,
@@ -51,6 +59,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  localStorage.clear();
   document.body.innerHTML = "";
 });
 
@@ -167,6 +176,7 @@ describe("the job is written before the room start (AC-65)", () => {
   it("AC-65: writes the rooms in the chosen order with the chosen repetitions", async () => {
     const m = await mountJob();
     await selectRooms(m, ["Flur", "Küche"]);
+    await openSettings(m.card);
     radio(m.root, 2)?.click();
     await flush(m.card);
     await pressRoomStart(m);

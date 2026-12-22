@@ -10,7 +10,7 @@ import {
   modeCalls,
   withHelper,
 } from "./mode-fixtures";
-import { deepText, mountCard, queryAllDeep, settle } from "./test-dom";
+import { deepText, mountCard, openSettings, queryAllDeep, settle } from "./test-dom";
 
 /*
  * DOM contract assumed by these tests (increment 10b; AC-121; the ui-designer may refine the look,
@@ -45,6 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  localStorage.clear();
   document.body.innerHTML = "";
 });
 
@@ -63,6 +64,11 @@ async function mountMode(options: ModeHassOptions = {}, helperConfigured = true)
     helperConfigured ? { cleaning_mode_helper: HELPER_ID } : {},
   );
   await flush(mounted.card);
+  // The picker lives in the collapsed settings area (AC-128); these tests are about the picker,
+  // so they open the area like a user would. Without a picker (no helper) it is opened as well.
+  if (queryAllDeep(mounted.root, ".rooms-settings-toggle").length > 0) {
+    await openSettings(mounted.card);
+  }
   return { hass, ...mounted };
 }
 

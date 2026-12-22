@@ -1007,6 +1007,113 @@ export const statusViewStyles = css`
     font-weight: 600;
   }
 
+  /* Settings area (increment 10c): grouped inset surface with a header row and a collapsible panel. */
+  .rooms-settings {
+    margin-block-start: 4px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 6%, transparent);
+    overflow: clip;
+  }
+
+  button.rooms-settings-toggle {
+    display: flex;
+    position: relative;
+    flex-flow: row wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 2px 8px;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 52px;
+    /* The chevron is placed absolutely, so a summary that wraps below the title keeps its own full line. */
+    padding: 8px 44px 8px 16px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--primary-text-color, #1c1c1e);
+    text-align: start;
+    transition: background-color 150ms;
+  }
+
+  @media (hover: hover) {
+    button.rooms-settings-toggle:hover {
+      background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 6%, transparent);
+    }
+  }
+
+  /* After the hover rule, so that pressing wins over hovering. */
+  button.rooms-settings-toggle:active {
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 10%, transparent);
+    transform: none;
+  }
+
+  button.rooms-settings-toggle:focus-visible {
+    outline: 3px solid var(--rc-accent);
+    outline-offset: -3px;
+  }
+
+  .rooms-settings-title {
+    flex: 0 0 auto;
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  .rooms-settings-summary {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    text-align: end;
+    font-size: 15px;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+    /* The plain secondary color reaches only 4.3:1 on the tint (3.9:1 on hover) with the HA default theme. */
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 70%, var(--primary-text-color, #1c1c1e));
+  }
+
+  .rooms-settings-warning {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 600;
+    color: var(--primary-text-color, #1c1c1e);
+  }
+
+  .rooms-settings-warning .icon {
+    flex: none;
+    inline-size: 16px;
+    block-size: 16px;
+    color: color-mix(in srgb, var(--error-color, #c62828) 70%, var(--primary-text-color, #1c1c1e));
+  }
+
+  .rooms-settings-toggle > .icon {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 16px;
+    margin-block: auto;
+    inline-size: 20px;
+    block-size: 20px;
+    color: var(--secondary-text-color, #5c5c60);
+    transition: transform 200ms ease-out;
+  }
+
+  .rooms-settings-toggle[aria-expanded="true"] > .icon {
+    transform: rotate(180deg);
+  }
+
+  .rooms-settings-panel {
+    overflow: clip;
+  }
+
+  .rooms-settings-body {
+    display: grid;
+    gap: 16px;
+    padding: 12px 16px 16px;
+    border-block-start: 1px solid var(--divider-color, rgb(0 0 0 / 12%));
+  }
+
+  .rooms-settings-body > * {
+    margin-block-start: 0;
+  }
+
   .room-chip-name {
     display: -webkit-box;
     overflow: hidden;
@@ -1170,37 +1277,22 @@ export const statusViewStyles = css`
       height: 56px;
     }
 
-    /* Rooms: repetitions (label above the control) and the start button share one row. */
-    .rooms {
-      grid-template-columns: auto minmax(0, 1fr);
-    }
-
-    .rooms > * {
-      grid-column: 1 / -1;
-    }
-
-    .rooms > .room-repeats {
-      grid-column: 1;
-    }
-
-    .rooms > .room-start {
-      grid-column: 2;
-      align-self: end;
-    }
-
-    /*
-     * With a default mode block (picker, empty hint or fallback notice): repetitions and mode block in
-     * separate rows, the start button below at full width, so no full-width block splits the shared row.
-     */
-    .rooms:has(> :is(.rooms-mode, .rooms-mode-empty, .rooms-mode-notice)) > .room-repeats,
-    .rooms:has(> :is(.rooms-mode, .rooms-mode-empty, .rooms-mode-notice)) > .room-start {
-      grid-column: 1 / -1;
-    }
-
+    /* Settings panel: repetitions and mode as two rows (label left, control right); the start button stays below. */
+    .room-repeats,
     .rooms-mode {
       grid-template-columns: auto minmax(0, 1fr);
       align-items: center;
       gap: 12px;
+    }
+
+    .room-repeats {
+      display: grid;
+    }
+
+    .room-repeat-group {
+      justify-self: end;
+      inline-size: 100%;
+      max-inline-size: 320px;
     }
 
     .rooms-mode-field {
@@ -1315,6 +1407,8 @@ export const statusViewStyles = css`
     button.room-chip,
     button.rooms-reload,
     button.room-start,
+    button.rooms-settings-toggle,
+    .rooms-settings-toggle > .icon,
     .rooms-mode select {
       transition: none;
     }
@@ -1397,8 +1491,22 @@ export const statusViewStyles = css`
       border: 1px solid var(--primary-text-color, #1c1c1e);
     }
 
-    .room-order {
+    .room-order,
+    .rooms-settings {
       border: 1px solid var(--primary-text-color, #1c1c1e);
+      background: none;
+    }
+
+    .rooms-settings-body {
+      border-block-start-color: var(--primary-text-color, #1c1c1e);
+    }
+
+    .rooms-settings-summary {
+      color: var(--primary-text-color, #1c1c1e);
+    }
+
+    button.rooms-settings-toggle {
+      border: 0;
     }
 
     .rooms-mode select {
@@ -1485,8 +1593,25 @@ export const statusViewStyles = css`
     button.room-chip,
     .rooms-empty,
     .room-order,
+    .rooms-settings,
     .room-repeat-group {
       border: 1px solid CanvasText;
+    }
+
+    .rooms-settings-body {
+      border-block-start-color: GrayText;
+    }
+
+    .rooms-settings-toggle > .icon {
+      color: ButtonText;
+    }
+
+    .rooms-settings-warning .icon {
+      color: CanvasText;
+    }
+
+    button.rooms-settings-toggle:focus-visible {
+      outline: 3px solid Highlight;
     }
 
     button.room-chip[aria-pressed="true"] {

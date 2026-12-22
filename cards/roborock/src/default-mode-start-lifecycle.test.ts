@@ -12,7 +12,15 @@ import {
   withMode,
 } from "./mode-fixtures";
 import { sendCommandCalls } from "./rooms-fixtures";
-import { byRole, deepText, filledAlerts, mountCard, queryAllDeep, settle } from "./test-dom";
+import {
+  byRole,
+  deepText,
+  filledAlerts,
+  mountCard,
+  openSettings,
+  queryAllDeep,
+  settle,
+} from "./test-dom";
 
 /*
  * Behaviour contract for the review findings of increment 10b (lifecycle of a waiting start).
@@ -37,6 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  localStorage.clear();
   document.body.innerHTML = "";
 });
 
@@ -364,6 +373,7 @@ describe("a late failure of an older picker change leaves no message (AC-121)", 
     const m = await mountMode({
       helperSelectOption: () => (++calls === 1 ? first.promise : Promise.resolve({})),
     });
+    await openSettings(m.card);
     const select = queryAllDeep(m.root, ".rooms .rooms-mode select")[0] as HTMLSelectElement;
     select.value = "vacuum";
     select.dispatchEvent(new Event("change", { bubbles: true }));

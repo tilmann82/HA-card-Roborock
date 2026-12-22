@@ -51,6 +51,7 @@ import { LoadingTimeout } from "./loading-timeout";
 import { readAlpha } from "./map-pixels";
 import { ModeStartRunner, type StartSource } from "./mode-start-runner";
 import { RoomsLoader } from "./rooms-loader";
+import { SettingsDisclosure } from "./settings-disclosure";
 import type { Hass, RoborockCardConfig } from "./types";
 import { renderControls } from "./ui/controls-view";
 import { renderMapBar } from "./ui/map-select-view";
@@ -104,6 +105,11 @@ export class RoborockCard extends LitElement {
     this._config = next;
   }
 
+  /** The panel of the settings area, if the room area is rendered (host of the disclosure). */
+  settingsPanel(): HTMLElement | null {
+    return this.shadowRoot?.querySelector<HTMLElement>(".rooms-settings-panel") ?? null;
+  }
+
   getCardSize(): number {
     return 2;
   }
@@ -148,6 +154,8 @@ export class RoborockCard extends LitElement {
   /** Checks for 5 seconds that the job helper shows the written text (AC-118). */
   private readonly jobReadback = new JobReadback(this);
   private readonly roomsLoader = new RoomsLoader(this);
+  /** Open state of the settings area; remembered per vacuum (AC-128 to AC-133). */
+  private readonly settings = new SettingsDisclosure(this);
   private readonly idBase = `map-bar-${++cardCount}`;
   private readonly roomsIdBase = `rooms-${cardCount}`;
   private rooms: RoomListModel = { visible: false, state: "empty", rooms: [] };
@@ -316,6 +324,7 @@ export class RoborockCard extends LitElement {
       state: this.vacuumState,
     });
     this.updateMapBar(hass, config, resolution);
+    this.settings.sync(config.entity);
     this.updateRooms(hass, config.entity, vacuum?.attributes.supported_features);
     this.updateDefaultMode(hass, config, resolution);
     if (config.job_helper !== undefined) {
@@ -785,6 +794,7 @@ export class RoborockCard extends LitElement {
         },
         notice:
           this.modeStartError("rooms", t) ?? (this.roomsHint === null ? null : t(this.roomsHint)),
+        settings: this.settings.view,
       },
       t,
       {
@@ -794,6 +804,7 @@ export class RoborockCard extends LitElement {
         onRepeat: this.onRepeat,
         onStart: this.onRoomsStart,
         onModeChange: this.onModeChange,
+        onSettingsToggle: () => this.settings.toggle(),
       },
     );
   }

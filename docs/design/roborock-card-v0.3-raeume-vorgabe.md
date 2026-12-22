@@ -212,3 +212,70 @@ Hinweis zum Vertrag: `mode_picker_unavailable_value` und `mode_invalid_error` d�
 ## 18. Abweichungen vom DOM-Vertrag und Offenes
 - Keine Abweichung vom DOM-Vertrag des Wählers. Abweichung nur im Raster (Abschnitt 12, Mittel) mit Begründung dort; Tests prüfen kein Raster.
 - Offen für die Sichtprüfung: Kontraste (Select-Rand, Warn-/Hinweisflächen, Hell/Dunkel), Layoutsprung beim Einblenden von Warnung/Fehler, `selectedIndex = -1` im Safari/iOS (leere Anzeige), Rastermaße bei 480 px, Alert-Anzahl im Raumbereich gegen die Tests (Wiederverwendung von `.room-error` für Moduswechsel-Fehler), Status-Hinweis nur falls Tests ihn zulassen.
+
+---
+
+# Inkrement 10c: Einstellungsbereich (Disclosure)
+
+Modus Vorgabe, kein Code. Grundlagen: Spec „Nachtrag: Einstellungsbereich“ (AC-128 bis AC-133), DOM-Vertrag im Kopfkommentar von `settings-disclosure.test.ts` (Tests sind rot geschrieben), Abschnitte 7 bis 18 oben. Wiederholungen und Standardmodus-Wähler behalten Aufbau und Verhalten (7.3, 12 bis 16), nur der Ort ändert sich. Nur bestehende Tokens (`--rc-*`, HA-Variablen), keine Hex-Werte. Muster: Disclosure wie iOS „Einstellungen“-Zeile, kein Akkordeon, kein Dialog.
+
+## 19. Aufbau und Position (DOM-Reihenfolge = Tab-Reihenfolge)
+`.sechead` → `.rooms-chips` → `.room-order-group` → **`.rooms-settings`** → `.room-start` → `.room-error` / `.room-start-hint` / `.rooms-mode-notice`.
+- `.rooms-settings` (Wrapper, nur wenn Räume angezeigt werden, nie im Leer-/Fehlerzustand, AC-34), Abstand oben 16. Gruppierte Inset-Fläche wie `.room-order`: Tönung 6 %, Radius 14, `overflow: clip`. Kopfzeile und Panel liegen in derselben Fläche, getrennt durch eine 1-px-`--divider-color`-Haarlinie, sobald das Panel offen ist.
+- Kopfzeile `.rooms-settings-toggle`: native `<button type="button">`, volle Breite (`inline-size: 100%`), `min-block-size: 52px` (≥ 44), Padding-inline 16, Gap 8, `display: flex; align-items: center`, Hintergrund transparent, keine eigene Rahmung. Ganze Zeile ist die Klickfläche.
+- Inhalt der Kopfzeile, von links: Titel „Einstellungen“ / „Settings“ (16/500, `--primary-text-color`, links, `flex: 0 0 auto`); `.rooms-settings-summary` (15/400, `--secondary-text-color`, `flex: 1`, rechtsbündig, `min-inline-size: 0`, Umbruch erlaubt, `overflow-wrap: anywhere`, keine Ellipse, damit nichts abgeschnitten wird); Chevron ganz rechts.
+- Chevron: Inline-SVG 20 px, `stroke: currentColor`, `--secondary-text-color`, `aria-hidden="true"`, `focusable="false"`. Zu: zeigt nach unten; offen: um 180° gedreht (`transform: rotate(180deg)`, 200 ms `ease-out`). Zustand liegt in `aria-expanded`, nie nur im Symbol.
+- Panel `.rooms-settings-panel` (`id` per `aria-controls`): Padding 16 (oben 12), Gruppen im Panel mit Abstand 16, Zeilenmuster von `.room-repeats` und `.rooms-mode` unverändert. Im Panel entfällt der eigene Abstand oben der ersten Zeile (sonst doppelter Abstand). Reihenfolge im Panel: `.room-repeats`, dann `.rooms-mode` samt Warnung, Leer-Hinweis, Fehler (12 bis 16 gelten dort unverändert). Zu: Attribute `hidden` **und** `inert`; offen: keines von beiden.
+- Bleibt außerhalb: Chips, Reihenfolge, `.room-start`, `.room-error`, `.room-start-hint`, `.rooms-mode-notice` (AC-128, AC-132). `.rooms-mode-notice` (Helfer nicht verfügbar) steht unterhalb von `.room-start`, wie der Vertrag es verlangt, nicht im Panel.
+
+## 20. Zusammenfassung in der Kopfzeile
+- Text: `{n}×, {Modus}` bei gültigem Wähler; `{n}×` ohne Wähler (kein Helfer oder nicht verfügbar); bei Warnung/Leer/Fehler `{n}×, ⚠ Standardmodus prüfen` / `{n}×, ⚠ Check default mode`. Modus lokalisiert wie im Wähler (`formatEntityState`), n folgt dem Regler, Zeichen „×“ (U+00D7), Komma plus Leerzeichen.
+- Warnung: `<span class="rooms-settings-warning">` mit Warn-Icon (SVG 16 px, `aria-hidden`, Farbe Warn-Token der Steuerung, Dreieck mit Ausrufezeichen, nicht nur Farbe) und Text; Text bleibt `--primary-text-color` und 15/600, damit Kontrast und Gewicht tragen, das Icon trägt die Signalfarbe. Verschwindet ohne Animation, sobald die Ursache entfällt. Bereich klappt nie automatisch auf (AC-131).
+- Der zugängliche Name entsteht aus dem sichtbaren Text („Einstellungen 1×, Nur Saugen“); **kein** `aria-label` auf dem Button, damit Name und sichtbarer Text identisch bleiben (WCAG 2.5.3). Keine Live-Region für die Zusammenfassung.
+- Schmal (320 bis 479): Titel und Chevron in einer Zeile, Zusammenfassung darf unter den Titel umbrechen (Kopfzeile wächst, `min-block-size` bleibt, Padding-block 8). Kein Kürzen mit Auslassung.
+
+## 21. Zustände
+| Zustand | Darstellung |
+|---|---|
+| zu | Panel `hidden inert`, Chevron unten, `aria-expanded="false"`, Fläche Tönung 6 %. |
+| offen | Panel sichtbar, Chevron oben, `aria-expanded="true"`, Haarlinie zwischen Kopfzeile und Panel. |
+| Warnung (zu oder offen) | Zusammenfassung zeigt Warn-Icon + „Standardmodus prüfen“; im offenen Panel zusätzlich Warnung/Leer-Hinweis/Fehler wie 13. Fläche bleibt gleich. |
+| Fokus | `:focus-visible`: Ring 3 px `--rc-accent`, Versatz -3 px (nach innen, weil `overflow: clip` einen äußeren Ring abschneiden würde), Radius der Fläche folgt. Fokus bleibt nach dem Umschalten auf dem Button. |
+| Hover | nur `@media (hover: hover)`: Hintergrund der Kopfzeile `color-mix(in srgb, var(--primary-text-color) 6%, transparent)`, Übergang 150 ms. |
+| Active | Hintergrund 10 %, kein `scale` (Zeile ist volle Breite, Skalierung wirkte unruhig). |
+| gesperrt/Laufzeit | Kopfzeile ist **nie** deaktiviert, auch nicht bei laufendem Start (AC-130); nur die Sperren des Wiederholungsreglers im Panel (AC-125) gelten weiter. |
+Laden/leer/Fehler hat der Bereich selbst nicht (er erscheint nur, wenn Räume sichtbar sind).
+
+## 22. Bewegung
+- Aufklappen: Höhe 0 → Inhaltshöhe plus Opacity 0 → 1, **Dauer 200 ms** (Obergrenze 250 ms), `cubic-bezier(.2,.8,.2,1)`; Zuklappen 180 ms, `ease-in`. Technik freigestellt (z. B. `grid-template-rows: 0fr → 1fr` auf dem Wrapper); `hidden`/`inert` wird erst **nach** Ende der Zuklapp-Animation gesetzt, beim Aufklappen **vor** Beginn entfernt, damit nichts Unsichtbares fokussierbar bleibt.
+- Kein Animieren beim Wiederherstellen des gemerkten Zustands (erstes Rendern) und bei jedem Rendern ohne Nutzeraktion.
+- `prefers-reduced-motion: reduce`: keine Höhen- und Opacity-Animation, Chevron wechselt sofort (`transition: none`), Hintergrund-Hover ohne Übergang.
+- Kein Layoutsprung außerhalb: Chips, Reihenfolge und Kopfzeile behalten Position und Maße; einzig `.room-start` und was darunter steht, rückt um die Panelhöhe nach unten (erwartet). Kopfzeilenhöhe ändert sich beim Umschalten nicht. Beim Aufklappen kein Scrollen des Fensters.
+
+## 23. Raster (Container-Queries bestehend, keine neuen Breakpoints)
+- Kompakt (< 320): `.rooms` ausgeblendet, damit auch der Bereich.
+- Schmal (320 bis 479): Panel gestapelt: Wiederholungen (Label oben, Segmente volle Breite, 44 hoch), darunter Wähler (Label oben, Select volle Breite).
+- Mittel (480 bis 799): **bisherige Anordnung bleibt**, nur im Panel: `.room-repeats` und `.rooms-mode` als zwei Zeilen untereinander (Label links `auto`, Steuerung rechts), Abstand 12. Das frühere „Wiederholungen neben Start“ aus Abschnitt 8 entfällt endgültig; `.room-start` steht **außerhalb** unten in voller Breite, Abstand oben 16. Ohne Wähler steht im Panel nur die Wiederholungszeile.
+- Breit (≥ 800): rechte Spalte, schmal, daher Panel gestapelt wie „Schmal“; Zeilenzuordnung der Steuerung bleibt erweitert, damit der Bereich die Statusspalte links nicht dehnt. Kopfzeile volle Spaltenbreite.
+
+## 24. Kontrast, Tokens, Typografie
+- Typo: Titel 16/500, Zusammenfassung 15/400 (Warnung 15/600), Panel-Labels 16/500 wie bisher. Tokens: `--primary-text-color`, `--secondary-text-color`, `--divider-color`, `--rc-accent` (nur Fokus), Warn-Token der Steuerung. Tönungen per `color-mix` aus `--primary-text-color`, damit hell/dunkel themefähig sind. Radien 14 (Fläche); Abstände 4/8/12/16.
+- Messen in Hell und Dunkel (nicht annehmen): `--secondary-text-color` auf Tönung 6 % und 10 % (Zusammenfassung) ≥ 4,5:1; Chevron und Fokusring ≥ 3:1; fällt `--secondary-text-color` darunter, Zusammenfassung auf `--primary-text-color` mit Gewicht 400 umstellen.
+- `prefers-contrast: more`: Fläche mit 1 px `--primary-text-color`-Rand statt Tönung, Haarlinie `--primary-text-color`, Zusammenfassung `--primary-text-color`.
+- `forced-colors: active`: Fläche `Canvas` mit 1 px `CanvasText`-Rand, Haarlinie `GrayText`, Chevron `ButtonText`, Fokus `outline: 3px solid Highlight`, Warn-Icon `CanvasText` (Text trägt die Bedeutung), Hover entfällt.
+
+## 25. i18n-Schlüssel
+| Schlüssel | de | en |
+|---|---|---|
+| `settings_title` | Einstellungen | Settings |
+| `settings_summary` | `{n}×` / `{n}×, {mode}` | `{n}×` / `{n}×, {mode}` |
+| `settings_summary_check_mode` | `{n}×, Standardmodus prüfen` (Icon vor „Standardmodus“) | `{n}×, Check default mode` |
+Der Titel bleibt als eigener Text vor der Zusammenfassung; „Standardmodus prüfen“/„Check default mode“ steht nur in der Kopfzeile (Vertrag), nicht im Panel.
+
+## 26. Platz für v0.4 (nur Skizze, kein Code)
+Im Panel kommen unterhalb von `.rooms-mode` weitere Zeilen im **selben** Muster (Label links, natives `<select>` rechts, Mittel/Breit wie 23): Wisch-Modus, Wisch-Intensität, Saugstärke, Abstand je 12 (Zeilen) bzw. 8 (Label-zu-Select, schmal). Gruppen: Wiederholungen/Modus (Auftrag) zuerst, danach Gerätewerte; optional Haarlinie zwischen Gruppen. Die Zusammenfassung wächst dann um Werte; Kürzung bei schmaler Breite regelt der v0.4-Entwurf (Umbruch erlaubt, nicht abschneiden).
+
+## 27. Abweichungen vom DOM-Vertrag und Sichtprüfung
+- **Keine Abweichung** vom DOM-Vertrag. Die Raster-Änderung (23) betrifft nur CSS; Tests prüfen kein Raster.
+- Zusätzlich aus Inkrement 11 in der Sichtprüfung abdecken: (a) Auftrags-Hinweise (`role="alert"`) bleiben außerhalb des Panels sichtbar und stapeln sich nicht mit `.room-error`/`.rooms-mode-error`; Alert-Anzahl im Raumbereich prüfen, Meldung wie 7.5/13 gestaltet (Fehlerfläche, Icon 20, Padding, Radius), kein Layoutsprung; (b) Editorfeld „Auftrags-Helfer (optional)“ direkt über `cleaning_mode_helper` (Reihenfolge wie Abschnitt 17; der Code folgt dem), Label, Hilfetext und Fokus wie 17, hell/dunkel.
+- Offen für die Sichtprüfung: gemessene Kontraste (24), Fokusring innen bei `overflow: clip`, Animation 200 ms und Reduced-Motion, 44-px-Höhe bei 320 px mit umbrechender Zusammenfassung, Start-Taste-Verschiebung ohne weiteren Sprung, Safari/VoiceOver (Ansage „erweitert/reduziert“, `inert` im Panel), Raster bei 480 und 800 px.

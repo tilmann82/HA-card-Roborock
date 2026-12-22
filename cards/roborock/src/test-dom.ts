@@ -51,6 +51,20 @@ export async function settle(card: RoborockCard): Promise<void> {
   }
 }
 
+/**
+ * Opens the collapsed settings area of the room area (AC-128, AC-130) like a user: presses the
+ * toggle button `.rooms .rooms-settings-toggle` when it reports aria-expanded="false". Does nothing
+ * when it is already open. Fails loudly when the toggle does not exist.
+ */
+export async function openSettings(card: RoborockCard): Promise<void> {
+  const root = card.shadowRoot ?? card;
+  const toggle = queryAllDeep(root, ".rooms .rooms-settings-toggle")[0] as HTMLElement | undefined;
+  if (!toggle) throw new Error("test: settings toggle not found");
+  if (toggle.getAttribute("aria-expanded") === "true") return;
+  toggle.click();
+  await settle(card);
+}
+
 export interface Mounted {
   card: RoborockCard;
   root: ParentNode;

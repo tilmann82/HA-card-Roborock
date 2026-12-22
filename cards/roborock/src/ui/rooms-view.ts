@@ -10,7 +10,9 @@ import type {
   StartBlockReason,
 } from "../core/room-selection";
 import type { Room, RoomListModel } from "../core/rooms";
+import { buildSettingsSummary } from "../core/settings-summary";
 import { fill, type Translate } from "../i18n";
+import type { SettingsDisclosureView } from "../settings-disclosure";
 import { alertIcon, chevronDownIcon, chevronUpIcon, infoIcon, spinnerIcon } from "./icons";
 
 /** The default mode picker (AC-121). */
@@ -51,6 +53,8 @@ export interface RoomsViewState {
   mode: ModePickerView;
   /** A hint on the last start (default mode AC-114, sharing the job AC-64/AC-66), already translated. */
   notice: string | null;
+  /** The settings area (AC-128, AC-130): toggle state and whether the panel is taken out of the page. */
+  settings: SettingsDisclosureView;
 }
 
 export interface RoomsViewHandlers {
@@ -60,6 +64,7 @@ export interface RoomsViewHandlers {
   onRepeat: (repeat: RepeatCount) => void;
   onStart: () => void;
   onModeChange: (option: string) => void;
+  onSettingsToggle: () => void;
 }
 
 const SKELETON_WIDTHS = ["w72", "w96", "w84"] as const;
@@ -224,14 +229,16 @@ function modePicker(state: RoomsViewState, t: Translate, onChange: (option: stri
           <p>${t("mode_picker_empty")}</p>
         </div>`
       : nothing;
-  const notice =
-    picker.kind === "unavailable"
-      ? html`<p class="rooms-mode-notice">${infoIcon()}<span>${t("mode_picker_notice")}</span></p>`
-      : nothing;
-  return html`${row}${warning}${empty}${notice}<div class="rooms-mode-error" role="alert">${
+  return html`${row}${warning}${empty}<div class="rooms-mode-error" role="alert">${
     changeFailed ? html`${alertIcon()}<span>${t("mode_picker_error")}</span>` : nothing
   }</div>`;
 }
+
+/** The helper is not available (AC-115): a note below the start button, visible while the settings are closed. */
+const modeNotice = (state: RoomsViewState, t: Translate) =>
+  state.mode.picker.kind === "unavailable"
+    ? html`<p class="rooms-mode-notice">${infoIcon()}<span>${t("mode_picker_notice")}</span></p>`
+    : nothing;
 
 const startButton = (state: RoomsViewState, t: Translate, onStart: () => void) => {
   const locked =
@@ -267,12 +274,55 @@ const startError = (state: RoomsViewState, t: Translate, onReload: () => void) =
         : nothing
   }</div>`;
 
+function summaryText(state: RoomsViewState, t: Translate) {
+  const { repeat, mode } = buildSettingsSummary({
+    repeat: state.repeat,
+    picker: state.mode.picker,
+    labels: state.mode.labels,
+    changeFailed: state.mode.changeFailed,
+  });
+  const count = fill(t("settings_summary"), { n: repeat });
+  switch (mode.kind) {
+    case "none":
+      return count;
+    case "mode":
+      return `${count}, ${mode.label}`;
+    case "check":
+      return html`${`${count},`} <span class="rooms-settings-warning">${alertIcon()}<span>${t("settings_summary_check_mode")}</span></span>`;
+  }
+}
+
+/** The disclosure for the job settings: repeats and default mode; v0.4 adds its rows to the panel. */
+function settingsArea(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {
+  const { open, hidden } = state.settings;
+  const panelId = `${state.idBase}-settings-panel`;
+  return html`<div class="rooms-settings">
+    <button
+      type="button"
+      class="rooms-settings-toggle"
+      aria-expanded=${open ? "true" : "false"}
+      aria-controls=${panelId}
+      @click=${handlers.onSettingsToggle}
+    >
+      <span class="rooms-settings-title">${t("settings_title")}</span>
+      <span class="rooms-settings-summary">${summaryText(state, t)}</span>
+      ${chevronDownIcon()}
+    </button>
+    <div class="rooms-settings-panel" id=${panelId} ?hidden=${hidden} ?inert=${!open}>
+      <div class="rooms-settings-body">
+        ${repeats(state, t, handlers.onRepeat)}
+        ${modePicker(state, t, handlers.onModeChange)}
+      </div>
+    </div>
+  </div>`;
+}
+
 function selectionPanel(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {
   return html`${state.selection.length > 0 ? orderList(state, t, handlers.onMove) : nothing}
-    ${repeats(state, t, handlers.onRepeat)}
-    ${modePicker(state, t, handlers.onModeChange)}
+    ${settingsArea(state, t, handlers)}
     ${startButton(state, t, handlers.onStart)}
-    ${startError(state, t, handlers.onReload)}`;
+    ${startError(state, t, handlers.onReload)}
+    ${modeNotice(state, t)}`;
 }
 
 function body(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {

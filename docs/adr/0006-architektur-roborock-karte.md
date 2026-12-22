@@ -775,6 +775,12 @@ einen zusammenklappbaren Bereich „Einstellungen“, standardmäßig zu, mit Zu
 der Auf-/Zu-Zustand wird je Gerät im Browser gemerkt (Spec AC-128 bis AC-133). Das ist eine UI-Änderung
 ohne neue Daten- oder Aufrufwege. Neu ist nur das Speichern einer Ansichtspräferenz.
 
+*Stand nach Review (2026-12-22):* Die Speicherfunktion greift direkt auf `globalThis.localStorage` zu
+(statt ein `Storage | undefined` zu injizieren); die Tests ersetzen den Speicher global. Der E2E-Fall
+(Bereich aufklappen, Seite neu laden, Bereich bleibt offen) und die Raumreinigungs-E2E (Räume laden,
+auswählen, Start, Helfer, Standardmodus) sind für das Release v0.3 als eigenes Inkrement „E2E v0.3“
+vorgesehen, nicht Teil von 10c.
+
 ### Optionen für den Auf-/Zu-Zustand
 
 - **A: Nur im Speicher der Komponente.** Einfachst, aber nach jedem Neuladen wieder zu; widerspricht dem

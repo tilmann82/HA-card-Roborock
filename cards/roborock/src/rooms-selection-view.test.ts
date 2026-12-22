@@ -10,7 +10,15 @@ import {
   SPIKE_ROOMS,
   sendCommandCalls,
 } from "./rooms-fixtures";
-import { byRole, deepText, filledAlerts, mountCard, queryAllDeep, settle } from "./test-dom";
+import {
+  byRole,
+  deepText,
+  filledAlerts,
+  mountCard,
+  openSettings,
+  queryAllDeep,
+  settle,
+} from "./test-dom";
 
 /*
  * DOM contract assumed by these tests (increment 10; the ui-designer may refine the look, not the
@@ -41,6 +49,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  localStorage.clear();
   document.body.innerHTML = "";
 });
 
@@ -123,6 +132,8 @@ async function select(card: CardRef, root: ParentNode, ...names: string[]): Prom
 }
 
 async function click(card: CardRef, el: HTMLElement | undefined): Promise<void> {
+  // The repeats live in the collapsed settings area (AC-128): open it like a user would.
+  if (el?.getAttribute("role") === "radio") await openSettings(card);
   el?.click();
   await flush(card);
 }

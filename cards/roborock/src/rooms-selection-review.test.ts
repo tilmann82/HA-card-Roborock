@@ -9,7 +9,7 @@ import {
   SPIKE_ROOMS,
   sendCommandCalls,
 } from "./rooms-fixtures";
-import { byRole, deepText, mountCard, queryAllDeep, settle } from "./test-dom";
+import { byRole, deepText, mountCard, openSettings, queryAllDeep, settle } from "./test-dom";
 
 /*
  * Review findings of increment 10 (AC-37 focus, AC-124, AC-125, AC-126, AC-36, AC-41, AC-117).
@@ -35,6 +35,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  localStorage.clear();
   document.body.innerHTML = "";
 });
 
@@ -125,6 +126,8 @@ async function select(card: CardRef, root: ParentNode, ...names: string[]): Prom
 }
 
 async function click(card: CardRef, el: HTMLElement | undefined): Promise<void> {
+  // The repeats live in the collapsed settings area (AC-128): open it like a user would.
+  if (el?.getAttribute("role") === "radio") await openSettings(card);
   el?.click();
   await flush(card);
 }
@@ -376,7 +379,8 @@ describe("lock while the start call is pending (AC-125)", () => {
   });
 
   it("AC-125: marks every repeat radio aria-disabled while the call is pending", async () => {
-    const { root } = await pendingStart();
+    const { root, card } = await pendingStart();
+    await openSettings(card);
     expect(radios(root).map((r) => ariaDisabled(r))).toEqual(["true", "true", "true"]);
   });
 
@@ -401,6 +405,7 @@ describe("lock while the start call is pending (AC-125)", () => {
 
   it("AC-125: ignores repeat keys while the call is pending", async () => {
     const { root, card } = await pendingStart();
+    await openSettings(card);
     radio(root, 1)?.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
     await flush(card);
     expect(checkedRepeat(root)).toEqual(["1"]);

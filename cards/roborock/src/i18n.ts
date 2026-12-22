@@ -55,6 +55,9 @@ const TEXTS = {
     rooms_start_error_title: "Room cleaning could not be started",
     rooms_start_error_hint:
       "Check the connection to the robot. If you changed rooms in the Roborock app, reload them.",
+    settings_title: "Settings",
+    settings_summary: "{n}×",
+    settings_summary_check_mode: "Check default mode",
     mode_picker_label: "Default cleaning mode",
     mode_picker_unavailable_value: "“{value}” is not available on the device",
     mode_picker_empty: "Match the helper's options to the options of the cleaning mode.",
@@ -123,6 +126,9 @@ const TEXTS = {
     rooms_start_error_title: "Raumreinigung konnte nicht gestartet werden",
     rooms_start_error_hint:
       "Prüfe die Verbindung zum Roboter. Falls du Räume in der Roborock-App geändert hast, lade sie neu.",
+    settings_title: "Einstellungen",
+    settings_summary: "{n}×",
+    settings_summary_check_mode: "Standardmodus prüfen",
     mode_picker_label: "Standard-Reinigungsmodus",
     mode_picker_unavailable_value: "„{value}“ ist am Gerät nicht verfügbar",
     mode_picker_empty: "Passe die Optionen des Helfers an die Optionen des Reinigungsmodus an.",
