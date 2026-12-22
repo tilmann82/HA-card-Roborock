@@ -53,6 +53,8 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
   Dashboards.
 - **v0.2 Karte:** Anzeige des von HA erzeugten Kartenbilds (inkl. darin gezeichneter Roboterposition),
   Wechsel der ausgewählten Karte, Anzeige des aktuellen Raums.
+  Nachtrag **v0.2.2:** automatischer Zuschnitt des vollständig transparenten Bildrandes und an das
+  zugeschnittene Bild angepasstes Seitenverhältnis der Bildfläche (AC-92 bis AC-101).
 - **v0.3 Raumreinigung:** Raumliste/Chips neben dem Kartenbild (kein Tippen aufs Bild), Mehrfachauswahl,
   Reihenfolge, Wiederholungen, Start der Roborock-Segmentreinigung. Dazu die **Auftragsanzeige**
   (AC-62 ff.): Plan des laufenden Auftrags in Reihenfolge, Status je Raum (offen, läuft, erledigt),
@@ -78,6 +80,8 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
   Offene Punkte).
 - Unterstützung anderer Integrationen als der Core-Roborock-Integration (z. B. Xiaomi Miio, Forks).
 - Mehrere Roboter in einer Karteninstanz (je Roboter eine Karte).
+- Zum Zuschnitt (v0.2.2): Zoomen, Verschieben oder Drehen des Kartenbilds, manuell einstellbarer
+  Ausschnitt oder Konfigurationsoption dafür, Bearbeiten oder Speichern des Bildes.
 
 ## Daten & Schnittstellen
 
@@ -440,6 +444,74 @@ betreffen nur Teilbereiche (Kartenbild bzw. Auftragsanzeige), während die übri
   „Pause“, wenn sie bedienbar ist, sonst „Start“, sonst keine Taste. (Nachtrag: bisher als Annahme im Code
   umgesetzt, vom Nutzer als Spezifikation bestätigt; am echten Gerät in der Abnahme zu prüfen.)
 
+### v0.2.2 Ergänzung: Zuschnitt des Kartenbilds
+
+Anlass: Echtbetrieb v0.2.0 (Nutzer-Screenshot). Das Kartenbild der Integration hat einen vollständig
+transparenten Rand; der hochformatige Grundriss füllt die Bildfläche mit festem Seitenverhältnis
+(4/3, 3/2, 2/1 je Größenklasse) nur zu etwa 63 % der Höhe. Entscheidung des Nutzers: automatischer
+Zuschnitt in v0.2.2.
+
+Begriffe: **Inhaltsbereich** = kleinstes achsenparalleles Rechteck, das alle nicht vollständig
+transparenten Bildpunkte (Deckkraft > 0) des Bildes enthält. **Ausschnitt** = Inhaltsbereich zuzüglich
+Sicherheitsrand, auf die Bildgrenzen begrenzt. **Bildfläche** = die Fläche des Kartenbilds in der Karte
+(bisher mit festem Seitenverhältnis). **Verhältnis** = Breite geteilt durch Höhe. **Standardverhältnis** =
+das bisherige feste Verhältnis der jeweiligen Größenklasse (Stand v0.2.1).
+
+- **AC-92:** Given ein geladenes Kartenbild mit vollständig transparentem Rand, When der Ausschnitt
+  berechnet ist, Then zeigt die Bildfläche genau den Ausschnitt: den Inhaltsbereich, links und rechts um
+  je 2 % der Bildbreite, oben und unten um je 2 % der Bildhöhe erweitert und auf die Bildgrenzen
+  begrenzt; kein nicht vollständig transparenter Bildpunkt liegt außerhalb der Anzeige.
+- **AC-93:** Given ein Ausschnitt wird angezeigt, When die Karte das Bild darstellt, Then bleiben
+  Bildquelle und Bildinhalt unverändert: Die Karte erzeugt, schreibt oder speichert kein verändertes Bild
+  und keinen Ausschnitt (weder in HA noch dauerhaft im Browser); der Zuschnitt wirkt nur in der Anzeige.
+- **AC-94:** Given ein berechneter Ausschnitt mit Verhältnis r, When die Bildfläche dargestellt wird, Then
+  hat sie das Verhältnis r, begrenzt auf den Bereich 1/2 bis 2/1 (r < 1/2 ergibt 1/2, r > 2/1 ergibt 2/1);
+  der Ausschnitt erscheint vollständig, unverzerrt und zentriert, bei Begrenzung mit Leerfläche an zwei
+  gegenüberliegenden Seiten. Die Bildfläche nutzt weiterhin die volle verfügbare Breite.
+- **AC-95:** Given ein Container unter 800 px Breite, When die Bildfläche nach AC-94 höher wäre als 60 %
+  der Höhe des sichtbaren Browserfensters, Then ist ihre Höhe auf diesen Wert begrenzt und der Ausschnitt
+  bleibt vollständig, unverzerrt und zentriert sichtbar; Given ein Container ab 800 px Breite, Then gilt
+  unverändert die bestehende Höchsthöhe der Bildfläche von 360 px.
+- **AC-96:** Given das Kartenbild lädt oder sein Ausschnitt ist noch nicht berechnet und es wurde noch
+  kein Bild angezeigt, When die Karte angezeigt wird, Then zeigt die Bildfläche den Ladezustand nach AC-26
+  im Standardverhältnis, und das Bild erscheint erst zusammen mit seinem Ausschnitt und dem daraus
+  folgenden Verhältnis (kein sichtbarer Zwischenschritt „ungeschnittenes Bild, dann Ausschnitt").
+- **AC-97:** Given der Ausschnitt kann nicht ermittelt werden (Bildpunkte nicht lesbar, Bild ohne einen
+  einzigen nicht vollständig transparenten Bildpunkt oder sonstiger Fehler bei der Berechnung), When das
+  Bild geladen ist, Then zeigt die Karte das vollständige Bild wie in v0.2.1 (Standardverhältnis,
+  unverzerrt, zentriert), ohne Fehlermeldung, ohne Absturz, und die übrige Karte bleibt bedienbar.
+- **AC-98:** Given ein Bild mit Ausschnitt wird in einer Bildfläche mit Verhältnis R angezeigt, When ein
+  Folgebild derselben Karte (neuer Zustand der Image-Entität, z. B. neues `last_updated`) geladen ist,
+  Then wird der Ausschnitt für das Folgebild neu berechnet; weicht dessen begrenztes Verhältnis um
+  höchstens 10 % (relativ zu R) ab, behält die Bildfläche R und zeigt den neuen Ausschnitt darin
+  unverzerrt und zentriert; erst bei größerer Abweichung übernimmt sie das neue Verhältnis. Bis zur
+  fertigen Berechnung bleibt das vorige Bild mit seinem Ausschnitt sichtbar (kein Rückfall auf den
+  Ladezustand).
+- **AC-99:** Given die ausgewählte Karte wechselt (Bild einer anderen Image-Entität bzw. anderer Karte),
+  When das neue Bild und sein Ausschnitt bereit sind, Then übernimmt die Bildfläche das Verhältnis des
+  neuen Ausschnitts ohne Schwelle nach AC-98 (Grenzen nach AC-94/95 gelten weiter).
+- **AC-100:** Given ein neuer Zustand der Image-Entität, When die Karte Bild und Ausschnitt darstellt,
+  Then entsteht für den Zuschnitt keine zusätzliche Netzwerkanfrage: Das Bild wird nicht häufiger
+  angefordert als in v0.2.1 ohne Zuschnitt, und AC-32 gilt unverändert.
+- **AC-101:** Given ein zugeschnittenes Bild oder ein Bild im Rückfall nach AC-97, When die Karte
+  angezeigt wird, Then sind Alternativtext, Rollen und ARIA-Attribute des Kartenbilds dieselben wie in
+  v0.2.1, der Zuschnitt fügt keine fokussierbaren Elemente hinzu, und ein Wechsel des Verhältnisses der
+  Bildfläche erfolgt ohne Animation.
+- **Annahmen zu AC-92 bis AC-101 (Arbeitsstand, vom Nutzer nicht einzeln bestätigt):**
+  Grenzwerte: Sicherheitsrand 2 % je Kantenlänge, Verhältnis zwischen 1/2 und 2/1, Höhenbegrenzung unter
+  800 px Containerbreite auf 60 % der Höhe des sichtbaren Browserfensters (Ziel: Auf dem Handy bleiben
+  Status und Steuertasten bei einer oben platzierten Karte ohne Scrollen erreichbar), Schwelle für
+  Folgebilder 10 %. „Vollständig transparent" heißt Deckkraft 0; halbtransparente Bildpunkte (z. B.
+  Kantenglättung) zählen zum Inhalt. Der Zuschnitt wird je Bild neu berechnet; verglichen wird stets mit
+  dem aktuell angezeigten Verhältnis R, sodass sich kleine Abweichungen nicht unbemerkt aufsummieren.
+  Schlägt der Zuschnitt bei einem Folgebild fehl, während bereits ein Ausschnitt angezeigt wurde, behält
+  die Bildfläche R und zeigt das vollständige Folgebild unverzerrt darin (kein Sprung auf das
+  Standardverhältnis). Der erste Übergang vom Ladezustand (Standardverhältnis) zum zugeschnittenen Bild
+  darf die Höhe der Bildfläche einmalig ändern; das gilt als Wechsel vom Lade- zum Inhaltszustand, nicht
+  als Layoutsprung im Sinne von AC-26. Leer-, Fehler- und Nicht-verfügbar-Zustände (AC-27) behalten das
+  Standardverhältnis. Die Berechnung darf die Bedienung nicht spürbar blockieren (Richtwert: höchstens
+  50 ms je Bild auf einem Mittelklasse-Handy); das Verfahren legt der Architect fest.
+
 ## Randfälle & Fehlerverhalten
 
 - Gerät hat keine Dock-Entitäten (anderes Modell): Dock-Bereiche entfallen ohne Fehlermeldung.
@@ -460,6 +532,17 @@ betreffen nur Teilbereiche (Kartenbild bzw. Auftragsanzeige), während die übri
   eindeutiger Übereinstimmung, sonst Behandlung wie AC-74.
 - Sprache: Zustände und Optionen werden über die HA-Übersetzungen lokalisiert; fehlt eine Übersetzung,
   wird der Rohwert lesbar angezeigt.
+- Kartenbild ohne transparenten Rand (Inhalt reicht bis an die Kanten): Ausschnitt = ganzes Bild,
+  Verhältnis = Bildverhältnis, begrenzt nach AC-94/95.
+- Kartenbild vollständig transparent oder Bildpunkte nicht lesbar: Rückfall auf die Anzeige wie in
+  v0.2.1 (AC-97).
+- Sehr schmaler oder sehr flacher Grundriss (Verhältnis außerhalb 1/2 bis 2/1): Bildfläche an der Grenze,
+  Ausschnitt vollständig mit Leerfläche an zwei Seiten (AC-94).
+- Roboter oder Ladestation am Rand des Grundrisses bzw. außerhalb: Sie sind Teil des Inhaltsbereichs und
+  werden nie abgeschnitten (AC-92); der Ausschnitt kann dadurch zwischen Folgebildern leicht schwanken,
+  die Bildfläche bleibt nach AC-98 ruhig.
+- Feste Kartenhöhe aus dem Abschnitts-Raster: Der Ausschnitt bleibt vollständig und unverzerrt im
+  verfügbaren Platz sichtbar (Annahme; Umsetzung klärt der Architect).
 
 ## Nicht-funktionale Anforderungen
 
@@ -511,6 +594,13 @@ betreffen nur Teilbereiche (Kartenbild bzw. Auftragsanzeige), während die übri
   Fremdstarts gilt der Rückfall ohne „Nächster"; Status je Raum nur offen/läuft/erledigt plus
   Gesamtfortschritt.
 - **Bestätigt:** Ladezustand der Karte mit Wechsel auf „Nicht verfügbar" nach 10 Sekunden (AC-88/89).
+- **Bestätigt:** Automatischer Zuschnitt des transparenten Kartenbildrandes in v0.2.2 (AC-92 bis AC-101).
+- **Annahme:** Grenzwerte des Zuschnitts (2 % Sicherheitsrand, Verhältnis 1/2 bis 2/1, Höhenbegrenzung
+  60 % der Fensterhöhe unter 800 px Containerbreite, Schwelle 10 % für Folgebilder) und das Verhalten im
+  Rückfall sind Arbeitsstand; Details siehe Annahmen zu AC-92 bis AC-101. Prüfung am echten Gerät in der
+  Abnahme (Referenz: Nutzer-Screenshot v0.2.0).
+- **Annahme:** Die Bildpunkte des Kartenbilds sind für die Karte lesbar, weil das Bild von derselben
+  HA-Instanz kommt; ist das nicht der Fall (z. B. abweichender Ursprung), greift AC-97.
 - **Annahme:** Ein Text-Helfer hat eine begrenzte Länge (in HA höchstens 255 Zeichen); bei vielen Räumen
   reicht sie ggf. nicht (AC-64). Die kompakte Darstellung des Auftrags klärt der Architect.
 - **Annahme:** Ein Lauf beginnt mit dem Wechsel in einen reinigenden Zustand; ein Plan gehört zum Lauf,

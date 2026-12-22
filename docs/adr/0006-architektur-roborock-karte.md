@@ -459,6 +459,9 @@ Jedes Inkrement durchläuft `/tdd` und `/spec-review`. Release-Grenzen sind fett
      verhält sich ein `unavailable`-Select?
    - Mehrdeutigkeit „Karte 1“ vs. „<Gerät> Map 1“: Der ADR enthält keine Vorrangregel.
 
+   **v0.2.2 Zuschnitt des Kartenbilds (AC-92 bis AC-101):** Entscheidungen und Inkremente 8b bis 8d in
+   ADR 0007 (`docs/adr/0007-zuschnitt-kartenbild.md`).
+
 **v0.3 Raumreinigung** (nach dem Nachtrag G-1 und G-3)
 9. Räume laden (`get_maps`), Chips, Leerzustand, Neu laden, Kartenwechsel, Flag SEND_COMMAND (AC-33
    bis AC-35, AC-40).
