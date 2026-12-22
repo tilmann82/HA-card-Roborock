@@ -25,6 +25,19 @@
           "selected_map": "select.robert_kartenwahl",
           "current_room": "sensor.robert_raum"
         }
+      },
+      {
+        "type": "custom:roborock-card",
+        "entity": "vacuum.robert",
+        "entities": {
+          "status": "sensor.robert_status",
+          "battery": "sensor.robert_akku",
+          "progress": "sensor.robert_fortschritt",
+          "error": "sensor.robert_fehler",
+          "map_image": "image.robert_karte_rand",
+          "selected_map": "select.robert_kartenwahl",
+          "current_room": "sensor.robert_raum"
+        }
       }
     ]
   },

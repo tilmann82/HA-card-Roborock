@@ -16,6 +16,8 @@ import {
   test,
 } from "@factory/ha-e2e";
 
+import { hideSecondaryCards } from "./second-card";
+
 type Page = Parameters<typeof analyzeContrast>[0];
 type Locator = ReturnType<Page["locator"]>;
 
@@ -212,6 +214,7 @@ test.describe("browser color scheme: light", () => {
   }) => {
     await openView("karten");
     await expect(haPage.locator(cardConfig.element).first()).toBeVisible();
+    await hideSecondaryCards(haPage, cardConfig.element);
 
     const results = await analyzeContrast(haPage, cardConfig.element);
 
@@ -229,6 +232,7 @@ test.describe("browser color scheme: dark", () => {
   }) => {
     await openView("karten");
     await expect(haPage.locator(cardConfig.element).first()).toBeVisible();
+    await hideSecondaryCards(haPage, cardConfig.element);
 
     const results = await analyzeContrast(haPage, cardConfig.element);
 

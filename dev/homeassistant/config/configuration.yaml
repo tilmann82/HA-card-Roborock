@@ -104,6 +104,11 @@ template:
         url: >-
           http://127.0.0.1:8123/local/robert-map-{{ 'cleaning' if is_state('input_select.robert_zustand', 'cleaning') else 'idle' }}.svg
         verify_ssl: false
+      # Kartenbild mit großem transparentem Rand (E2E, AC-92 bis AC-95, AC-100): feste URL, kein Zustandsbezug.
+      - name: "Robert Karte Rand"
+        unique_id: robert_map_image_margin
+        url: http://127.0.0.1:8123/local/robert-map-margin.svg
+        verify_ssl: false
   # Template-Staubsauger vacuum.robert: Zustand aus input_select.robert_zustand; die Dienste
   # setzen den Zustand. Die unterstützten Funktionen (Start, Pause, Stop, Zum Dock) ergeben sich
   # aus den definierten Aktionen.

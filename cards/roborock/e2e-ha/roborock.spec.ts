@@ -5,6 +5,7 @@ import {
   expect,
   test,
 } from "@factory/ha-e2e";
+import { hideSecondaryCards } from "./second-card";
 
 // Roborock checks against the real HA test instance (`pnpm test:ha`). The instance provides the
 // template vacuum `vacuum.robert` and template sensors (dev/homeassistant/config/configuration.yaml);
@@ -281,6 +282,7 @@ for (const scheme of COLOR_SCHEMES) {
         await expect(haPage.locator(cardConfig.element).first()).toContainText(
           new RegExp(option, "i"),
         );
+        await hideSecondaryCards(haPage, cardConfig.element);
 
         const results = await analyzeContrast(haPage, cardConfig.element);
 
@@ -601,6 +603,169 @@ test.describe("map select and current room", () => {
 
     await chooseSource(ha, ROOM_SOURCE, "unknown");
     await expect(card).not.toContainText(/Aktueller Raum/);
+  });
+});
+
+// AC-92 to AC-95, AC-100: map crop. The second card of the dashboard shows `image.robert_karte_rand`
+// (www/robert-map-margin.svg, 400x800): opaque content of 120x400 at (140, 200), the rest transparent.
+// The crop stretches the img inside `.map`, so the content rectangle is derived from the img bounding
+// box with these known fractions and compared with the frame (`.map`) bounding box.
+
+const MARGIN_IMAGE = "image.robert_karte_rand";
+const MARGIN_SRC = /\/api\/image_proxy\/image\.robert_karte_rand/;
+const CONTENT = { x: 140 / 400, y: 200 / 800, w: 120 / 400, h: 400 / 800 };
+const MOBILE_HEIGHT = 844;
+
+type Box = { x: number; y: number; width: number; height: number };
+
+interface CropMeasure {
+  frame: Box;
+  img: Box;
+  content: Box;
+  fill: number;
+}
+
+function marginCard(page: Page, element: string) {
+  return page.locator(element).nth(1);
+}
+
+async function measureCrop(page: Page, element: string): Promise<CropMeasure | null> {
+  const card = marginCard(page, element);
+  const frame = await card.locator(".map").boundingBox();
+  const img = await card.locator(".map img").boundingBox();
+  if (!frame || !img) return null;
+  const content = {
+    x: img.x + img.width * CONTENT.x,
+    y: img.y + img.height * CONTENT.y,
+    width: img.width * CONTENT.w,
+    height: img.height * CONTENT.h,
+  };
+  return {
+    frame,
+    img,
+    content,
+    fill: Math.max(content.width / frame.width, content.height / frame.height),
+  };
+}
+
+/** Waits until the crop is applied (the content fills the frame in the limiting axis) and returns it. */
+async function cropped(page: Page, element: string): Promise<CropMeasure> {
+  await expect
+    .poll(async () => (await measureCrop(page, element))?.fill ?? 0, {
+      message: "the crop must enlarge the content inside the frame",
+    })
+    .toBeGreaterThan(0.85);
+  const measured = await measureCrop(page, element);
+  if (!measured) throw new Error("map frame or image not found");
+  return measured;
+}
+
+test.describe("map crop", () => {
+  test.beforeEach(async ({ ha }) => {
+    // The template configuration is loaded through the HA API (the container keeps running).
+    await ha.rest("POST", "/api/services/template/reload", {});
+    await expect
+      .poll(async () => (await ha.rest("GET", `/api/states/${MARGIN_IMAGE}`)).status)
+      .toBe(200);
+  });
+
+  test("AC-92/94 fill: the content fills the frame in the limiting axis, fully inside, undistorted and centered", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    await haPage.setViewportSize({ width: 600, height: 900 });
+    await openView("karten");
+    await marginCard(haPage, cardConfig.element).scrollIntoViewIfNeeded();
+
+    const { frame, img, content, fill } = await cropped(haPage, cardConfig.element);
+
+    expect(fill).toBeGreaterThanOrEqual(0.85);
+    const tolerance = 1.5;
+    expect(content.x).toBeGreaterThanOrEqual(frame.x - tolerance);
+    expect(content.y).toBeGreaterThanOrEqual(frame.y - tolerance);
+    expect(content.x + content.width).toBeLessThanOrEqual(frame.x + frame.width + tolerance);
+    expect(content.y + content.height).toBeLessThanOrEqual(frame.y + frame.height + tolerance);
+    // Undistorted: the shown image keeps the ratio 400:800 of the file.
+    expect(img.width / img.height).toBeCloseTo(0.5, 2);
+    // Centered: the content center is the frame center.
+    expect(content.x + content.width / 2).toBeCloseTo(frame.x + frame.width / 2, -0.5);
+    expect(content.y + content.height / 2).toBeCloseTo(frame.y + frame.height / 2, -0.5);
+  });
+
+  test("AC-93/100 same image: the img element and its src stay, there is exactly one image request", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const requests: string[] = [];
+    haPage.on("request", (request) => {
+      if (MARGIN_SRC.test(request.url())) requests.push(request.url());
+    });
+    await openView("karten");
+    const image = marginCard(haPage, cardConfig.element).locator(".map img");
+    await expect(image).toHaveAttribute("src", MARGIN_SRC);
+    const handle = await image.elementHandle();
+    const srcBefore = await image.getAttribute("src");
+
+    await cropped(haPage, cardConfig.element);
+
+    expect(await handle?.evaluate((el) => el.isConnected)).toBe(true);
+    expect(await image.getAttribute("src")).toBe(srcBefore);
+    expect(srcBefore, "the card must not replace the source by a derived image").not.toMatch(
+      /^(blob|data):/,
+    );
+    // The image is requested by the browser for the img; a canvas read must not fetch it again.
+    expect(requests).toHaveLength(1);
+  });
+
+  test("AC-95 mobile: below 800 px the frame is at most 60 % of the viewport height and shows the whole content", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    await haPage.setViewportSize({ width: 390, height: MOBILE_HEIGHT });
+    await openView("karten");
+    await marginCard(haPage, cardConfig.element).scrollIntoViewIfNeeded();
+
+    const { frame, content } = await cropped(haPage, cardConfig.element);
+
+    const limit = 0.6 * MOBILE_HEIGHT;
+    expect(frame.height).toBeLessThanOrEqual(limit + 1);
+    // The frame at ratio 1:2 would be far higher, so the limit must really be reached.
+    expect(frame.height).toBeGreaterThanOrEqual(limit - 2);
+    expect(content.y).toBeGreaterThanOrEqual(frame.y - 1.5);
+    expect(content.y + content.height).toBeLessThanOrEqual(frame.y + frame.height + 1.5);
+  });
+
+  test("AC-95 wide: from 800 px card width the frame stays at most 360 px high", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    await haPage.setViewportSize({ width: 1500, height: 900 });
+    await openView("karten");
+    await marginCard(haPage, cardConfig.element).scrollIntoViewIfNeeded();
+    // The sections view caps its section at four columns (about 500 px) whatever the viewport, so the
+    // grid item of the card is widened directly; the card then really sees a width above 800 px.
+    await marginCard(haPage, cardConfig.element).evaluate((host) => {
+      const item = host.closest("hui-card")?.parentElement;
+      if (item) item.style.width = "900px";
+    });
+    await expect
+      .poll(async () => (await marginCard(haPage, cardConfig.element).boundingBox())?.width ?? 0)
+      .toBeGreaterThanOrEqual(800);
+
+    const { frame, content } = await cropped(haPage, cardConfig.element);
+
+    // The wide viewport must really produce a wide card, else the 360 px limit is not tested.
+    expect(
+      (await marginCard(haPage, cardConfig.element).locator("ha-card").boundingBox())?.width ?? 0,
+    ).toBeGreaterThanOrEqual(800);
+    expect(frame.height).toBeLessThanOrEqual(361);
+    expect(frame.height).toBeGreaterThanOrEqual(359);
+    expect(content.y).toBeGreaterThanOrEqual(frame.y - 1.5);
+    expect(content.y + content.height).toBeLessThanOrEqual(frame.y + frame.height + 1.5);
   });
 });
 
