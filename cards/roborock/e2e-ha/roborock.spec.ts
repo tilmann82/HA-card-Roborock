@@ -537,6 +537,8 @@ test.describe("map select and current room", () => {
     // The template reload recreates the template entities (the REST service call returns after the
     // reload). Only afterwards are the sources reset, and the poll waits for a state that holds
     // only once the recreated template entities have rendered the reset sources.
+    // input_select.reload makes the sources exist even in an instance started before they were added.
+    await ha.rest("POST", "/api/services/input_select/reload", {});
     await ha.rest("POST", "/api/services/template/reload", {});
     await chooseSource(ha, MAP_SOURCE, "Erdgeschoss");
     await chooseSource(ha, ROOM_SOURCE, "Küche");
