@@ -575,7 +575,8 @@ rechten Quadratkante 60 px nach rechts reicht (bis x = 860). Inhaltsbereich: x =
   höchstens halb so groß wie die Zackenschwelle ist, und für Grundrisskanten, deren Füllung mindestens
   doppelt so groß ist, weicht jede Kante des Kernbereichs um höchstens k Bildpunkte (eine Abtastzelle)
   vom Ergebnis in voller Auflösung ab, und zwar nur nach außen (nie wird mehr abgeschnitten als in voller
-  Auflösung).
+  Auflösung). An einer Kappungskante gilt eine Toleranz von bis zu 2k Bildpunkten nach außen; verbindlich
+  bleibt, dass nie mehr abgeschnitten wird als bei voller Auflösung.
 - **AC-108:** Given am äußeren Ende eines Ausläufers liegt ein gezeichnetes Symbol (z. B. Roboter oder
   Ladestation), dessen Spalten bzw. Zeilen die Zackenschwelle erreichen, When der Ausschnitt berechnet
   ist, Then endet das Entfernen am Symbol: Symbol und Ausläufer zwischen Symbol und Grundriss bleiben

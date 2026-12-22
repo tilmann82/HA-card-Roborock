@@ -4,7 +4,7 @@ import { validateConfig } from "./config";
 import { type ActionId, buildControls, type ControlsModel } from "./core/actions";
 import {
   type Crop,
-  contentBounds,
+  coreBounds,
   cropFromBounds,
   type FrameState,
   INITIAL_FRAME,
@@ -285,7 +285,7 @@ export class RoborockCard extends LitElement {
   private readonly onMapLoad = (event: Event): void => {
     const sample =
       event.currentTarget instanceof HTMLImageElement ? readAlpha(event.currentTarget) : null;
-    const bounds = sample && contentBounds(sample);
+    const bounds = sample && coreBounds(sample);
     this.crop = sample && bounds ? cropFromBounds(bounds, sample.width, sample.height) : null;
     if (this.mapEntity !== null) {
       this.frame = nextFrame(this.frame, {

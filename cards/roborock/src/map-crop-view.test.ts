@@ -122,6 +122,40 @@ describe("map crop view: measuring on load (AC-92, AC-96)", () => {
   });
 });
 
+describe("map crop view: thin spurs are ignored (AC-102, AC-109)", () => {
+  /** Square content 56 x 56 at (10, 20) plus a 1 px high, 6 px long spur to the right (y = 40). */
+  function withSpur(): AlphaSample {
+    const s = sample(SQUARE);
+    for (let x = 66; x < 72; x++) s.data[(40 * s.width + x) * 4 + 3] = 255;
+    return s;
+  }
+
+  it("AC-102: crops to the core without the spur (width 0.6 instead of 0.66)", async () => {
+    const { card, root } = await mountCard(hassForMap());
+
+    await loadImage(card, root, withSpur());
+
+    expect(num(root, "--rc-crop-w")).toBeCloseTo(0.6, 5);
+    expect(num(root, "--rc-crop-r")).toBeCloseTo(1, 5);
+  });
+
+  it("AC-109: derives the frame ratio from the core, not from the spur", async () => {
+    const { card, root } = await mountCard(hassForMap());
+
+    await loadImage(card, root, withSpur());
+
+    expect(num(root, "--rc-frame-ratio")).toBeCloseTo(1, 5);
+  });
+
+  it("AC-109: measures the pixels only once", async () => {
+    const { card, root } = await mountCard(hassForMap());
+
+    await loadImage(card, root, withSpur());
+
+    expect(readAlphaMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("map crop view: fallback (AC-97)", () => {
   it("AC-97: shows the full image without crop properties when the pixels are not readable", async () => {
     const { card, root } = await mountCard(hassForMap());
@@ -304,6 +338,58 @@ describe("map crop view: follow-up images (AC-98)", () => {
 
     expect(mapImage(root)).toBe(img);
     expect(readAlphaMock.mock.calls.at(-1)?.[0]).toBe(img);
+  });
+});
+
+describe("map crop view: spurs in follow-up images (AC-98, AC-102, AC-109)", () => {
+  /** Square 56 x 56 plus a spur to the right, `len` px long and `thick` px high, starting at y = 40. */
+  function withSpurOf(len: number, thick: number): AlphaSample {
+    const s = sample(SQUARE);
+    for (let y = 40; y < 40 + thick; y++) {
+      for (let x = 66; x < 66 + len; x++) s.data[(y * s.width + x) * 4 + 3] = 255;
+    }
+    return s;
+  }
+
+  async function shownSquare() {
+    const hass = hassForMap();
+    const mounted = await mountCard(hass);
+    await loadImage(mounted.card, mounted.root, sample(SQUARE));
+    await mounted.update(withMapState(hass, MAP_STATE_2));
+    return mounted;
+  }
+
+  it("AC-102: a follow-up spur below the 2 % threshold neither widens the crop nor the frame", async () => {
+    const { card, root } = await shownSquare();
+
+    await loadImage(card, root, withSpurOf(6, 1));
+
+    expect(num(root, "--rc-crop-w")).toBeCloseTo(0.6, 5);
+    expect(num(root, "--rc-frame-ratio")).toBeCloseTo(1, 5);
+  });
+
+  it("AC-102: a follow-up spur above the 2 % threshold widens the crop", async () => {
+    const { card, root } = await shownSquare();
+
+    await loadImage(card, root, withSpurOf(3, 2));
+
+    expect(num(root, "--rc-crop-w")).toBeCloseTo(0.63, 5);
+  });
+
+  it("AC-98: keeps the frame ratio when a spur above the threshold changes the ratio by less than 10 %", async () => {
+    const { card, root } = await shownSquare();
+
+    await loadImage(card, root, withSpurOf(3, 2));
+
+    expect(num(root, "--rc-frame-ratio")).toBeCloseTo(1, 5);
+  });
+
+  it("AC-98: takes the new frame ratio when a spur above the threshold changes it by 10 % or more", async () => {
+    const { card, root } = await shownSquare();
+
+    await loadImage(card, root, withSpurOf(12, 2));
+
+    expect(num(root, "--rc-frame-ratio")).toBeCloseTo(1.2, 5);
   });
 });
 
