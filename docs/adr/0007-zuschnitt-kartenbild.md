@@ -1,8 +1,13 @@
-# ADR 0007: Zuschnitt des Kartenbilds (v0.2.2)
+# ADR 0007: Zuschnitt des Kartenbilds (v0.2.2, Nachtrag v0.2.3)
 
-- **Status:** Vorgeschlagen
+- **Status:** Entscheidungen 1 bis 3: umgesetzt mit v0.2.2, gelten unverändert weiter. Nachtrag v0.2.3
+  (Entscheidungen 4 bis 6): Vorgeschlagen.
 - **Datum:** 2026-12-22
+- **Änderungsvermerk:** 2026-12-22, Nachtrag „Ausläufer-Erkennung (v0.2.3)“ am Ende ergänzt. Die
+  Abschnitte bis „Umsetzungsreihenfolge“ sind inhaltlich unverändert. Wo der Nachtrag sie ergänzt, steht es
+  im Nachtrag.
 - **Spec:** docs/specs/roborock-card.md, Abschnitt „v0.2.2 Ergänzung: Zuschnitt des Kartenbilds“ (AC-92 bis AC-101)
+  und Abschnitt „v0.2.3 Ergänzung: Dünne Ausläufer am Rand des Grundrisses“ (AC-102 bis AC-109)
 - **Bezug:** ADR 0006 (Entscheidung 1: Schichten `core`/`ha`/`ui`; Entscheidung 5: Layout per `@container`;
   Inkrement 7: Kartenbild), ADR 0005 (Designsprache)
 
@@ -332,3 +337,289 @@ mit Inkrement 9 beginnt).
   - Komponententests mit Fake-Adapter, danach `ui-designer` und Sichtprüfung.
 - **8d – E2E und Abnahme:** Testbild mit transparentem Rand im Mock-HA, E2E-Prüfungen nach Tabelle, Messung der
   Dauer am echten Gerät. **→ Release v0.2.2**
+
+---
+
+## Nachtrag: Ausläufer-Erkennung (v0.2.3)
+
+### Kontext
+
+- **Anlass:** Nutzerfeedback zu v0.2.2 mit echtem Grundriss. Dünne Ausläufer (Zacken, Lidar- oder Wandartefakte)
+  vergrößern den Inhaltsbereich, sodass rechts und unten etwa 10 bis 15 % der Bildfläche an fast leere Streifen
+  gehen.
+- **Spec:** AC-102 bis AC-109 mit Begriffen und Werten:
+  - Füllung je Spalte bzw. Zeile; Zackenschwelle = 2 % der Höchstfüllung, dünn heißt Füllung kleiner als diese.
+  - Kappungsgrenze = 12 % des Inhaltsbereichs je Seite, abgerundet.
+  - Plausibilitätsgrenze = 20 % der Fläche des Inhaltsbereichs.
+  - Prüfbild P mit Erwartungswerten.
+  - Die Werte sind Arbeitsstand; der Nutzer hat sie nicht einzeln bestätigt.
+- **Ist-Stand (v0.2.2):**
+  - `core/map-crop.ts` → `contentBounds(sample)`: Vollscan über alle Bildpunkte (nicht, wie unter
+    Entscheidung 1 beschrieben, von außen nach innen). Bei `scale > 1` wird um eine Abtastzelle je Seite
+    erweitert.
+  - `cropFromBounds` (2 % Rand) und `nextFrame` (Schwelle 10 %) arbeiten auf dem Raster der Abtastung.
+  - `roborock-card.ts` (`onMapLoad`) ruft `readAlpha` → `contentBounds` → `cropFromBounds` auf.
+- **Treiber:**
+  - Gleiches Ergebnis wie v0.2.2 ohne Ausläufer (AC-105).
+  - Rückfall statt Fehler (AC-106).
+  - Nie mehr abschneiden als in voller Auflösung (AC-107).
+  - Richtwert 50 ms einschließlich Erkennung.
+  - Keine neue Option (AC-109).
+  - Keine neue Abhängigkeit.
+
+### Entscheidung 4: Algorithmus der Ausläufer-Erkennung
+
+#### Option 4A: Spalten- und Zeilenhistogramm mit Stopp an der ersten dichten Linie (Vorschlag der Spec)
+
+Ein Durchlauf über die Abtastung zählt je Spalte und je Zeile die Bildpunkte mit Alpha > 0 (`Uint32Array` der
+Länge `width` bzw. `height`). Aus den Histogrammen folgen:
+
+- **Inhaltsbereich:** erste und letzte Spalte bzw. Zeile mit Füllung > 0. Das ist exakt die Box aus v0.2.2.
+- **Höchstfüllung:** getrennt für Spalten und Zeilen. Die Zackenschwelle ist `0.02 · max` (Gleitkomma, nicht
+  gerundet). Dünn heißt `fill < threshold` (streng kleiner).
+- **Je Seite:**
+  - Von der Kante des Inhaltsbereichs nach innen werden die dünnen Linien gezählt, bis zur ersten nicht dünnen.
+    Füllung 0, also eine Lücke zwischen Splitter und Grundriss, gilt als dünn.
+  - Kappung: `cap = floor(0.12 · Ausdehnung des Inhaltsbereichs)` in Abtastpixeln.
+  - Entfernt wird `min(Anzahl, cap)`.
+  - Die Spalte bzw. Zeile mit Höchstfüllung ist nie dünn. Deshalb stoppen die gegenüberliegenden Seiten
+    spätestens dort und können sich nicht überlappen (AC-103).
+- **Plausibilität (AC-106):** Ist der Kernbereich leer, kleiner als 20 % der Fläche des Inhaltsbereichs oder
+  nicht endlich, wird die v0.2.2-Box verwendet. Wegen Kappung und Höchstfüllungslinie bleiben rechnerisch
+  mindestens 0,76² ≈ 58 %. Die Prüfung ist also eine reine Absicherung, wie die Spec annimmt.
+
+Nachrechnung Prüfbild P (scale 1):
+
+- Rechts sind 60 Spalten dünn (Füllung 3 < 12), die Kappung liegt bei `floor(0.12 · 660) = 79`. Der Kernbereich
+  endet rechts bei 800.
+- Die Zeilen sind nicht dünn.
+- `cropFromBounds` liefert x 180 bis 820 und y 180 bis 820 (AC-102).
+- Mit 150 px Zacke: `floor(0.12 · 750) = 90`, der Kernbereich endet bei 860 (AC-104).
+
+- Vorteile:
+  - Entspricht der Spec wörtlich. Die Erwartungswerte der ACs lassen sich ohne Interpretation nachrechnen.
+  - Ein Durchlauf O(W·H) mit zwei Zählern je gefülltem Bildpunkt, danach O(W+H). Kaum teurer als der heutige
+    Vollscan.
+  - Ersetzt den bestehenden Scan, statt einen zweiten hinzuzufügen.
+  - Rein, deterministisch und mit kleinen synthetischen Bildern testbar.
+- Nachteile:
+  - Bekannte Grenzen aus der Spec: Eine abgesetzte Linie parallel zur Kante bleibt (dichte Spalten), ein kleiner
+    Randraum unter 2 % wird entfernt.
+  - Ausläufer quer über die ganze Bildbreite (diagonal) erhöhen die Füllung vieler Spalten nur wenig und werden
+    deshalb erkannt. Dicke Ausläufer über 2 % der Höchstfüllung dagegen nicht.
+- Aufwand: S (etwa 60 bis 90 Zeilen Kern).
+- Risiko: gering.
+
+#### Option 4B: Perzentil-Zuschnitt (z. B. 1 % der gefüllten Bildpunkte je Seite verwerfen)
+
+- Vorteile: sehr einfach, robust gegen einzelne Splitter.
+- Nachteile:
+  - Schneidet auch echten Inhalt ab, denn es gibt keinen Stopp an der ersten dichten Linie. Das widerspricht
+    AC-103.
+  - Ohne Ausläufer ist das Ergebnis nicht identisch mit v0.2.2 (AC-105 verletzt).
+  - Die Erwartungswerte aus P sind nicht erreichbar.
+- Aufwand: S. Risiko: hoch (Spec-Verstoß). Verworfen.
+
+#### Option 4C: Morphologisches Öffnen (Erosion, dann Dilatation) der Alphamaske, danach Bounding-Box
+
+- Vorteile: entfernt dünne Strukturen jeder Richtung, auch diagonale, unabhängig von der Kante.
+- Nachteile:
+  - Mehrere Durchläufe und eine Hilfsmaske (W·H Byte). Bei 4 MP gefährdet das den Richtwert von 50 ms.
+  - Die Strukturelementgröße in Pixeln ist auflösungsabhängig und widerspricht der relativen Schwelle der Spec.
+  - Entfernt auch dünne Innenwände bzw. Linien. Die Box bleibt nur dank des Grundrisses stabil, die Ergebnisse
+    weichen aber von den AC-Beispielen ab.
+  - Kappung und Plausibilität kämen zusätzlich dazu.
+- Aufwand: M. Risiko: mittel (Laufzeit, Abweichung von AC-102 und AC-104). Verworfen.
+
+#### Option 4D: Konturverfolgung bzw. Zusammenhangskomponenten (größte Komponente plus Nachbarn)
+
+- Vorteile: könnte abgesetzte Splitter und Symbole als eigene Objekte erkennen (Grundlage für Option 6B).
+- Nachteile:
+  - Ausläufer hängen meist am Grundriss und sind damit Teil der größten Komponente; das eigentliche Problem
+    bleibt ungelöst.
+  - Union-Find bzw. Flood-Fill braucht Hilfsspeicher in Bildgröße und deutlich mehr Code.
+- Aufwand: L. Risiko: mittel bis hoch. Verworfen.
+
+#### Entscheidung
+
+Gewählt: **4A.** Das ist die einfachste Option, sie erfüllt AC-102 bis AC-106 wörtlich und kostet keine
+zusätzliche Laufzeit von Belang.
+
+**Abtastung mit `scale > 1` (AC-107):**
+
+- Füllung, Schwelle und Kappung werden auf dem abgetasteten Raster bestimmt, also in Zellen der Größe k × k
+  (Vorgabe der Spec). Der Kernbereich ist eine Box im Zellraster. `cropFromBounds` rechnet wie bisher in
+  Anteilen dieses Rasters, eine Rückrechnung in Originalpixel entfällt.
+- **Auf Seiten ohne Entfernung** bleibt die Erweiterung um eine Zelle aus v0.2.2. Dadurch ist das Ergebnis ohne
+  Ausläufer identisch mit v0.2.2 (AC-105).
+- **Seiten, die an einer dichten Linie stoppen**, werden nicht zusätzlich erweitert. Begründung:
+  - Die Zelle, die die erste dichte Originalspalte enthält, ist selbst dicht. Eine Spalte mit Füllung ≥ 2 ×
+    Schwelle belegt mindestens `ceil(F/k)` Zellen, die Höchstfüllung schrumpft ebenfalls um etwa k.
+  - Damit liegt die Kante höchstens k − 1 Pixel außerhalb des Ergebnisses in voller Auflösung, nie innerhalb.
+  - Glättung beim Verkleinern macht Nachbarzellen nur voller, nie leerer. Sie verschiebt also nur nach außen.
+  - Eine zusätzliche Zelle würde die Grenze „höchstens k“ aus AC-107 reißen.
+- **Seiten, die an der Kappung stoppen**, geben eine Zelle zurück (`trim − 1`). Begründung: Die Kappung im
+  Zellraster rundet zweimal ab, und die Ausdehnung im Zellraster kann um eine Zelle größer sein. Ohne Rückgabe
+  könnte um bis zu etwa 1 + 0,24·k Pixel mehr abgeschnitten werden als in voller Auflösung. Hier gilt „nur nach
+  außen“ sicher; die Abweichung liegt bei höchstens 2k Pixeln.
+  - **Auslegung der Spec:** AC-107 nennt die Grenze k für Ausläufer und Grundrisskanten. Für die Kappungskante
+    liest dieser ADR nur „nie mehr abschneiden“ als verbindlich. Der Reviewer prüft diese Auslegung. Praktisch
+    betrifft k > 1 nur Bilder über 4 MP.
+- **Unit-Tests** prüfen AC-107 mit einem per Box-Filter (Zellmittel) selbst verkleinerten Prüfbild. Das Verhalten
+  des Browser-Filters (bilinear, ggf. Pixel auslassend) wird nicht in Vitest geprüft, siehe Risiken.
+
+**Laufzeit:**
+
+- Ein Durchlauf über `data` (Schritt 4, Alpha bei Index +3). Je gefülltem Bildpunkt werden zwei Zähler erhöht,
+  danach folgen vier lineare Läufe über die Histogramme.
+- Bei 4 MP (Obergrenze der Abtastung) sind etwa 4 Mio. Iterationen zu erwarten, im Bereich weniger bis etwa
+  15 ms auf einem Mittelklasse-Handy. Zusammen mit `drawImage` und `getImageData` liegt das innerhalb des
+  Richtwerts von 50 ms.
+- Keine Hilfsmaske, Speicher O(W+H).
+- Messung in der Sichtprüfung wie bei v0.2.2. Gegenmittel bei Überschreitung bleibt `MAX_SAMPLE_PIXELS`.
+
+### Entscheidung 5: Schnittstelle im Kern
+
+#### Option 5A: `contentBounds` intern erweitern, Signatur und Verdrahtung unverändert
+
+- Vorteile: kein Eingriff in `roborock-card.ts`, keine neue öffentliche Funktion.
+- Nachteile:
+  - Der Name `contentBounds` bezeichnet in der Spec den Inhaltsbereich. Dass er künftig den Kernbereich liefert,
+    widerspricht dem Begriff.
+  - Der Rückfall auf die v0.2.2-Box (AC-106) wäre nicht mehr als eigene Funktion vorhanden und nicht getrennt
+    prüfbar.
+  - Bestehende Tests beschreiben AC-92-Verhalten, das sich stillschweigend ändern würde. Die heutigen Fälle
+    bestehen zwar zufällig weiter (keine dünnen Linien), ihre Aussage stimmt aber nicht mehr.
+- Aufwand: S. Risiko: gering, aber schlechte Lesbarkeit.
+
+#### Option 5B: neue reine Funktion `coreBounds(sample): Bounds | null` neben `contentBounds`
+
+- `coreBounds` macht einen Histogramm-Durchlauf und liefert den Kernbereich oder, im Rückfall, die v0.2.2-Box.
+  `null` nur, wenn kein Bildpunkt Alpha > 0 hat (AC-97 unverändert).
+- `contentBounds` behält Signatur, Semantik und Tests. Intern nutzt es denselben Histogramm-Scan
+  (`fillProfile(sample)` → `{ cols, rows }`, modulintern), damit es nur eine Scan-Implementierung gibt.
+- Zusätzlich exportiert als eigener, kleiner Vertrag: `acceptCore(content, core): Bounds` liefert `core`, wenn er
+  plausibel ist, sonst `content` (AC-106). Er wird separat getestet, weil der Fall über Bilddaten praktisch
+  nicht erreichbar ist (Annahme der Spec).
+- Konstanten im Kern: `SPUR_THRESHOLD = 0.02`, `SPUR_CAP = 0.12`, `MIN_CORE_AREA = 0.2`.
+- Verdrahtung: In `roborock-card.ts` (`onMapLoad`) wird `contentBounds` durch `coreBounds` ersetzt (Import und
+  ein Aufruf). `map-pixels.ts`, `cropFromBounds`, `nextFrame`, View-Model, Ansicht und CSS bleiben unverändert.
+- Vorteile:
+  - Die Begriffe der Spec (Inhaltsbereich und Kernbereich) bilden sich 1:1 im Code ab.
+  - Die v0.2.2-Tests bleiben gültig.
+  - AC-105 ist direkt prüfbar als `coreBounds(s)` gleich `contentBounds(s)`.
+- Nachteile: Die Verdrahtung ändert sich um eine Zeile; es gibt eine öffentliche Funktion mehr.
+- Aufwand: S. Risiko: gering.
+
+#### Option 5C: Parameter `contentBounds(sample, { trimSpurs: true })`
+
+- Nachteile: ein Boolean-Schalter für zwei Semantiken in einer Funktion. Er lädt zu einer späteren
+  Konfigurationsoption ein, die die Spec für v0.2.3 ausschließt (AC-109). Verworfen.
+
+#### Entscheidung
+
+Gewählt: **5B.** Die Verdrahtung ändert sich minimal (ein Bezeichner), die Begriffe bleiben sauber, und
+Rückfall sowie Gleichheit mit v0.2.2 sind direkt testbar. AC-109 (Schwelle 10 %, keine Anfrage, keine Option)
+folgt ohne weitere Änderung, weil `nextFrame` und die Ladekette unberührt bleiben.
+
+### Entscheidung 6: Roboter- und Dock-Symbol (AC-108)
+
+#### Option 6A: Kein Sonderfall, Schutz nur über die Füllung (Arbeitsstand der Spec)
+
+- Ein Symbol, dessen Spalten bzw. Zeilen die Zackenschwelle erreichen, stoppt das Entfernen. Symbol und
+  Ausläufer bis zum Grundriss bleiben sichtbar.
+- Ein schmaleres Symbol in einem dünnen Randbereich darf abgeschnitten werden.
+- Beispiel: Bei einer Höchstfüllung von 600 px liegt die Schwelle bei 12 px. Übliche Symbole sind größer.
+- Aufwand: keiner, das Verhalten folgt aus 4A. Risiko: gering bis mittel, abhängig von Symbolgröße und
+  Bildauflösung der Integration.
+
+#### Option 6B: Symbole schützen (nur beschrieben, nicht umzusetzen)
+
+Mögliche Wege:
+
+- (a) **Position aus HA:** Die Karte liest Roboter- und Dock-Koordinaten aus Attributen und rechnet sie in
+  Bildpunkte um. Die Image-Entität der Integration liefert dafür nach heutigem Kenntnisstand keine verlässlichen
+  Attribute. Das wäre ein neuer Datenpfad mit Kalibrierung und gehört in eine eigene Spec.
+- (b) **Erkennung im Bild:** über Farbe (Symbolfarben des Renderers) oder über Form, also eine kompakte
+  Komponente über N px wie in 4D.
+- Aufwand: M bis L. Hilfsspeicher in Bildgröße, mehr Code, Laufzeit nahe am Richtwert.
+- Risiko: hoch.
+  - Farben und Formen hängen von der Version der Integration ab und brechen still.
+  - Fehlerkennung schützt auch Splitter und hebt die Wirkung von 4A auf.
+  - Neue Testbilder je Renderer-Version.
+
+#### Entscheidung
+
+**6A** als Arbeitsstand der Spec. **6B wird nicht umgesetzt.**
+
+**Rückfrage an den Nutzer (über das Hauptgespräch):** Darf ein Roboter- oder Dock-Symbol, das schmaler als die
+Zackenschwelle in einem dünnen Randbereich liegt, abgeschnitten werden?
+
+- **Ja (Arbeitsstand):** 6A, kein Mehraufwand.
+- **Nein:** eine eigene Spec-Ergänzung für 6B mit Klärung der Datenquelle. Das wäre nicht Teil von v0.2.3.
+
+Die Sichtprüfung am echten Grundriss liefert die Entscheidungsgrundlage, ob das Symbol dort sichtbar bleibt.
+
+### Betroffene Dateien
+
+| Datei | Änderung |
+|---|---|
+| `src/core/map-crop.ts` | `fillProfile` (intern, ein Durchlauf), `contentBounds` auf Basis von `fillProfile` (gleiches Ergebnis), neu `coreBounds`, `acceptCore`, Konstanten `SPUR_THRESHOLD`, `SPUR_CAP`, `MIN_CORE_AREA`. |
+| `src/core/map-crop.test.ts` | Neue Fälle nach Teststrategie, bestehende Fälle unverändert. |
+| `src/roborock-card.ts` | `onMapLoad`: `contentBounds` → `coreBounds` (Import und Aufruf). |
+| `src/map-crop-view.test.ts` | Ein Fall mit Fake-Sample mit Ausläufer: Crop-Properties zeigen den Kernbereich, `readAlpha` einmal, `src` unverändert (AC-109). |
+| `dev/homeassistant/config/www/robert-map-margin.svg` | Um zwei dünne Ausläufer ergänzt (Vorschlag siehe Teststrategie). |
+| `e2e-ha/roborock.spec.ts` | Zuschnitt-Prüfungen um Ausläufer ergänzt. |
+| `package.json` der Karte, `README`/Changelog | Version 0.2.3 (letztes Inkrement). |
+
+Unverändert: `map-pixels.ts`, `map-view-model.ts`, `ui/map-view.ts`, `ui/styles.ts` und der Editor.
+`hass`-Datenfluss unverändert. Keine neue Abhängigkeit, nichts nach `packages/`.
+
+### Teststrategie (Nachtrag)
+
+| Schicht | Prüft | Werkzeug |
+|---|---|---|
+| Unit (`map-crop.test.ts`) | **AC-102:** Prüfbild P (1000 × 1000, Helfer `sampleOf`) → `coreBounds` = {200, 200, 800, 800}; `cropFromBounds` → x 0,18 bis 0,82 und y 0,18 bis 0,82, `r` = 1. Je ein Ausläufer links, oben und unten (Spiegelungen von P), damit jede Seite einzeln geprüft ist. **AC-103:** dünne Lücke bzw. Türdurchgang zwischen zwei dichten Blöcken bleibt; zwei getrennte Räume bleiben beide; Splitter mit transparenter Lücke vor dem Grundriss wird entfernt. **AC-104:** P mit 150 px Zacke → rechts 860; gleichzeitig ein kurzer Ausläufer oben, der unabhängig voll entfernt wird. **AC-105:** voll gefüllt, Rechteck, 1 px breit, 1 px hoch, einzelner Bildpunkt sowie die bestehenden v0.2.2-Fälle → `coreBounds(s)` gleich `contentBounds(s)`; Grenzfall Füllung genau gleich der Schwelle gilt als nicht dünn. **AC-106:** `acceptCore` mit leerem Kern, Kern unter 20 %, genau 20 % (bleibt), nicht endlichen Werten → Inhaltsbereich; vollständig transparent → `coreBounds` `null`. **AC-107:** P (bzw. P mit 150 px Zacke) per Box-Filter auf k = 2 und k = 3 verkleinert, `scale` = k: Kernkanten · k weichen je Seite höchstens k (Dichtestopp) bzw. 2k (Kappung) vom Ergebnis in voller Auflösung ab, nie nach innen. **AC-108:** Ausläufer mit 20 × 20-Block am Ende bleibt samt Ausläufer; Block, dessen Spalten unter der Schwelle bleiben, wird entfernt. | Vitest |
+| Komponente (`map-crop-view.test.ts`) | Fake-`readAlpha` liefert ein kleines P-artiges Sample: Crop-Properties entsprechen dem Kernbereich. Folgebild, in dem der Ausläufer die Schwelle über- bzw. unterschreitet: `--rc-frame-ratio` bleibt innerhalb von 10 %. Kein zusätzlicher `readAlpha`-Aufruf, `src` und `<img>` unverändert (AC-109). | Vitest, happy-dom |
+| HA-E2E | `robert-map-margin.svg` (400 × 800, Inhalt 120 × 400 bei (140, 200)) erhält rechts einen Ausläufer von 2 px Höhe und 15 px Länge (Füllung 2 < 8; Kappung `floor(0.12 · 135)` = 16 ≥ 15) und unten einen von 1 px Breite und 40 px Länge (Füllung 1 < 2,4; Kappung `floor(0.12 · 440)` = 52), mit `shape-rendering="crispEdges"` auf ganzen Koordinaten. Die 8d-Prüfungen müssen **unverändert** grün bleiben, denn der Kernbereich ist der bisherige Inhalt (AC-102, AC-105). Zusätzlich liegen die Ausläuferenden außerhalb der Bildfläche. Die genauen Maße legt der `test-engineer` fest. | `@factory/ha-e2e` |
+| Sichtprüfung | Synthetisches Bild aus dem E2E in Chromium und Safari (360, 600 und 900 px, hell und dunkel). Abnahme durch den Nutzer an **seinem echten Grundriss** (liegt nicht im Repo, wird nicht eingecheckt): Gewinn rechts und unten, Roboter und Dock sichtbar (Grundlage für die Rückfrage zu 6B), Dauer im Performance-Panel am Mittelklasse-Handy. | manuell |
+
+**Bewusst nicht getestet:**
+
+- Der Filter des Browsers beim Verkleinern über 4 MP.
+- Die Dauer als automatischer Test.
+- Pixelvergleiche.
+- Das echte Kartenbild des Nutzers als Testdatei (Datenschutz, nicht im Repo).
+
+### Risiken (Nachtrag)
+
+1. **Werte nicht bestätigt** (2 %, 12 %, 20 %). Am echten Grundriss kann die Kappung zu knapp sein: Sehr lange
+   Ausläufer bleiben teilweise (AC-104, bekannt). Gegenmittel: Konstanten im Kern anpassen, nach Spec-Änderung.
+2. **Pixel auslassender Verkleinerungsfilter** (k ≥ 3, niedrige Glättungsqualität) könnte eine schmale dichte
+   Linie verlieren. Dann würde mehr abgeschnitten als in voller Auflösung (AC-107). Betrifft nur Bilder über
+   4 MP, und die Grundrissfläche selbst ist breit. Restrisiko akzeptiert. Gegenmittel bei Befund:
+   `imageSmoothingQuality = "high"` im Adapter (eigene Änderung mit Test).
+3. **Schwankender Ausschnitt** bei Folgebildern um die Schwelle. Die Bildfläche bleibt durch AC-98 ruhig, die
+   Lage des Ausschnitts kann springen. Wird in der Sichtprüfung beobachtet.
+4. **Abgeschnittenes schmales Symbol** (AC-108), siehe Rückfrage zu Entscheidung 6.
+5. **Auslegung AC-107 an der Kappungskante** (≤ 2k statt ≤ k, nur nach außen), siehe Entscheidung 4.
+
+### Erweiterungspunkte und später Teures
+
+- Die Konstanten sind die einzigen Stellschrauben. Eine Konfigurationsoption ist laut Spec offen und nicht Teil
+  von v0.2.3. Sie wäre über einen Parameter von `coreBounds` anschließbar, ohne den Algorithmus zu ändern.
+- **Teuer** wäre ein Symbolschutz nach 6B (Datenquelle, Bildanalyse) oder ein Wechsel zu 4C bzw. 4D (Laufzeit,
+  Hilfsspeicher).
+
+### Umsetzungsreihenfolge (Nachtrag)
+
+- **8e – Kern und Verdrahtung:**
+  - `fillProfile`, `coreBounds`, `acceptCore`, `contentBounds` auf gemeinsamem Scan, Umstellung in `onMapLoad`,
+    Komponentenfall.
+  - Abgedeckt: AC-102 bis AC-108 (Logik) und AC-109 (Komponente).
+  - Etwa 200 bis 300 Zeilen mit Tests.
+- **8f – E2E und Abnahme:**
+  - Testbild mit Ausläufern, E2E-Ergänzung, Sichtprüfung (`ui-designer`).
+  - Abnahme am echten Grundriss durch den Nutzer und Antwort auf die Rückfrage zu 6B.
+  - Version 0.2.3.
+  - Abnahme-Review mit `opus`. **→ Release v0.2.3**

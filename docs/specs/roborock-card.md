@@ -55,6 +55,8 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
   Wechsel der ausgewählten Karte, Anzeige des aktuellen Raums.
   Nachtrag **v0.2.2:** automatischer Zuschnitt des vollständig transparenten Bildrandes und an das
   zugeschnittene Bild angepasstes Seitenverhältnis der Bildfläche (AC-92 bis AC-101).
+  Nachtrag **v0.2.3:** Beim Zuschnitt bleiben dünne Ausläufer am Rand des Grundrisses (Zacken, Lidar- oder
+  Wandartefakte) unberücksichtigt, damit sie den Ausschnitt nicht unnötig vergrößern (AC-102 bis AC-109).
 - **v0.3 Raumreinigung:** Raumliste/Chips neben dem Kartenbild (kein Tippen aufs Bild), Mehrfachauswahl,
   Reihenfolge, Wiederholungen, Start der Roborock-Segmentreinigung. Dazu die **Auftragsanzeige**
   (AC-62 ff.): Plan des laufenden Auftrags in Reihenfolge, Status je Raum (offen, läuft, erledigt),
@@ -82,6 +84,9 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
 - Mehrere Roboter in einer Karteninstanz (je Roboter eine Karte).
 - Zum Zuschnitt (v0.2.2): Zoomen, Verschieben oder Drehen des Kartenbilds, manuell einstellbarer
   Ausschnitt oder Konfigurationsoption dafür, Bearbeiten oder Speichern des Bildes.
+- Zur Ausläufer-Erkennung (v0.2.3): Konfigurationsoption zum Ein- oder Ausschalten bzw. zum Einstellen der
+  Schwellen, manuelles Festlegen ignorierter Bereiche, Erkennen von Roboter- oder Dock-Symbolen im Bild,
+  Entfernen von Artefakten im Inneren des Grundrisses, Glätten oder Retuschieren des Bildes.
 
 ## Daten & Schnittstellen
 
@@ -461,6 +466,10 @@ das bisherige feste Verhältnis der jeweiligen Größenklasse (Stand v0.2.1).
   berechnet ist, Then zeigt die Bildfläche genau den Ausschnitt: den Inhaltsbereich, links und rechts um
   je 2 % der Bildbreite, oben und unten um je 2 % der Bildhöhe erweitert und auf die Bildgrenzen
   begrenzt; kein nicht vollständig transparenter Bildpunkt liegt außerhalb der Anzeige.
+  *(Ab v0.2.3 tritt an die Stelle des Inhaltsbereichs der Kernbereich nach AC-102; der Halbsatz „kein
+  nicht vollständig transparenter Bildpunkt liegt außerhalb der Anzeige" gilt dann für den Kernbereich.
+  Der Sicherheitsrand von 2 % bleibt unverändert. Ohne dünne Randbereiche und im Rückfall nach AC-106 gilt
+  AC-92 wörtlich.)*
 - **AC-93:** Given ein Ausschnitt wird angezeigt, When die Karte das Bild darstellt, Then bleiben
   Bildquelle und Bildinhalt unverändert: Die Karte erzeugt, schreibt oder speichert kein verändertes Bild
   und keinen Ausschnitt (weder in HA noch dauerhaft im Browser); der Zuschnitt wirkt nur in der Anzeige.
@@ -512,6 +521,95 @@ das bisherige feste Verhältnis der jeweiligen Größenklasse (Stand v0.2.1).
   Standardverhältnis. Die Berechnung darf die Bedienung nicht spürbar blockieren (Richtwert: höchstens
   50 ms je Bild auf einem Mittelklasse-Handy); das Verfahren legt der Architect fest.
 
+### v0.2.3 Ergänzung: Dünne Ausläufer am Rand des Grundrisses
+
+Anlass: Nutzerfeedback zu v0.2.2 mit echtem Roborock-Grundriss. Dünne Ausläufer am Rand (Zacken, Lidar-
+oder Wandartefakte) vergrößern den Inhaltsbereich; rechts und unten gehen dadurch etwa 10 bis 15 % der
+Bildfläche an fast leere Streifen verloren. Gewünscht: Beim Zuschnitt werden Spalten und Zeilen am Rand
+ignoriert, in denen nur sehr wenige nicht vollständig transparente Bildpunkte stehen.
+
+Begriffe (ergänzend zu v0.2.2): **Füllung** einer Spalte bzw. Zeile = Anzahl ihrer nicht vollständig
+transparenten Bildpunkte (Deckkraft > 0), gezählt über die ganze Bildhöhe bzw. Bildbreite.
+**Höchstfüllung** = größte Füllung aller Spalten (für Spalten) bzw. aller Zeilen (für Zeilen).
+**Zackenschwelle** = 2 % der jeweiligen Höchstfüllung. **Dünn** = Füllung kleiner als die Zackenschwelle.
+**Dünner Randbereich** = die zusammenhängende Folge dünner Spalten bzw. Zeilen, die an einer Kante des
+Inhaltsbereichs beginnt und nach innen bis vor die erste nicht dünne Spalte bzw. Zeile reicht.
+**Kappungsgrenze** = 12 % der Breite (für links und rechts) bzw. der Höhe (für oben und unten) des
+Inhaltsbereichs, abgerundet auf ganze Bildpunkte. **Kernbereich** = Inhaltsbereich, an jeder der vier
+Seiten unabhängig um ihren dünnen Randbereich verkleinert, je Seite höchstens um die Kappungsgrenze.
+Spalten und Zeilen werden unabhängig voneinander bewertet (die Füllung einer Spalte hängt nicht davon ab,
+ob Zeilen entfernt werden, und umgekehrt).
+
+Prüfbild P (für die Beispiele): 1000 × 1000 px, vollständig transparent bis auf ein gefülltes Quadrat mit
+den Kanten x = 200 bis 800 und y = 200 bis 800 (600 px) und eine 3 px hohe, gefüllte Zacke, die von der
+rechten Quadratkante 60 px nach rechts reicht (bis x = 860). Inhaltsbereich: x = 200 bis 860, y = 200 bis
+800; Höchstfüllung der Spalten 600, Zackenschwelle 12, Füllung der Zackenspalten 3; Kappungsgrenze rechts
+79 px.
+
+- **AC-102:** Given ein Kartenbild, dessen Inhaltsbereich an mindestens einer Seite einen dünnen
+  Randbereich hat, When der Ausschnitt berechnet ist, Then zeigt die Bildfläche den Kernbereich, links und
+  rechts um je 2 % der Bildbreite, oben und unten um je 2 % der Bildhöhe erweitert und auf die
+  Bildgrenzen begrenzt (Sicherheitsrand wie AC-92); alle Bildpunkte des Kernbereichs sind sichtbar.
+  Beispiel: Für Prüfbild P reicht der Ausschnitt waagerecht von x = 180 bis x = 820 und senkrecht von
+  y = 180 bis y = 820 (statt bis x = 880 nach v0.2.2); das Verhältnis ist 1/1.
+- **AC-103:** Given ein Rand des Inhaltsbereichs, When der dünne Randbereich ermittelt wird, Then endet das
+  Entfernen an der ersten nicht dünnen Spalte bzw. Zeile von außen; sie und alles weiter innen bleiben
+  sichtbar. Dünne Spalten oder Zeilen, die zwischen nicht dünnen liegen (z. B. Türdurchgang, Flur,
+  transparente Lücke zwischen zwei getrennten Räumen), werden nie entfernt. Beispiel: Zwei getrennte
+  Räume, deren Spalten und Zeilen jeweils die Zackenschwelle erreichen, erscheinen beide vollständig.
+- **AC-104:** Given ein dünner Randbereich ist breiter als die Kappungsgrenze dieser Seite (Beispiel:
+  Prüfbild P mit einer Zacke von 150 px statt 60 px, Inhaltsbereich x = 200 bis 950, Kappungsgrenze 90 px),
+  When der Ausschnitt berechnet ist, Then wird auf dieser Seite genau um die Kappungsgrenze verkleinert
+  (Kernbereich endet rechts bei x = 860) und der übrige Teil des Ausläufers bleibt sichtbar; die anderen
+  Seiten werden davon unabhängig bewertet.
+- **AC-105:** Given ein Kartenbild ohne dünnen Randbereich (z. B. Bild vollständig gefüllt, gefülltes
+  Rechteck, 1 px breiter oder 1 px hoher Inhalt, einzelner Bildpunkt, Grundriss ohne Ausläufer), When der
+  Ausschnitt berechnet ist, Then ist er identisch mit dem Ausschnitt nach v0.2.2 (AC-92).
+- **AC-106:** Given der Inhaltsbereich ist ermittelt, aber der Kernbereich ist leer, umfasst weniger als
+  20 % der Fläche des Inhaltsbereichs oder seine Ermittlung scheitert, When der Ausschnitt berechnet
+  wird, Then zeigt die Karte den Ausschnitt nach v0.2.2 (AC-92, ohne Ausläufer-Erkennung), ohne
+  Fehlermeldung und ohne Absturz; Given schon der Inhaltsbereich ist nicht ermittelbar, Then gilt AC-97.
+- **AC-107:** Given ein Kartenbild über 4 Megapixel, das für die Berechnung verkleinert abgetastet wird
+  (Verkleinerungsfaktor k > 1 nach ADR 0007), When der Ausschnitt berechnet ist, Then werden Füllung,
+  Zackenschwelle und Kappungsgrenze auf dem abgetasteten Bild bestimmt; für Ausläufer, deren Füllung
+  höchstens halb so groß wie die Zackenschwelle ist, und für Grundrisskanten, deren Füllung mindestens
+  doppelt so groß ist, weicht jede Kante des Kernbereichs um höchstens k Bildpunkte (eine Abtastzelle)
+  vom Ergebnis in voller Auflösung ab, und zwar nur nach außen (nie wird mehr abgeschnitten als in voller
+  Auflösung).
+- **AC-108:** Given am äußeren Ende eines Ausläufers liegt ein gezeichnetes Symbol (z. B. Roboter oder
+  Ladestation), dessen Spalten bzw. Zeilen die Zackenschwelle erreichen, When der Ausschnitt berechnet
+  ist, Then endet das Entfernen am Symbol: Symbol und Ausläufer zwischen Symbol und Grundriss bleiben
+  sichtbar. Given ein Symbol oder ein Teil davon liegt in einem dünnen Randbereich (seine Spalten bzw.
+  Zeilen bleiben unter der Zackenschwelle), Then darf dieser Teil abgeschnitten werden *(Annahme, siehe
+  Annahmen zu AC-102 bis AC-109 und Offene Punkte)*.
+- **AC-109:** Given ein Ausschnitt nach AC-102 bis AC-106, When die Karte ihn darstellt, Then gelten AC-93
+  bis AC-101 unverändert für diesen Ausschnitt; insbesondere ändert ein Folgebild, in dem ein Ausläufer
+  die Zackenschwelle über- oder unterschreitet, das Verhältnis der Bildfläche nur bei einer Abweichung
+  von mehr als 10 % (AC-98), die Erkennung löst keine zusätzliche Netzwerkanfrage aus (AC-100), und es gibt
+  weder eine neue Einstellung im visuellen Editor noch eine neue Konfigurationsoption.
+- **Annahmen zu AC-102 bis AC-109 (Arbeitsstand, Vorschlag aus dem Nutzerfeedback, Werte vom Nutzer nicht
+  einzeln bestätigt):**
+  - *Zackenschwelle 2 % der Höchstfüllung:* relativ statt absolut, damit sie unabhängig von Bildgröße und
+    Auflösung wirkt. Typische Ausläufer (1 bis 5 px stark) liegen bei Grundrissen von einigen hundert
+    Bildpunkten Ausdehnung klar darunter; echte Räume am Rand liegen klar darüber.
+  - *Kappungsgrenze 12 % je Seite:* schützt vor Verlust echten Inhalts, falls ein Grundriss am Rand nur
+    schmal ausläuft. Bezugsgröße ist bewusst der Inhaltsbereich und nicht das ganze Bild, weil der
+    transparente Rand je Integration und Karte stark schwankt und eine Bild-bezogene Grenze bei viel Rand
+    zu viel Inhalt abschneiden könnte. Die beobachteten 10 bis 15 % Verlust werden damit überwiegend,
+    aber bei sehr langen Ausläufern nicht vollständig behoben (AC-104); Prüfung am echten Grundriss in der
+    Abnahme.
+  - *Plausibilitätsgrenze 20 %:* Wegen der Kappungsgrenze bleibt im Normalfall mindestens etwa 58 % der
+    Fläche des Inhaltsbereichs erhalten; die 20 %-Grenze ist daher eine reine Absicherung gegen Fehler in
+    der Berechnung und im Regelfall nur durch gezielt herbeigeführte Fehler prüfbar.
+  - Halbtransparente Bildpunkte zählen wie in v0.2.2 zur Füllung.
+  - Zu Roboter und Ladestation: Die Karte erkennt keine Symbole im Bild; sie sind nur über ihre Füllung
+    geschützt. Weil ihre Symbole meist deutlich dicker als ein Ausläufer sind, bleiben sie in der Regel
+    sichtbar (AC-108). Ein Symbol, das schmaler als die Zackenschwelle ist, kann in einem dünnen
+    Randbereich abgeschnitten werden; das wird vorläufig in Kauf genommen (Entscheidung des Nutzers
+    ausstehend, siehe Offene Punkte).
+  - Der Richtwert von höchstens 50 ms je Bild (Annahmen zu AC-92 bis AC-101) gilt einschließlich der
+    Ausläufer-Erkennung.
+
 ## Randfälle & Fehlerverhalten
 
 - Gerät hat keine Dock-Entitäten (anderes Modell): Dock-Bereiche entfallen ohne Fehlermeldung.
@@ -533,14 +631,26 @@ das bisherige feste Verhältnis der jeweiligen Größenklasse (Stand v0.2.1).
 - Sprache: Zustände und Optionen werden über die HA-Übersetzungen lokalisiert; fehlt eine Übersetzung,
   wird der Rohwert lesbar angezeigt.
 - Kartenbild ohne transparenten Rand (Inhalt reicht bis an die Kanten): Ausschnitt = ganzes Bild,
-  Verhältnis = Bildverhältnis, begrenzt nach AC-94/95.
+  Verhältnis = Bildverhältnis, begrenzt nach AC-94/95; ab v0.2.3 können dünne Randbereiche an den Kanten
+  dennoch entfallen (AC-102).
 - Kartenbild vollständig transparent oder Bildpunkte nicht lesbar: Rückfall auf die Anzeige wie in
   v0.2.1 (AC-97).
 - Sehr schmaler oder sehr flacher Grundriss (Verhältnis außerhalb 1/2 bis 2/1): Bildfläche an der Grenze,
   Ausschnitt vollständig mit Leerfläche an zwei Seiten (AC-94).
-- Roboter oder Ladestation am Rand des Grundrisses bzw. außerhalb: Sie sind Teil des Inhaltsbereichs und
-  werden nie abgeschnitten (AC-92); der Ausschnitt kann dadurch zwischen Folgebildern leicht schwanken,
-  die Bildfläche bleibt nach AC-98 ruhig.
+- Roboter oder Ladestation am Rand des Grundrisses bzw. außerhalb: Bis v0.2.2 Teil des Inhaltsbereichs und
+  nie abgeschnitten (AC-92). Ab v0.2.3 sichtbar, solange ihr Symbol die Zackenschwelle erreicht (AC-108);
+  liegt ein sehr schmales Symbol in einem dünnen Randbereich, kann es abgeschnitten werden (Annahme). Der
+  Ausschnitt kann zwischen Folgebildern leicht schwanken, die Bildfläche bleibt nach AC-98 ruhig.
+- Ausläufer länger als die Kappungsgrenze: wird nur bis zur Kappungsgrenze entfernt, der Rest bleibt
+  sichtbar (AC-104).
+- Dünne Linie parallel zu einer Kante, abgesetzt neben dem Grundriss (z. B. senkrechte Wand- oder
+  Lidarlinie rechts daneben): Ihre Spalten sind dicht gefüllt, sie gilt daher nicht als Ausläufer und
+  bleibt mit dem Zwischenraum sichtbar (bekannte Grenze von v0.2.3).
+- Kleiner, abgesetzter Raum am Rand, dessen Spalten bzw. Zeilen unter 2 % der Höchstfüllung bleiben und der
+  innerhalb der Kappungsgrenze liegt: wird wie ein Ausläufer entfernt (bekannte Grenze; übliche Räume
+  liegen deutlich über der Schwelle).
+- Folgebilder, in denen ein Ausläufer mal knapp über, mal knapp unter der Zackenschwelle liegt: Der
+  Ausschnitt schwankt, die Bildfläche bleibt nach AC-98 ruhig (AC-109).
 - Feste Kartenhöhe aus dem Abschnitts-Raster: Der Ausschnitt bleibt vollständig und unverzerrt im
   verfügbaren Platz sichtbar (Annahme; Umsetzung klärt der Architect).
 
@@ -599,6 +709,16 @@ das bisherige feste Verhältnis der jeweiligen Größenklasse (Stand v0.2.1).
   60 % der Fensterhöhe unter 800 px Containerbreite, Schwelle 10 % für Folgebilder) und das Verhalten im
   Rückfall sind Arbeitsstand; Details siehe Annahmen zu AC-92 bis AC-101. Prüfung am echten Gerät in der
   Abnahme (Referenz: Nutzer-Screenshot v0.2.0).
+- **Bestätigt:** In v0.2.3 bleiben dünne Ausläufer am Rand des Grundrisses beim Zuschnitt unberücksichtigt
+  (Nutzerfeedback zu v0.2.2, AC-102 bis AC-109).
+- **Annahme:** Grenzwerte der Ausläufer-Erkennung (Zackenschwelle 2 % der Höchstfüllung, Kappungsgrenze
+  12 % je Seite bezogen auf den Inhaltsbereich, Plausibilitätsgrenze 20 %) sind Arbeitsstand; Begründung
+  siehe Annahmen zu AC-102 bis AC-109. Prüfung am echten Grundriss des Nutzers in der Abnahme.
+- **Offen (Entscheidung des Nutzers):** Dürfen Roboter- oder Ladestationssymbol abgeschnitten werden, wenn
+  sie in einem dünnen Randbereich liegen und schmaler als die Zackenschwelle sind? Arbeitsstand: ja, in
+  Kauf genommen (AC-108).
+- **Offen, nicht Teil von v0.2.3:** Konfigurationsoption für die Ausläufer-Erkennung (Ein/Aus oder
+  Schwellen). Bei Bedarf als eigene Spec-Ergänzung bzw. Issue.
 - **Annahme:** Die Bildpunkte des Kartenbilds sind für die Karte lesbar, weil das Bild von derselben
   HA-Instanz kommt; ist das nicht der Fall (z. B. abweichender Ursprung), greift AC-97.
 - **Annahme:** Ein Text-Helfer hat eine begrenzte Länge (in HA höchstens 255 Zeichen); bei vielen Räumen
