@@ -59,6 +59,9 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
   Wandartefakte) unberücksichtigt, damit sie den Ausschnitt nicht unnötig vergrößern (AC-102 bis AC-109).
   Nachtrag **v0.2.4:** Grenzwerte der Ausläufer-Erkennung nach Messung am echten Grundriss angepasst
   (Zackenschwelle 10 %, Kappungsgrenze 20 %; AC-102 bis AC-109).
+  Nachtrag **v0.2.5:** Kartenwechsel auch bei `paused` und `returning` gesperrt (AC-29), deaktivierter
+  Kartenwähler bei nicht verfügbarem Select (AC-110), Beschreibungstext im Kartenwähler auf den
+  ausgelieferten Umfang begrenzt (AC-111).
 - **v0.3 Raumreinigung:** Raumliste/Chips neben dem Kartenbild (kein Tippen aufs Bild), Mehrfachauswahl,
   Reihenfolge, Wiederholungen, Start der Roborock-Segmentreinigung. Dazu die **Auftragsanzeige**
   (AC-62 ff.): Plan des laufenden Auftrags in Reihenfolge, Status je Raum (offen, läuft, erledigt),
@@ -149,7 +152,8 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
   existiert, Then wird eine Startkonfiguration mit dieser Entität vorgeschlagen und die Karte ist ohne
   weitere Eingaben funktionsfähig.
 - **AC-5:** Given die Karte ist im Kartenwähler registriert, When der Nutzer den Kartenwähler öffnet,
-  Then erscheint die Karte mit Name, Beschreibung und Vorschau.
+  Then erscheint die Karte mit Name, Beschreibung und Vorschau. *(Wortlaut der Beschreibung ab v0.2.5:
+  AC-111.)*
 - **AC-6:** Given ein Roborock-Gerät mit Vacuum-, Sensor-, Select-, Image- und Dock-Entitäten, When nur
   das Gerät bzw. die Vacuum-Entität konfiguriert ist, Then ordnet die Karte Status, Akku, Fehler und
   Fortschritt automatisch den Entitäten dieses Geräts zu.
@@ -204,9 +208,13 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
 - **AC-27:** Given keine Image-Entität vorhanden oder `unavailable`, When die Karte angezeigt wird, Then
   erscheint ein klarer Leer-/Fehlerzustand statt eines defekten Bildes, und die Steuerung bleibt nutzbar.
 - **AC-28:** Given mehrere Karten im Select „Ausgewählte Karte", When der Nutzer eine andere Karte wählt,
-  Then wird die Select-Option gesetzt und anschließend das Bild der neuen Karte angezeigt.
-- **AC-29:** Given der Roboter reinigt gerade, When der Nutzer die Karte wechseln will, Then ist der
-  Wechsel gesperrt und ein Hinweis erklärt warum.
+  Then wird die Select-Option gesetzt und anschließend das Bild der neuen Karte angezeigt. *(Select
+  `unavailable` oder `unknown` ab v0.2.5: AC-110.)*
+- **AC-29 (präzisiert in v0.2.5):** Given der Vacuum-Zustand ist `cleaning`, `paused` oder `returning`
+  (laufender Reinigungsauftrag), When der Nutzer die Karte wechseln will, Then ist der Wechsel gesperrt
+  (Wähler deaktiviert) und ein Hinweis erklärt warum; der Hinweis ist per `aria-describedby` mit dem Wähler
+  verknüpft. In allen anderen Zuständen ist der Wechsel nicht durch diese Regel gesperrt. *(Bis v0.2.4 nur
+  bei `cleaning`.)*
 - **AC-30:** Given der Sensor „Aktueller Raum" hat einen Wert, When die Karte angezeigt wird, Then wird
   der Raumname angezeigt; ist er leer oder unbekannt, wird der Bereich ausgeblendet.
 - **AC-31:** Given mehrere Image-Entitäten (je Karte eine), When die ausgewählte Karte wechselt, Then
@@ -218,10 +226,14 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
   Rückfall auf den Ladezustand. Schlägt das Laden eines Bildes fehl, zeigt die Karte den Fehlerzustand
   statt des zuletzt guten Bildes; ein neuer Zustand der Image-Entität startet einen neuen Versuch. Eine
   Zeitgrenze für das Laden gibt es nicht (kommt weder `load` noch `error`, bleibt der Ladezustand).
-- **Annahmen zu AC-28 bis AC-31 (Review Inkrement 8, Arbeitsstand, Entscheidung des Nutzers offen):**
-  Der Kartenwechsel ist nur im Vacuum-Zustand `cleaning` gesperrt (Wortlaut von AC-29); in `paused` und
-  `returning` ist er möglich. Die Kartenauswahl erscheint erst ab zwei Optionen des Selects; ist das
-  Select `unavailable` oder hat weniger als zwei Optionen, wird kein Wähler gezeigt. Die Zeile „Aktueller
+- **Annahmen zu AC-28 bis AC-31 (Review Inkrement 8; Sperre und nicht verfügbares Select in v0.2.5 vom
+  Nutzer entschieden):**
+  Der Kartenwechsel ist in den Vacuum-Zuständen `cleaning`, `paused` und `returning` gesperrt (AC-29, ab
+  v0.2.5; bis v0.2.4 nur bei `cleaning`). Die Kartenauswahl erscheint erst ab zwei Optionen des Selects;
+  bei einem verfügbaren Select mit weniger als zwei Optionen wird kein Wähler gezeigt. Ist das Select
+  vorhanden, aber `unavailable` oder `unknown`, gilt ab v0.2.5 AC-110 (deaktivierter Wähler mit Hinweis,
+  außer bei genau einer Option: dann kein Wähler); wurde gar kein
+  Select gefunden, wird weiterhin kein Wähler gezeigt. Die Zeile „Aktueller
   Raum“ steht im Status-Kopf und fehlt bei leerem, `unknown`, `unavailable` oder `none` Wert. Das Bild zur
   Karte folgt der ADR-Regel 6 (Namen); bei mehreren Bildern ohne Treffer zeigt die Karte das erste Bild mit
   dem Hinweis „Bild nicht eindeutig“.
@@ -639,6 +651,47 @@ rechten Quadratkante 60 px nach rechts reicht (bis x = 860). Inhaltsbereich: x =
   - Der Richtwert von höchstens 50 ms je Bild (Annahmen zu AC-92 bis AC-101) gilt einschließlich der
     Ausläufer-Erkennung.
 
+### v0.2.5 Ergänzung: Kartenwähler und Beschreibung im Kartenwähler
+
+Anlass: Nutzerentscheidungen nach v0.2.4. Die Sperre des Kartenwechsels ist in AC-29 präzisiert (gilt jetzt
+bei `cleaning`, `paused` und `returning`). Neu sind AC-110 (Select nicht verfügbar) und AC-111
+(Beschreibungstext).
+
+**Hinweis zur Zustandstabelle:** Die Tabelle in AC-91 regelt nur die Steuertasten und bleibt unverändert.
+Für den Kartenwähler gilt nach AC-29, AC-110 und den Annahmen zu AC-28 bis AC-31:
+
+| Lage | Kartenwähler |
+|---|---|
+| Kein Select „Ausgewählte Karte“ gefunden | nicht angezeigt |
+| Select verfügbar mit weniger als zwei Optionen | nicht angezeigt |
+| Select `unavailable`/`unknown` mit genau einer Option | nicht angezeigt |
+| Select `unavailable`/`unknown`, Optionsliste fehlt, leer oder mindestens zwei Einträge | deaktiviert, Platzhalter, Hinweis „Kartenauswahl nicht verfügbar“ (AC-110) |
+| Select verfügbar, mindestens zwei Optionen, Vacuum `cleaning`/`paused`/`returning` | deaktiviert, Sperrhinweis (AC-29) |
+| Select verfügbar, mindestens zwei Optionen, sonstiger Vacuum-Zustand | bedienbar (AC-28) |
+
+- **AC-110:** Given die Select-Entität „Ausgewählte Karte“ ist gefunden, ihr Zustand ist `unavailable` oder
+  `unknown`, und ihre Optionsliste fehlt, ist leer oder enthält mindestens zwei Einträge, When die Karte
+  angezeigt wird, Then erscheint der Kartenwähler deaktiviert mit dem Platzhalter „–“ als angezeigtem Wert
+  und dem Hinweis „Kartenauswahl nicht verfügbar“ (de; en: „Map selection unavailable“). Der Hinweis ist per
+  `aria-describedby` mit dem Wähler verknüpft und wird nicht als `role="alert"` angesagt; der Wähler ist für
+  Screenreader als deaktiviert erkennbar und löst keine Aktion aus. Enthält die Optionsliste genau einen
+  Eintrag, bleibt der Wähler ausgeblendet; wurde die Select-Entität gar nicht gefunden, wird kein Wähler
+  gezeigt. Wird das Select wieder verfügbar, folgt der Wähler ohne Neuladen AC-28 bzw. AC-29.
+- **AC-111:** Given die Karte ist in `window.customCards` registriert, When der Nutzer den Kartenwähler des
+  Dashboards öffnet, Then lautet die Beschreibung der Karte „Status, Steuerung und Karte eines
+  Roborock-Saugroboters“; sie nennt keine noch nicht ausgelieferten Funktionen (z. B. Räume oder
+  Reinigungsaufträge). Name und Vorschau bleiben unverändert (AC-5).
+- **Annahmen zu AC-29, AC-110 und AC-111 (Arbeitsstand v0.2.5):**
+  - Der bestehende Sperrhinweis („Kartenwechsel ist während der Reinigung gesperrt.“ / „Changing the map is
+    locked while cleaning.“) bleibt unverändert und gilt auch für `paused` und `returning`, da der
+    Reinigungsauftrag dort noch läuft.
+  - Treffen Sperre (AC-29) und nicht verfügbares Select (AC-110) zusammen, ist der Wähler deaktiviert und
+    beide Hinweise sind per `aria-describedby` verknüpft.
+  - Für die Sperre zählt nur der Zustand der Vacuum-Entität; ist sie selbst `unavailable` oder `unknown`,
+    greift AC-29 nicht (Verhalten des Wählers dort unverändert gegenüber v0.2.4).
+  - Die Beschreibung ist nicht lokalisiert (wie bisher ein fester deutscher Text) und wird mit späteren
+    Releases an den dann ausgelieferten Umfang angepasst.
+
 ## Randfälle & Fehlerverhalten
 
 - Gerät hat keine Dock-Entitäten (anderes Modell): Dock-Bereiche entfallen ohne Fehlermeldung.
@@ -649,6 +702,8 @@ rechten Quadratkante 60 px nach rechts reicht (bis x = 860). Inhaltsbereich: x =
 - Seitenaufbau oder Wiederverbinden ohne Zustand: Platzhalter, nach 10 Sekunden „Nicht verfügbar"
   (AC-88/89).
 - Raumdaten nur für die ausgewählte Karte verfügbar: nach Kartenwechsel neu laden (AC-40).
+- Select „Ausgewählte Karte“ `unavailable` oder `unknown`: deaktivierter Wähler mit Hinweis, außer bei genau
+  einer bekannten Option oder fehlender Entität (AC-110).
 - Räume ohne Namen in der App erscheinen nicht (Integrationsverhalten); Leerzustand erklärt das.
 - Feature-Flags ändern sich zur Laufzeit (z. B. nach Integrations-Update): Bedienelemente folgen dem
   aktuellen Wert ohne Neuladen.
@@ -747,6 +802,9 @@ rechten Quadratkante 60 px nach rechts reicht (bis x = 860). Inhaltsbereich: x =
   Plausibilitätsgrenze 20 % (unverändert). Arbeitsstand, an echtem Grundriss gemessen: 10 %/20 %; die
   Werte von v0.2.3 (2 %/12 %) wirkten dort kaum. Begründung und Messwerte siehe Annahmen zu AC-102 bis
   AC-109.
+- **Bestätigt (v0.2.5, Nutzerentscheidung):** Kartenwechsel bei `cleaning`, `paused` und `returning`
+  gesperrt (AC-29); bei `unavailable`/`unknown` des Selects deaktivierter Wähler mit Hinweis (AC-110);
+  Beschreibung im Kartenwähler nur mit ausgeliefertem Umfang (AC-111).
 - **Offen:** Prüfung der Werte 10 %/20 % an weiteren echten Grundrissen, insbesondere mit schmalen oder
   kleinen Räumen am Rand (bekannte Grenze: können stärker beschnitten werden).
 - **Zurückgestellt (Issue #5):** Roboter- oder Ladestationssymbole, die in einem dünnen Randbereich liegen

@@ -44,27 +44,79 @@ describe("buildMapSelect: options and visibility (AC-28)", () => {
   );
 });
 
-/*
- * Assumption (spec wording "reinigt gerade"): the lock applies exactly in the vacuum state
- * `cleaning`. paused and returning are not specified; they are deliberately not asserted here.
- */
-describe("buildMapSelect: lock while cleaning (AC-29)", () => {
+describe("buildMapSelect: lock while a job runs (AC-29, v0.2.5)", () => {
   const options = ["Erdgeschoss", "Obergeschoss"];
 
-  it("AC-29: is locked while the vacuum is cleaning", () => {
-    expect(model("Erdgeschoss", options, "cleaning").locked).toBe(true);
-  });
+  it.each(["cleaning", "paused", "returning"])(
+    "AC-29: is locked while the vacuum is %s",
+    (state) => {
+      expect(model("Erdgeschoss", options, state).locked).toBe(true);
+    },
+  );
 
   it("AC-29: stays visible while locked", () => {
-    expect(model("Erdgeschoss", options, "cleaning").visible).toBe(true);
+    expect(model("Erdgeschoss", options, "paused").visible).toBe(true);
   });
 
   it.each(["docked", "idle", "error"])("AC-29: is not locked while the vacuum is %s", (state) => {
     expect(model("Erdgeschoss", options, state).locked).toBe(false);
   });
 
-  it("AC-29: is not locked when the vacuum state is not known", () => {
-    expect(model("Erdgeschoss", options, null).locked).toBe(false);
+  it.each(["unavailable", "unknown", null])(
+    "AC-29: is not locked when the vacuum state is %s",
+    (state) => {
+      expect(model("Erdgeschoss", options, state).locked).toBe(false);
+    },
+  );
+});
+
+describe("buildMapSelect: select unavailable (AC-110)", () => {
+  const two = ["Erdgeschoss", "Obergeschoss"];
+
+  it("AC-110: is not flagged unavailable while the select has a known map", () => {
+    expect(model("Erdgeschoss", two).unavailable).toBe(false);
+  });
+
+  it.each(["unavailable", "unknown"])(
+    "AC-110: is visible and flagged unavailable with two options and state '%s'",
+    (state) => {
+      const m = model(state, two);
+      expect([m.visible, m.unavailable]).toEqual([true, true]);
+    },
+  );
+
+  it.each([undefined, null, []])(
+    "AC-110: is visible and flagged unavailable when the options are %j and the state is unavailable",
+    (options) => {
+      const m = model("unavailable", options);
+      expect([m.visible, m.unavailable]).toEqual([true, true]);
+    },
+  );
+
+  it("AC-110: has no current option while unavailable", () => {
+    expect(model("unavailable", two).current).toBeNull();
+  });
+
+  it.each(["unavailable", "unknown"])(
+    "AC-110: stays hidden with exactly one option and state '%s'",
+    (state) => {
+      const m = model(state, ["Erdgeschoss"]);
+      expect([m.visible, m.unavailable]).toEqual([false, false]);
+    },
+  );
+
+  it("AC-110: stays hidden when the select entity was not found", () => {
+    const m = buildMapSelect({ reading: undefined, vacuum_state: "docked" });
+    expect([m.visible, m.unavailable]).toEqual([false, false]);
+  });
+
+  it("AC-110: is flagged unavailable and locked when both conditions meet", () => {
+    const m = model("unavailable", two, "cleaning");
+    expect([m.unavailable, m.locked]).toEqual([true, true]);
+  });
+
+  it("AC-110: is not locked by an unavailable select alone", () => {
+    expect(model("unavailable", two, "docked").locked).toBe(false);
   });
 });
 

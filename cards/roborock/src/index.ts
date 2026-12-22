@@ -4,6 +4,6 @@ window.customCards = window.customCards ?? [];
 window.customCards.push({
   type: "roborock-card",
   name: "Roborock",
-  description: "Steuert Roborock-Saugroboter: Status, Räume und Reinigungsaufträge",
+  description: "Status, Steuerung und Karte eines Roborock-Saugroboters",
   preview: true,
 });

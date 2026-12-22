@@ -1,5 +1,9 @@
+import { render } from "lit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ControlsHass, deferred, describeCall, withVacuumState } from "./controls-fixtures";
+import type { MapSelectModel } from "./core/map-select";
+import { translator } from "./i18n";
+import { type MapBarState, renderMapBar } from "./ui/map-select-view";
 import "./index";
 import {
   hassForMapSelect,
@@ -107,20 +111,16 @@ describe("map select: display (AC-28)", () => {
   });
 
   it.each(["unknown", "unavailable"])(
-    "AC-28: shows an empty, disabled, selected placeholder option first when the select state is '%s'",
+    "AC-110: shows a disabled, selected placeholder option with the text '–' first when the select state is '%s'",
     async (state) => {
       const { root } = await mountCard(hassForMapSelect({ selected: state }));
       const first = mapSelect(root)?.options[0];
-      expect([first?.value, first?.disabled, first?.selected]).toEqual(["", true, true]);
-    },
-  );
-
-  it.each(["unknown", "unavailable"])(
-    "AC-28: keeps every real map selectable behind the placeholder when the select state is '%s'",
-    async (state) => {
-      const { root } = await mountCard(hassForMapSelect({ selected: state }));
-      const options = [...(mapSelect(root)?.options ?? [])].filter((o) => !o.disabled);
-      expect(options.map((o) => o.value)).toEqual(["Erdgeschoss", "Obergeschoss"]);
+      expect([first?.value, first?.disabled, first?.selected, first?.textContent?.trim()]).toEqual([
+        "",
+        true,
+        true,
+        "–",
+      ]);
     },
   );
 
@@ -336,10 +336,178 @@ describe("map select: time limit without feedback (AC-90)", () => {
   });
 });
 
-/*
- * Assumption: locked exactly while the vacuum state is `cleaning` (spec wording "reinigt gerade").
- * paused/returning are not specified and therefore not asserted.
- */
+describe("map select: select unavailable (AC-110)", () => {
+  const unavailable = (extra: Parameters<typeof hassForMapSelect>[0] = {}) =>
+    hassForMapSelect({ selected: "unavailable", ...extra });
+
+  it.each(["unavailable", "unknown"])(
+    "AC-110: disables the picker when the select state is '%s'",
+    async (state) => {
+      const { root } = await mountCard(hassForMapSelect({ selected: state }));
+      expect(isDisabled(mapSelect(root))).toBe(true);
+    },
+  );
+
+  it.each([
+    ["missing options", null],
+    ["an empty option list", []],
+  ])("AC-110: shows a disabled picker with %s", async (_label, options) => {
+    const { root } = await mountCard(unavailable({ options }));
+    const first = mapSelect(root);
+    expect([
+      isDisabled(first),
+      first?.options[0]?.textContent?.trim(),
+      first?.options[0]?.selected,
+      first?.value,
+    ]).toEqual([true, "–", true, ""]);
+  });
+
+  it("AC-110: explains the state with a German hint linked via aria-describedby", async () => {
+    const { root } = await mountCard(unavailable());
+    const select = mapSelect(root);
+    expect(select ? describedText(root, select) : "").toMatch(/kartenauswahl nicht verfügbar/i);
+  });
+
+  it("AC-110: explains the state in English when hass.language is en", async () => {
+    const { root } = await mountCard(unavailable({ language: "en" }));
+    const select = mapSelect(root);
+    expect(select ? describedText(root, select) : "").toMatch(/map selection unavailable/i);
+  });
+
+  it("AC-110: does not announce the hint as an alert", async () => {
+    const { root } = await mountCard(unavailable());
+    expect(filledAlerts(root)).toHaveLength(0);
+  });
+
+  it("AC-110: does not call a service when a choice is made on the unavailable picker", async () => {
+    const hass = unavailable();
+    const { card, root } = await mountCard(hass);
+    await choose(card, mapSelect(root), "");
+    await choose(card, mapSelect(root), "Erdgeschoss");
+    expect(hass.callService).not.toHaveBeenCalled();
+  });
+
+  it("AC-110: does not start a pending state when a choice is made on the unavailable picker", async () => {
+    const hass = unavailable();
+    const { card, root } = await mountCard(hass);
+    const select = mapSelect(root);
+    if (select) select.disabled = false;
+    await choose(card, select, "Erdgeschoss");
+    expect(isBusy(mapSelect(root))).toBe(false);
+  });
+
+  it("AC-110: shows no picker when the unavailable select offers exactly one option", async () => {
+    const { root } = await mountCard(unavailable({ options: ["Erdgeschoss"] }));
+    expect(mapSelect(root)).toBeUndefined();
+  });
+
+  it("AC-110: shows no picker when the select entity was not found", async () => {
+    const { root } = await mountCard(hassForMapSelect({ selected: null }));
+    expect(mapSelect(root)).toBeUndefined();
+  });
+
+  it("AC-110: shows no unavailable hint while the select has a known map", async () => {
+    const { root } = await mountCard(hassForMapSelect({ selected: "Erdgeschoss" }));
+    expect(deepText(root)).not.toMatch(/kartenauswahl nicht verfügbar/i);
+  });
+
+  it("AC-110: links both hints when the lock and the unavailable select meet", async () => {
+    const { root } = await mountCard(unavailable({ vacuum_state: "cleaning" }));
+    const select = mapSelect(root);
+    const text = select ? describedText(root, select) : "";
+    expect([isDisabled(select), /reinigung/i.test(text), /nicht verfügbar/i.test(text)]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it("AC-110: points aria-describedby only at existing elements", async () => {
+    const { root } = await mountCard(unavailable({ vacuum_state: "cleaning" }));
+    const ids = (mapSelect(root)?.getAttribute("aria-describedby") ?? "").split(/\s+/);
+    expect(ids.every((id) => queryAllDeep(root, `[id="${id}"]`).length === 1)).toBe(true);
+  });
+
+  it("AC-110: makes the picker operable again when the select becomes available", async () => {
+    const hass = unavailable();
+    const m = await mountCard(hass);
+    await m.update(withSelectedMap(hass, "Obergeschoss"));
+    const select = mapSelect(m.root);
+    expect([isDisabled(select), select ? describedText(m.root, select) : "missing"]).toEqual([
+      false,
+      "",
+    ]);
+  });
+
+  it("AC-110: shows the picker when the select becomes unavailable later", async () => {
+    const hass = hassForMapSelect();
+    const m = await mountCard(hass);
+    await m.update(withSelectedMap(hass, "unavailable"));
+    expect(isDisabled(mapSelect(m.root))).toBe(true);
+  });
+});
+
+describe("map select: lock while a job runs (AC-29, v0.2.5)", () => {
+  it.each(["paused", "returning"])(
+    "AC-29: disables the select while the vacuum is %s",
+    async (state) => {
+      const { root } = await mountCard(hassForMapSelect({ vacuum_state: state }));
+      expect(isDisabled(mapSelect(root))).toBe(true);
+    },
+  );
+
+  it.each(["paused", "returning"])(
+    "AC-29: explains the lock with the hint while the vacuum is %s",
+    async (state) => {
+      const { root } = await mountCard(hassForMapSelect({ vacuum_state: state }));
+      const select = mapSelect(root);
+      expect(select ? describedText(root, select) : "").toMatch(/während der reinigung gesperrt/i);
+    },
+  );
+
+  it("AC-29: does not call a service when a choice is made while paused", async () => {
+    const hass = hassForMapSelect({ vacuum_state: "paused" });
+    const { card, root } = await mountCard(hass);
+    await choose(card, mapSelect(root), "Obergeschoss");
+    expect(hass.callService).not.toHaveBeenCalled();
+  });
+
+  it("AC-29: keeps the select disabled when the vacuum starts cleaning while a change is pending", async () => {
+    const call = deferred();
+    const hass = hassForMapSelect({ callService: () => call.promise });
+    const m = await mountCard(hass);
+    await choose(m.card, mapSelect(m.root), "Obergeschoss");
+    await m.update(withVacuumState(hass, "cleaning"));
+    expect([isBusy(mapSelect(m.root)), isDisabled(mapSelect(m.root))]).toEqual([true, true]);
+  });
+
+  it("AC-110: keeps the select disabled when it becomes unavailable while a change is pending", async () => {
+    const call = deferred();
+    const hass = hassForMapSelect({ callService: () => call.promise });
+    const m = await mountCard(hass);
+    await choose(m.card, mapSelect(m.root), "Obergeschoss");
+    await m.update(withSelectedMap(hass, "unavailable"));
+    expect(isDisabled(mapSelect(m.root))).toBe(true);
+  });
+
+  it.each(["idle", "error"])(
+    "AC-29: keeps the select operable while the vacuum is %s",
+    async (state) => {
+      const { root } = await mountCard(hassForMapSelect({ vacuum_state: state }));
+      expect(isDisabled(mapSelect(root))).toBe(false);
+    },
+  );
+
+  it("AC-29: does not lock when the vacuum itself is unavailable", async () => {
+    const { root } = await mountCard(hassForMapSelect({ vacuum_state: "unavailable" }));
+    const select = mapSelect(root);
+    expect([isDisabled(select), select ? describedText(root, select) : "missing"]).toEqual([
+      false,
+      "",
+    ]);
+  });
+});
+
 describe("map select: lock while cleaning (AC-29)", () => {
   it("AC-29: disables the select while the vacuum is cleaning", async () => {
     const { root } = await mountCard(hassForMapSelect({ vacuum_state: "cleaning" }));
@@ -393,6 +561,65 @@ describe("map select: lock while cleaning (AC-29)", () => {
     const m = await mountCard(hass);
     await m.update(withVacuumState(hass, "cleaning"));
     expect(isDisabled(mapSelect(m.root))).toBe(true);
+  });
+});
+
+describe("map bar notices: error with lock and unavailable select (AC-110)", () => {
+  const model: MapSelectModel = {
+    visible: true,
+    options: ["Erdgeschoss", "Obergeschoss"],
+    current: null,
+    locked: true,
+    unavailable: true,
+  };
+  const barState = (extra: Partial<MapBarState>): MapBarState => ({
+    room: null,
+    select: model,
+    pending: null,
+    failed: false,
+    timedOut: false,
+    ambiguous: false,
+    idBase: "t",
+    ...extra,
+  });
+  function bar(extra: Partial<MapBarState>): HTMLElement {
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(
+      renderMapBar(barState(extra), translator("de"), () => {}),
+      host,
+    );
+    return host;
+  }
+  const noticeCount = (host: HTMLElement) => host.querySelectorAll(".notice").length;
+  const describedIds = (host: HTMLElement) =>
+    (host.querySelector("select")?.getAttribute("aria-describedby") ?? "")
+      .split(/\s+/)
+      .filter(Boolean);
+
+  it.each([
+    ["failed", { failed: true }],
+    ["timedOut", { timedOut: true }],
+  ])("AC-110: keeps the unavailable hint when %s, locked and unavailable meet", (_l, extra) => {
+    expect(bar(extra).textContent).toMatch(/kartenauswahl nicht verfügbar/i);
+  });
+
+  it.each([
+    ["failed", { failed: true }],
+    ["timedOut", { timedOut: true }],
+  ])("AC-110: shows at most two notices when %s, locked and unavailable meet", (_l, extra) => {
+    expect(noticeCount(bar(extra))).toBeLessThanOrEqual(2);
+  });
+
+  it.each([
+    ["failed", { failed: true }],
+    ["timedOut", { timedOut: true }],
+  ])("AC-110: points aria-describedby only at existing ids when %s", (_l, extra) => {
+    const host = bar(extra);
+    const ids = describedIds(host);
+    expect(
+      ids.length > 0 && ids.every((id) => host.querySelectorAll(`[id="${id}"]`).length === 1),
+    ).toBe(true);
   });
 });
 

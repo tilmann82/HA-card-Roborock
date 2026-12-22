@@ -22,21 +22,24 @@ export interface MapBarState {
 }
 
 interface Notice {
-  kind: "error" | "locked" | "ambiguous";
+  kind: "error" | "locked" | "unavailable" | "ambiguous";
   text: TextKey;
 }
 
 /** Messages under the select, most important first, at most two (design brief, section 3). */
 function notices(state: MapBarState): Notice[] {
   const found: Notice[] = [];
+  if (state.select.visible && state.select.locked) {
+    found.push({ kind: "locked", text: "map_select_locked" });
+  }
+  if (state.select.unavailable) {
+    found.push({ kind: "unavailable", text: "map_select_unavailable" });
+  }
   if (state.select.visible && (state.failed || state.timedOut)) {
     found.push({
       kind: "error",
       text: state.failed ? "map_select_failed" : "map_select_no_response",
     });
-  }
-  if (state.select.visible && state.select.locked) {
-    found.push({ kind: "locked", text: "map_select_locked" });
   }
   if (state.ambiguous) found.push({ kind: "ambiguous", text: "map_ambiguous" });
   return found.slice(0, 2);
@@ -77,20 +80,24 @@ function selectBlock(
     <label for=${selectId}>${t("map_select_label")}</label>
     <select
       id=${selectId}
-      ?disabled=${select.locked}
+      ?disabled=${select.locked || select.unavailable}
       aria-busy=${ifDefined(pending !== null ? "true" : undefined)}
       aria-describedby=${ifDefined(described === "" ? undefined : described)}
       @change=${(event: Event) => onChange((event.target as HTMLSelectElement).value)}
     >
       ${
-        select.current === null
-          ? html`<option value="" disabled .selected=${live(true)}></option>`
-          : nothing
+        select.unavailable
+          ? html`<option value="" disabled .selected=${live(true)}>–</option>`
+          : html`${
+              select.current === null
+                ? html`<option value="" disabled .selected=${live(true)}></option>`
+                : nothing
+            }
+            ${select.options.map(
+              (option) =>
+                html`<option .value=${option} .selected=${live(option === select.current)}>${option}</option>`,
+            )}`
       }
-      ${select.options.map(
-        (option) =>
-          html`<option .value=${option} .selected=${live(option === select.current)}>${option}</option>`,
-      )}
     </select>
     ${pending !== null ? spinnerIcon() : nothing}
   </div>`;

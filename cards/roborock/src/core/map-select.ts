@@ -17,22 +17,28 @@ export interface MapSelectModel {
   options: string[];
   /** The selected option, or null when the select has no usable state. */
   current: string | null;
-  /** True while the robot is cleaning: switching maps is blocked (AC-29). */
+  /** True while the robot is cleaning, paused or returning: switching maps is blocked (AC-29). */
   locked: boolean;
+  /** The select is found but unavailable/unknown: disabled picker with a hint (AC-110). */
+  unavailable: boolean;
 }
 
-const LOCKED_VACUUM_STATE = "cleaning";
+const LOCKED_VACUUM_STATES = new Set(["cleaning", "paused", "returning"]);
+const UNAVAILABLE_STATES = new Set(["unavailable", "unknown"]);
 const NO_ROOM = new Set(["", "unknown", "unavailable", "none"]);
 
 export function buildMapSelect({ reading, vacuum_state }: MapSelectInput): MapSelectModel {
   const options = Array.isArray(reading?.options)
     ? reading.options.filter((o): o is string => typeof o === "string")
     : [];
+  const unavailable =
+    reading !== undefined && UNAVAILABLE_STATES.has(reading.state) && options.length !== 1;
   return {
-    visible: options.length >= 2,
+    visible: options.length >= 2 || unavailable,
     options,
     current: reading !== undefined && options.includes(reading.state) ? reading.state : null,
-    locked: vacuum_state === LOCKED_VACUUM_STATE,
+    locked: vacuum_state !== null && LOCKED_VACUUM_STATES.has(vacuum_state),
+    unavailable,
   };
 }
 

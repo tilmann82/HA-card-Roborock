@@ -18,6 +18,12 @@ describe("card picker registration", () => {
     expect(description).not.toBe("Beschreibung der Karte");
   });
 
+  it("AC-111: describes the card with the delivered scope only", () => {
+    expect(entries()[0]?.description).toBe(
+      "Status, Steuerung und Karte eines Roborock-Saugroboters",
+    );
+  });
+
   it("AC-5: enables the preview", () => {
     expect(entries()[0]?.preview).toBe(true);
   });
