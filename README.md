@@ -83,6 +83,15 @@ Barrierefreiheit und Shipping. Zuordnung: siehe `CLAUDE.md`. Manuelle Installati
 - Pro Repo gehört genau eine Karte unter `cards/`; so lässt sich das Repo über HACS einbinden
   (Dashboard-Plugin). Prüfung der HACS-Struktur: `pnpm check:hacs`.
 
+## Die Roborock-Karte
+
+Die Karte zeigt Kartenbild, Status, Akku, Fortschritt, Kartenwahl und die Steuerung (Start, Pause,
+Stop, Zum Dock).
+
+![Roborock-Karte im hellen Design: Kartenbild mit Roboterposition, Status „Docked“, Akku 80 %, Fortschritt 40 %, Kartenauswahl und die Tasten Start, Pause, Stop und Zum Dock](docs/images/roborock-card-light.png)
+
+![Roborock-Karte im dunklen Design in Handybreite mit denselben Elementen](docs/images/roborock-card-dark.png)
+
 ## Installation über HACS
 
 Voraussetzung: Home Assistant ab Version 2026.12.0 und HACS.
