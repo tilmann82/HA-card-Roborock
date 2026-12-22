@@ -925,6 +925,37 @@ die Lage der Liste bei jeder Bewegung neu gelesen (verträgt Scrollen per Mausra
 Listen würde die reine Senkrecht-Logik von `dropIndex` sprengen; dann wäre eine Bibliothek erneut
 abzuwägen (neuer ADR-Nachtrag).
 
+## Nachtrag: Inkrement 13: RunController (2026-12-22)
+
+- **Ort (Ist-Stand):** `cards/roborock/src/run-controller.ts` statt `src/controllers/`; History-Zugriff in
+  `src/ha/history.ts`. Der Modulzuschnitt in Entscheidung 1 gilt insoweit als überholt.
+- **History-Abfrage:** WebSocket `history/history_during_period` mit `start_time`, `entity_ids` (Vacuum,
+  Raum-, Status- und Fehler-Sensor; den Status-Sensor zusätzlich wegen F-8), `minimal_response: true`,
+  `no_attributes: true`, `significant_changes_only: false`, `include_start_time_state` auf Standard
+  (`true`). Die Antwort ist komprimiert: `s`, `lu`, `lc?` (`lc` nur, wenn ≠ `lu`). Zeitbasis
+  ist `lc ?? lu` in Sekunden (gegen die HA-Core-Doku geprüft).
+- **Fenster:** `min(planAt, vacuumAt) − 60 s`. `planAt` zählt nur, wenn es höchstens 120 s vor
+  `last_changed` des Vacuum liegt. Ist ein Lauf aktiv, aber kein Laufbeginn sichtbar, wird das Fenster
+  einmalig um 6 h erweitert. **Offen (Inkrement 14 / AC-81):** Lädt die Karte nach dem Laufende neu,
+  zeigt sie den abgeschlossenen Lauf nicht mehr, weil das Fenster erst bei `last_changed` des Andockens
+  beginnt.
+- **Zeit-Versatz Browser/Server:** Zeitbasis ist `last_changed`. Versatz = Minimum von
+  (Browserzeit − `last_changed`) über alle Zustände. Geht der Browser nach, wird ab 15 s korrigiert. Geht
+  er vor, wird nur aus live eintreffenden Zustandswechseln korrigiert (nicht aus Erstzuständen, sonst
+  gälte deren Alter als Versatz), und erst ab 80 s (DWELL + 20 s). Bekannte Grenze: Liegt der Vorlauf des
+  Browsers zwischen 15 und 80 s, bleibt er unkorrigiert. Reset bei Entitätswechsel und Trennen/Verbinden
+  der Karte (nicht beim Abbruch der HA-Verbindung). Weitere bekannte Grenzen (Review Inkrement 13,
+  Runde 3, für die Abnahme am Gerät beobachten): (a) Bricht die HA-Verbindung ab, ohne dass die Karte
+  getrennt wird (Tab im Hintergrund, Ruhezustand), zählt ein Zustand, der sich in der Lücke geändert hat,
+  als Live-Wechsel und bringt sein Alter als Versatz mit; die Anzeige korrigiert sich erst beim nächsten
+  Live-Wechsel (Abhilfe später: Live-Wert nur bei höchstens ca. 30 s Abstand zum vorigen `sync`).
+  (b) Ein live geänderter Plan bei unkorrigiertem Vorlauf von 15–80 s kann `lastAt` in die Zukunft
+  heben. (c) Geht der Browser nach und sind alle Erstzustände alt, wird erst ab dem ersten Live-Wechsel
+  korrigiert.
+- **Zeitgeber:** nur bei offenem Planraum und zukünftiger Frist (F-4), keine periodische Abfrage.
+- **Ohne lesbare History:** Der Laufbeginn wird aus dem Live-Zustand gebildet, der Plan wird nicht
+  zugeordnet, Hinweis `order_unknown`.
+
 ## Quellen
 
 - HA Core: `roborock/vacuum.py`, `roborock/services.py`, `roborock/sensor.py`, `roborock/select.py`,

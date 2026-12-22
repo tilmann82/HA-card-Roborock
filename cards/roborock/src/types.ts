@@ -3,6 +3,8 @@ export interface HassEntity {
   entity_id: string;
   state: string;
   last_updated?: string;
+  /** ISO time of the last state change (HA server clock); the run time base (ADR 0006, F-9). */
+  last_changed?: string;
   attributes: {
     friendly_name?: string;
     unit_of_measurement?: string;
@@ -36,6 +38,8 @@ export interface Hass {
   formatEntityState?: (stateObj: HassEntity, state?: string) => string;
   /** Prefixes a relative path with the HA base URL (absent in some environments). */
   hassUrl?: (path?: string) => string;
+  /** WebSocket command of the HA frontend, e.g. `history/history_during_period` (no admin needed). */
+  callWS?: <T>(message: { type: string; [key: string]: unknown }) => Promise<T>;
   callService?: (
     domain: string,
     service: string,
