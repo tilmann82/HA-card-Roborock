@@ -1,5 +1,5 @@
 {
-  "name": "Roborock",
+  "name": "Roborock Vacuum Card",
   "filename": "roborock-card.js",
   "hide_default_branch": true,
   "homeassistant": "2026.12.0"
