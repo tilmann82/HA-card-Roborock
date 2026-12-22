@@ -607,7 +607,9 @@ test.describe("map select and current room", () => {
 });
 
 // AC-92 to AC-95, AC-100: map crop. The second card of the dashboard shows `image.robert_karte_rand`
-// (www/robert-map-margin.svg, 400x800): opaque content of 120x400 at (140, 200), the rest transparent.
+// (www/robert-map-margin.svg, 400x800): opaque core of 120x400 at (140, 200), the rest transparent,
+// plus two thin spurs (right: 15x2 at (260, 400); down: 1x40 at (200, 600)) that the crop must ignore
+// (AC-102 to AC-109). CONTENT below is therefore the core, not the bounding box with the spurs.
 // The crop stretches the img inside `.map`, so the content rectangle is derived from the img bounding
 // box with these known fractions and compared with the frame (`.map`) bounding box.
 
@@ -691,6 +693,53 @@ test.describe("map crop", () => {
     // Centered: the content center is the frame center.
     expect(content.x + content.width / 2).toBeCloseTo(frame.x + frame.width / 2, -0.5);
     expect(content.y + content.height / 2).toBeCloseTo(frame.y + frame.height / 2, -0.5);
+  });
+
+  test("AC-102/105/109 spurs: the crop ends at the core, both spurs lie outside the visible frame", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    await haPage.setViewportSize({ width: 600, height: 900 });
+    await openView("karten");
+    await marginCard(haPage, cardConfig.element).scrollIntoViewIfNeeded();
+
+    const { frame, img, content, fill } = await cropped(haPage, cardConfig.element);
+
+    // Same fill, undistortion and centering as without spurs (core 120x400, not 135x440).
+    expect(fill).toBeGreaterThanOrEqual(0.85);
+    expect(img.width / img.height).toBeCloseTo(0.5, 2);
+    expect(content.x + content.width / 2).toBeCloseTo(frame.x + frame.width / 2, -0.5);
+    expect(content.y + content.height / 2).toBeCloseTo(frame.y + frame.height / 2, -0.5);
+
+    // The core ratio 0.3 is below the lower limit 1/2 (AC-94): the frame is as wide as the card with
+    // empty space left and right, so only the vertical axis separates core and content with spurs.
+    // The bottom spur ends at y = 640 in the file; the frame ends at core bottom 600 + margin 16 = 616.
+    const scale = img.width / 400;
+    const bottomSpurEnd = img.y + 640 * scale;
+    expect(bottomSpurEnd).toBeGreaterThan(frame.y + frame.height + 1);
+
+    // The frame reaches beyond the core by less than the spur length (40 px down).
+    const bottomGap = frame.y + frame.height - (content.y + content.height);
+    expect(bottomGap).toBeLessThan(30 * scale);
+  });
+
+  test("AC-102/105 spurs: the frame height follows the core plus margin, not the content with spurs", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    await haPage.setViewportSize({ width: 600, height: 900 });
+    await openView("karten");
+    await marginCard(haPage, cardConfig.element).scrollIntoViewIfNeeded();
+
+    const { frame, img } = await cropped(haPage, cardConfig.element);
+
+    // Frame height = core 400 + margin 2 x 16 = 432 file units; with the spur it would be 472.
+    // (The width is not measured: the ratio limit 1/2 of AC-94 makes the frame as wide as the card.)
+    const scale = img.width / 400;
+    expect(frame.height / scale).toBeGreaterThanOrEqual(400);
+    expect(frame.height / scale).toBeLessThan(440);
   });
 
   test("AC-93/100 same image: the img element and its src stay, there is exactly one image request", async ({

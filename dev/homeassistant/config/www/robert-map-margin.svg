@@ -1,4 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="400" height="800">
-  <title>Test map: tall content with a large transparent margin</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="400" height="800" shape-rendering="crispEdges">
+  <title>Test map: tall content with a large transparent margin and two thin spurs</title>
   <rect x="140" y="200" width="120" height="400" fill="#2f6fed"/>
+  <!-- Thin spur to the right: 2 px high, 15 px long (fill 2 < 2 % of 400; cap floor(0.12 * 135) = 16 >= 15). -->
+  <rect x="260" y="400" width="15" height="2" fill="#2f6fed"/>
+  <!-- Thin spur downwards: 1 px wide, 40 px long (fill 1 < 2 % of 120; cap floor(0.12 * 440) = 52 >= 40). -->
+  <rect x="200" y="600" width="1" height="40" fill="#2f6fed"/>
 </svg>
