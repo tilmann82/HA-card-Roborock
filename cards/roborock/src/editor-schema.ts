@@ -59,7 +59,7 @@ const ROLE_HELP =
 const LABELS: Record<string, string> = {
   entity: "Staubsauger-Roboter",
   name: "Name (optional)",
-  job_helper: "Auftrags-Speicher (optional)",
+  job_helper: "Auftrags-Helfer (optional)",
   cleaning_mode_helper: "Standardmodus-Helfer (optional)",
   entities: "Entitäten überschreiben",
   ...ROLE_LABEL,
@@ -69,7 +69,7 @@ const HELPERS: Record<string, string> = {
   entity: "Wähle deinen Roborock-Saugroboter. Alles Weitere wird automatisch zugeordnet.",
   name: "Wird als Titel angezeigt. Leer lassen, um den Namen des Geräts zu verwenden.",
   job_helper:
-    "Ein Textfeld-Helfer (input_text), in dem die Karte den letzten Auftrag merkt. Empfohlene maximale Länge: 255 Zeichen.",
+    "Die Karte teilt den laufenden Auftrag über diesen Helfer mit anderen Geräten. Einmal in Home Assistant als Textfeld-Helfer (input_text) anlegen. Empfohlene maximale Länge: 255 Zeichen.",
   cleaning_mode_helper:
     "Die Karte setzt diesen Modus vor jedem Start. Einmal in Home Assistant als input_select anlegen; seine Optionen müssen Optionen des Geräte-Selects „Reinigungsmodus“ entsprechen (z. B. vacuum, vac_and_mop, mop). Ohne Helfer entscheidet das Gerät.",
   ...Object.fromEntries(ROLES.map((role) => [role, ROLE_HELP])),

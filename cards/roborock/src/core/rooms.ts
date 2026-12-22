@@ -74,16 +74,22 @@ export function parseMaps(response: unknown, entityId: string): RoomMap[] | null
 export const mapDisplayName = (map: RoomMap): string =>
   map.name === "" ? `Map ${map.flag}` : map.name;
 
-/** Rooms of the selected map; the only map counts as selected, several without a match yield none. */
-export function roomsForSelectedMap(
+/** The selected map; the only map counts as selected, several without a match yield none. */
+export function selectedMap(
   maps: readonly RoomMap[],
   selected: string | null,
-): readonly Room[] {
+): RoomMap | undefined {
   const [only] = maps;
-  if (only && maps.length === 1) return only.rooms;
-  if (selected === null) return [];
-  return maps.find((map) => mapDisplayName(map) === selected)?.rooms ?? [];
+  if (only && maps.length === 1) return only;
+  if (selected === null) return undefined;
+  return maps.find((map) => mapDisplayName(map) === selected);
 }
+
+/** Rooms of the selected map. */
+export const roomsForSelectedMap = (
+  maps: readonly RoomMap[],
+  selected: string | null,
+): readonly Room[] => selectedMap(maps, selected)?.rooms ?? [];
 
 export function buildRoomList({ send_command, load, selected_map }: RoomListInput): RoomListModel {
   if (!send_command) return { visible: false, state: "empty", rooms: [] };

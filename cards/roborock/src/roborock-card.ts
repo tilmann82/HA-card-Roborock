@@ -9,6 +9,7 @@ import {
   resolveDefaultMode,
 } from "./core/default-mode";
 import { parseFeatures } from "./core/features";
+import { checkJobLength, encodeJob, type Job } from "./core/job-codec";
 import {
   type Crop,
   coreBounds,
@@ -30,7 +31,7 @@ import {
   startBlockReason,
   toggleRoom,
 } from "./core/room-selection";
-import { buildRoomList, type RoomListModel } from "./core/rooms";
+import { buildRoomList, type RoomListModel, selectedMap } from "./core/rooms";
 import { buildStatusViewModel, type StatusViewModel } from "./core/view-model";
 import { type ConfigForm, configForm } from "./editor-schema";
 import { mapEntityIds, toMapCandidates, toMapReading, toMapSelectReading } from "./ha/map-input";
@@ -38,12 +39,14 @@ import { toModeEntity } from "./ha/mode-input";
 import { toRoleResolutionInput } from "./ha/role-input";
 import {
   callHelperOption,
+  callJobValue,
   callSegmentClean,
   callSelectOption,
   callVacuumAction,
 } from "./ha/services";
 import { isRegistryLoaded, statusEntityIds, toStatusReadings } from "./ha/status-input";
-import { fill, type Translate, translator } from "./i18n";
+import { fill, type TextKey, type Translate, translator } from "./i18n";
+import { JobReadback } from "./job-readback";
 import { LoadingTimeout } from "./loading-timeout";
 import { readAlpha } from "./map-pixels";
 import { ModeStartRunner, type StartSource } from "./mode-start-runner";
@@ -95,6 +98,7 @@ export class RoborockCard extends LitElement {
       this.actionRunner.reset();
       this.mapSelectRunner.reset();
       this.modeStart.cancel();
+      this.jobReadback.cancel();
       this.discardSelection();
     }
     this._config = next;
@@ -141,6 +145,8 @@ export class RoborockCard extends LitElement {
   private readonly mapSelectRunner = new ActionRunner<string>(this);
   /** Sets the default cleaning mode in front of a start and waits for the select (AC-113). */
   private readonly modeStart = new ModeStartRunner(this);
+  /** Checks for 5 seconds that the job helper shows the written text (AC-118). */
+  private readonly jobReadback = new JobReadback(this);
   private readonly roomsLoader = new RoomsLoader(this);
   private readonly idBase = `map-bar-${++cardCount}`;
   private readonly roomsIdBase = `rooms-${cardCount}`;
@@ -153,6 +159,12 @@ export class RoborockCard extends LitElement {
   private starting = false;
   private startFailed = false;
   private startRun = 0;
+  /** The start that wrote the job helper last; only it may empty the helper again. */
+  private jobWriter = 0;
+  /** The job helper is being written: the start waits and both start buttons are locked (AC-113). */
+  private jobWriting = false;
+  /** Why the job was not shared (AC-64, AC-66, AC-118), or why the start was cancelled (AC-127). */
+  private roomsHint: TextKey | null = null;
   private announcement = "";
   /** The move button that keeps the focus after the keyed list re-ordered its rows (AC-37). */
   private movedFocus: { id: number; direction: MoveDirection } | null = null;
@@ -238,6 +250,7 @@ export class RoborockCard extends LitElement {
       ...statusEntityIds(resolution, config.entity),
       ...mapEntityIds(resolution),
       ...modeIds.filter((id): id is string => id !== null),
+      ...(config.job_helper === undefined ? [] : [config.job_helper]),
     ];
     return ids.some((id) => previous.states[id] !== next.states[id]);
   }
@@ -305,6 +318,9 @@ export class RoborockCard extends LitElement {
     this.updateMapBar(hass, config, resolution);
     this.updateRooms(hass, config.entity, vacuum?.attributes.supported_features);
     this.updateDefaultMode(hass, config, resolution);
+    if (config.job_helper !== undefined) {
+      this.jobReadback.observe(hass?.states[config.job_helper]?.state);
+    }
   }
 
   private modeInput(hass: Hass | undefined, config: RoborockCardConfig): DefaultModeInput {
@@ -373,6 +389,11 @@ export class RoborockCard extends LitElement {
     return this.starting || this.modeStart.pending === "rooms";
   }
 
+  /** A start waits for the cleaning mode or the job helper: both start buttons are locked (AC-113). */
+  private get startLocked(): boolean {
+    return this.modeStart.pending !== null || this.jobWriting;
+  }
+
   private readonly onModeChange = (option: string): void => {
     const { hass, _config: config } = this;
     if (!hass || !config?.cleaning_mode_helper) return;
@@ -393,7 +414,10 @@ export class RoborockCard extends LitElement {
     // An unavailable select keeps the last valid map: neither key nor room list change.
     const state = this.mapSelectState;
     if (state !== null && state !== "unavailable" && state !== "unknown") {
-      if (this.roomsMapState !== null && state !== this.roomsMapState) this.discardSelection();
+      if (this.roomsMapState !== null && state !== this.roomsMapState) {
+        this.jobReadback.cancel();
+        this.discardSelection();
+      }
       this.roomsMapState = state;
     }
     // A detached card may still run a queued update; it must not start a load.
@@ -418,7 +442,9 @@ export class RoborockCard extends LitElement {
     this.selection = [];
     this.repeat = 1;
     this.starting = false;
+    this.jobWriting = false;
     this.startFailed = false;
+    this.roomsHint = null;
     this.announcement = "";
     this.startRun++;
     if (this.modeStart.pending === "rooms") this.modeStart.cancel();
@@ -510,7 +536,11 @@ export class RoborockCard extends LitElement {
     const startsNewRun = action === "start" && ["docked", "idle"].includes(this.vacuumState ?? "");
     if (!startsNewRun) {
       launch();
-    } else if (this.modeStart.pending === null && this.actionRunner.pending === null) {
+    } else if (
+      this.modeStart.pending === null &&
+      this.actionRunner.pending === null &&
+      !this.jobWriting
+    ) {
       this.startWithDefaultMode("controls", launch);
     }
   };
@@ -533,6 +563,7 @@ export class RoborockCard extends LitElement {
   private changeSelection(selection: RoomSelection, announcement = ""): void {
     this.selection = selection;
     this.startFailed = false;
+    this.roomsHint = null;
     this.modeStart.clearError("rooms");
     this.announcement = announcement;
     this.requestUpdate();
@@ -582,26 +613,144 @@ export class RoborockCard extends LitElement {
     }
     const run = ++this.startRun;
     this.startFailed = false;
+    this.roomsHint = null;
+    this.jobReadback.cancel();
     this.announcement = "";
     this.startWithDefaultMode("rooms", () => this.launchRoomsStart(run));
     this.requestUpdate();
   };
 
-  /** Sends the room start; a start discarded in the meantime (map change, new entity) sends nothing. */
+  /** The plan of the chosen rooms for the job helper; the start time is the moment of the call. */
+  private currentJob(): Job {
+    const map = selectedMap(this.roomsLoader.load.maps ?? [], this.roomsMapState);
+    return {
+      // Without a selected map (practically unreachable: rooms need one) the flag falls back to 0.
+      map_flag: map?.flag ?? 0,
+      started_at: Math.floor(Date.now() / 1000),
+      repeat: this.repeat,
+      segments: this.selection,
+    };
+  }
+
+  /**
+   * Shares the job through the helper (if configured) and sends the room start. A start discarded in
+   * the meantime (map change, new entity, removed card) sends nothing. A job that cannot be shared
+   * never blocks the start: it only leaves a hint (AC-64, AC-66, AC-118).
+   */
   private launchRoomsStart(run: number): void {
     const { hass, _config: config, selection, repeat } = this;
     if (!hass || !config || run !== this.startRun) return;
     this.starting = true;
-    callSegmentClean(hass, config.entity, selection, repeat).then(
+    const send = (helperId: string | null) =>
+      this.sendRoomsStart(run, hass, config.entity, selection, repeat, helperId);
+    const helperId = config.job_helper;
+    if (helperId === undefined) {
+      send(null);
+      return;
+    }
+    const helper = hass.states[helperId];
+    const text = encodeJob(this.currentJob());
+    if (text === null || !helper || helper.state === "unavailable" || helper.state === "unknown") {
+      this.roomsHint = "job_not_shared";
+      send(null);
+    } else if (!checkJobLength(text, helper.attributes.max).ok) {
+      this.roomsHint = "job_too_long";
+      send(null);
+    } else {
+      this.jobWriting = true;
+      this.jobWriter = run;
+      this.requestUpdate();
+      callJobValue(hass, helperId, text).then(
+        () => this.afterJobWrite(run, hass, helperId, text, send),
+        () => {
+          if (this.abandoned(run)) return;
+          this.jobWriting = false;
+          // A rejected write may not have reached the helper; a blocked robot must not start (AC-127).
+          if (startBlockReason(this.vacuumState) !== null) {
+            this.starting = false;
+            this.roomsHint = "mode_not_ready_error";
+            this.requestUpdate();
+            return;
+          }
+          this.roomsHint = "job_not_shared";
+          send(null);
+        },
+      );
+    }
+  }
+
+  /** Empties the helper and stops the read-back, unless a newer start has taken the helper over. */
+  private releaseJob(run: number, hass: Hass, helperId: string): void {
+    if (this.jobWriter !== run) return;
+    this.jobReadback.cancel();
+    this.clearJob(hass, helperId);
+  }
+
+  /** True when the start was discarded or the card removed; the latter releases the buttons. */
+  private abandoned(run: number): boolean {
+    if (run !== this.startRun) return true;
+    if (this.isConnected) return false;
+    this.starting = false;
+    this.jobWriting = false;
+    return true;
+  }
+
+  /** The write landed: check that the start is still wanted, then send it and watch the helper. */
+  private afterJobWrite(
+    run: number,
+    hass: Hass,
+    helperId: string,
+    text: string,
+    send: (helperId: string | null) => void,
+  ): void {
+    if (this.abandoned(run)) {
+      this.releaseJob(run, hass, helperId);
+      return;
+    }
+    this.jobWriting = false;
+    if (startBlockReason(this.vacuumState) !== null) {
+      this.starting = false;
+      this.roomsHint = "mode_not_ready_error";
+      this.releaseJob(run, hass, helperId);
+      this.requestUpdate();
+      return;
+    }
+    this.jobReadback.watch(text, this.hass?.states[helperId]?.state, () => {
+      this.roomsHint = "job_not_shared";
+      this.requestUpdate();
+    });
+    send(helperId);
+  }
+
+  /** Empties the job helper so that no run takes over a plan that was not started (AC-117); best effort. */
+  private clearJob(hass: Hass, helperId: string): void {
+    callJobValue(hass, helperId, "").catch(() => undefined);
+  }
+
+  /** `helperId` is set when a job was written for this start. */
+  private sendRoomsStart(
+    run: number,
+    hass: Hass,
+    entityId: string,
+    selection: RoomSelection,
+    repeat: RepeatCount,
+    helperId: string | null,
+  ): void {
+    callSegmentClean(hass, entityId, selection, repeat).then(
       () => {
         if (run !== this.startRun) return;
+        // The selection is over, the hint on the job stays.
+        const hint = this.roomsHint;
         this.discardSelection();
+        this.roomsHint = hint;
         this.requestUpdate();
       },
       () => {
+        if (helperId !== null) this.releaseJob(run, hass, helperId);
         if (run !== this.startRun) return;
         this.starting = false;
         this.startFailed = true;
+        this.roomsHint = null;
         this.requestUpdate();
       },
     );
@@ -626,7 +775,7 @@ export class RoborockCard extends LitElement {
         repeat: this.repeat,
         blockReason: startBlockReason(this.vacuumState),
         starting: this.startingRooms,
-        startLocked: this.modeStart.pending !== null,
+        startLocked: this.startLocked,
         startFailed: this.startFailed,
         announcement: this.announcement,
         mode: {
@@ -634,7 +783,8 @@ export class RoborockCard extends LitElement {
           labels: this.modeLabels,
           changeFailed: this.modeChangeFailed,
         },
-        modeStartError: this.modeStartError("rooms", t),
+        notice:
+          this.modeStartError("rooms", t) ?? (this.roomsHint === null ? null : t(this.roomsHint)),
       },
       t,
       {
@@ -663,7 +813,7 @@ export class RoborockCard extends LitElement {
               failed: this.actionRunner.failed,
               timedOut: this.actionRunner.timedOut,
               modeError: this.modeStartError("controls", t),
-              startLocked: this.modeStart.pending !== null,
+              startLocked: this.startLocked,
             },
             t,
             this.onAction,

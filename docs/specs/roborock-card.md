@@ -107,6 +107,9 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
 Alle Daten stammen aus dem HA-Zustand; die Karte speichert nichts außerhalb ihrer Konfiguration und der
 optionalen, vom Nutzer angelegten Helfer (Text-Helfer für den Auftrag, ab v0.3 `input_select` für den
 Standard-Reinigungsmodus).
+*(Nachtrag Einstellungsbereich, Inkrement 10c: Einzige Ausnahme ist eine reine Ansichtspräferenz im
+Browser, nämlich ob der Bereich „Einstellungen“ auf- oder zugeklappt ist (AC-133). Sie ist kein
+fachlicher Zustand, wirkt auf keine Aktion und darf je Gerät abweichen.)*
 
 | Bereich | Quelle (Core-Roborock, Gerät + Dock) | Release |
 |---|---|---|
@@ -268,6 +271,8 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
   n Wiederholungen an die Vacuum-Entität gesendet.
   *(Nachtrag Review Inkrement 10: gilt nur, wenn der Roboter in `docked` oder `idle` ist; sonst AC-124.
   Während der Aufruf läuft, gilt AC-125.)*
+  *(Nachtrag Einstellungsbereich, Inkrement 10c: inhaltlich unverändert gültig; der Wiederholungsregler
+  liegt ab 10c im zusammenklappbaren Bereich „Einstellungen“, AC-128 bis AC-133.)*
 - **AC-39:** Given kein Raum ist ausgewählt, When die Karte angezeigt wird, Then ist „Räume reinigen"
   deaktiviert.
   *(Nachtrag Review Inkrement 10: weitere Sperrgründe bei vorhandener Auswahl siehe AC-124.)*
@@ -864,6 +869,9 @@ Zustand des Helfers, sofern er eine Option des Selects ist.
   keine Select-Option ist, zeigt der Wähler diesen Wert lesbar mit Warnhinweis (Start dann nach AC-114
   gesperrt). Der Wähler ist per Tastatur bedienbar, hat ein Touch-Ziel von mindestens 44 px und ist
   während `cleaning`, `paused` und `returning` weiterhin bedienbar (wirkt ab dem nächsten Start).
+  *(Nachtrag Einstellungsbereich, Inkrement 10c: inhaltlich unverändert gültig; der Wähler samt
+  Leerzustand, Warnhinweis und Fehlermeldung liegt ab 10c im zusammenklappbaren Bereich „Einstellungen“.
+  Wie Warnungen und Fehler bei zugeklapptem Bereich sichtbar bleiben, regelt AC-131.)*
 
 *Nachtrag aus dem Review von Inkrement 10b: Zustandswechsel während des Moduswechsels, gegenseitige
 Sperre der Start-Aktionen*
@@ -893,6 +901,75 @@ Sperre der Start-Aktionen*
     lagen ca. 10 Sekunden dazwischen, ein kürzerer Abstand ist ungeprüft.
   - Bei fehlgeschlagenem Moduswechsel wird nicht gestartet (Schutz vor unbeabsichtigtem Wischen).
   - Die Wirkung des Modus auf Saugstärke und Wisch-Intensität je Raum ist offen (Rest von G-2).
+
+### Nachtrag: Einstellungsbereich (v0.3, Inkrement 10c, Nutzerentscheidung 2026-12-22)
+
+Anlass: Der Raumbereich wirkt mit Chips, Reihenfolge-Liste, Wiederholungen, Standardmodus-Wähler und
+Start-Taste unruhig. Wiederholungen (AC-38) und Standardmodus-Wähler (AC-121) wandern in einen
+zusammenklappbaren Bereich **„Einstellungen“** (en: „Settings“). Ihr Verhalten bleibt unverändert, nur die
+Platzierung ändert sich. Ab v0.4 kommen Wisch-Modus, Wisch-Intensität und Saugstärke (AC-42 bis AC-48) in
+denselben Bereich. Muster: Disclosure (Schaltfläche mit `aria-expanded`/`aria-controls`), kein Akkordeon,
+kein Dialog.
+
+- **AC-128:** Given der Raumbereich zeigt Räume (AC-33) und für diese Karte und Vacuum-Entität ist kein
+  Auf-/Zu-Zustand gemerkt, When die Karte angezeigt wird, Then liegt zwischen Reihenfolge-Liste und
+  „Räume reinigen“ ein Bereich „Einstellungen“, der **zugeklappt** ist; er enthält den
+  Wiederholungsregler und, sofern AC-121 einen Wähler vorsieht, den Wähler „Standard-Reinigungsmodus“.
+  Raum-Chips, Reihenfolge-Liste, „Räume reinigen“, „Neu laden“ sowie die Hinweise und Meldungen nach
+  AC-114, AC-115, AC-117, AC-124 und AC-127 liegen außerhalb des Bereichs und sind ohne Aufklappen
+  sichtbar. Im Leer- oder Fehlerzustand nach AC-34 erscheint der Bereich nicht.
+- **AC-129:** Given der Bereich ist zu- oder aufgeklappt, When die Karte ihn anzeigt, Then zeigt seine
+  Kopfzeile neben „Einstellungen“ eine Zusammenfassung der aktuellen Werte: mit gültigem Wähler „n×,
+  <Modus>“ (z. B. „1×, Nur Saugen“; Modus lokalisiert wie im Wähler), ohne Wähler (kein Helfer
+  konfiguriert oder Helfer nicht verfügbar, AC-115) nur „n×“. Die Zusammenfassung folgt jeder Änderung
+  ohne Neuladen, auch wenn der Helfer außerhalb der Karte geändert wird oder die Wiederholungen nach
+  einem erfolgreichen Start zurückgesetzt werden (AC-41); sie ist Teil des sichtbaren Textes und des
+  zugänglichen Namens der Kopfzeilen-Schaltfläche.
+- **AC-130:** Given der Bereich wird angezeigt, When der Nutzer die Kopfzeile per Zeiger, Enter oder
+  Leertaste auslöst, Then klappt der Bereich auf bzw. zu, und es gilt: Die Kopfzeile ist eine native
+  Schaltfläche (`<button type="button">`) mit `aria-expanded="true|false"` und `aria-controls` auf die
+  `id` des Inhaltsbereichs, mindestens 44 px hoch, mit sichtbarem Fokus; der Fokus bleibt nach dem
+  Umschalten auf der Schaltfläche; zugeklappte Inhalte sind weder per Tab erreichbar noch für
+  Screenreader auffindbar; ein Richtungssymbol ist `aria-hidden` und trägt keine Information allein.
+  Das Umschalten ist auch während eines Laufs und während des Wartezustands nach AC-125 möglich; die
+  Sperren von AC-125 für den Wiederholungsregler gelten im Bereich unverändert. Die Animation des Auf-
+  und Zuklappens dauert höchstens 250 ms; bei `prefers-reduced-motion: reduce` wechselt der Bereich ohne
+  Animation. Das Wiederherstellen eines gemerkten Zustands beim ersten Anzeigen erfolgt immer ohne
+  Animation.
+- **AC-131:** Given der Bereich ist zugeklappt, When im Bereich eine Warnung oder ein Fehler vorliegt
+  (Helferwert ist keine Select-Option, Leerzustand des Wählers ohne passende Optionen oder gescheiterter
+  Aufruf `input_select.select_option`, jeweils AC-121), Then zeigt die Kopfzeile anstelle des Modus in der
+  Zusammenfassung einen Warnhinweis mit Symbol und Text „Standardmodus prüfen“ (en: „Check default
+  mode“), z. B. „1×, ⚠ Standardmodus prüfen“; der Hinweis ist Teil des zugänglichen Namens, nicht nur
+  über Farbe erkennbar und verschwindet, sobald die Ursache entfällt. Der Bereich klappt **nicht**
+  automatisch auf, der gemerkte Zustand bleibt unverändert. Beim Aufklappen sind Warnhinweis bzw.
+  Fehlermeldung im Bereich wie nach AC-121 sichtbar.
+  *(Begründung: Automatisches Aufklappen verändert ohne Nutzeraktion die Kartenhöhe und verschiebt
+  Kartenbild und Start-Taste, überschreibt die gemerkte Wahl und kann bei schwankendem Helferzustand
+  flattern. Der Hinweis in der Kopfzeile ist immer sichtbar und wird beim Fokussieren angesagt; ein
+  dadurch verhinderter Start wird zusätzlich außerhalb an der Start-Taste erklärt (AC-132).)*
+- **AC-132:** Given der Bereich ist zu- oder aufgeklappt, When ein Start nach AC-114 scheitert (z. B.
+  ungültiger Helferwert, Moduswechsel gescheitert), Then erscheint die Fehlermeldung von AC-114 wie bisher
+  außerhalb des Bereichs bei „Räume reinigen“ und ist ohne Aufklappen lesbar; der Auf-/Zu-Zustand ändert
+  sich dadurch nicht. Ebenso bleiben die Sperrhinweise nach AC-124 und AC-127 außerhalb und der Taste per
+  `aria-describedby` zugeordnet.
+- **AC-133:** Given der Nutzer hat den Bereich auf- oder zugeklappt, When die Karte im selben Browser neu
+  angezeigt wird (Neuladen der Seite, Wechsel des Dashboards, erneutes Verbinden), Then zeigt sie den
+  zuletzt gewählten Zustand für diese Vacuum-Entität; der Zustand liegt in `localStorage` unter einem
+  Schlüssel je Karte und Vacuum-Entität (Präfix `roborock-card:`, Inhalt nur offen/zu), andere
+  Vacuum-Entitäten haben einen eigenen Zustand. Given `localStorage` ist nicht verfügbar, wirft beim Lesen
+  oder Schreiben (z. B. privater Modus, gesperrter Speicher) oder enthält einen unlesbaren Wert, When die
+  Karte angezeigt wird oder der Nutzer umschaltet, Then ist der Bereich zugeklappt bzw. schaltet für die
+  laufende Sitzung um, ohne Fehlermeldung und ohne Absturz. Weitere Daten legt die Karte im Browser nicht
+  ab.
+- **Annahmen zu AC-128 bis AC-133:**
+  - Zwei Karten mit derselben Vacuum-Entität im selben Browser teilen sich den Zustand (Schlüssel je
+    Karte und Entität, eine Karteninstanz hat keine stabile eigene Kennung). Als unkritisch angenommen.
+  - Ein Warnhinweis, der bei zugeklapptem Bereich neu entsteht (z. B. Helfer wird außerhalb der Karte auf
+    einen ungültigen Wert gesetzt), wird nicht zusätzlich per `aria-live` angesagt; AC-132 erklärt ihn
+    spätestens beim Start.
+  - v0.4 (AC-42 bis AC-48) erweitert die Zusammenfassung um weitere Werte; ihre Kürzung bei schmaler
+    Breite klärt der UI-Entwurf von v0.4.
 
 ## Randfälle & Fehlerverhalten
 

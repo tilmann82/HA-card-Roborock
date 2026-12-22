@@ -49,8 +49,8 @@ export interface RoomsViewState {
   announcement: string;
   /** The default mode picker; its picker kind is `hidden` without a configured helper. */
   mode: ModePickerView;
-  /** Why the start did not happen because of the default mode (AC-114), already translated. */
-  modeStartError: string | null;
+  /** A hint on the last start (default mode AC-114, sharing the job AC-64/AC-66), already translated. */
+  notice: string | null;
 }
 
 export interface RoomsViewHandlers {
@@ -260,9 +260,9 @@ const startError = (state: RoomsViewState, t: Translate, onReload: () => void) =
           <p class="rooms-empty-hint">${t("rooms_start_error_hint")}</p>
           ${reloadButton(state.reloading, t, onReload)}
         </div>`
-      : state.modeStartError !== null
+      : state.notice !== null
         ? html`<div class="rooms-empty">
-            <p class="rooms-empty-title">${alertIcon()}<span>${state.modeStartError}</span></p>
+            <p class="rooms-empty-title">${alertIcon()}<span>${state.notice}</span></p>
           </div>`
         : nothing
   }</div>`;

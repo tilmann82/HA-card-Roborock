@@ -509,6 +509,10 @@ Jedes Inkrement durchläuft `/tdd` und `/spec-review`. Release-Grenzen sind fett
     AC-121; Entscheidung 7). *(Nachtrag 2026-12-22, aus v0.4 vorgezogen.)*
 11. Auftrags-Codec, Helferfeld im Editor, Schreiben vor dem Start, Längen- und Fehlerfall, Rücklesen
     (AC-62 bis AC-66, AC-118).
+10c. Bereich „Einstellungen“ im Raumbereich: Wiederholungen und Standardmodus-Wähler zusammenklappbar,
+    Zusammenfassung, Warnhinweis in der Kopfzeile, Zustand in `localStorage` (AC-128 bis AC-133;
+    Nachtrag „Einstellungsbereich“). *(Nachtrag 2026-12-22; Nummer nach dem Bezug zu 10/10b, umgesetzt
+    nach 11, weil 11 bereits begonnen ist und denselben Startpfad in `rooms-view` berührt.)*
 12. Lauf-Reducer und Zuordnung Plan ↔ Lauf, nur Kern, mit Reihenfolge- und Verweildauerregel und den
     Laufenden aus G-3e (AC-68 bis AC-76, AC-78, AC-79).
 13. `RunController`: Verlauf laden (inkl. Fehler-Sensor), Rückfall, Live-Ereignisse, geräteübergreifend,
@@ -763,6 +767,69 @@ Optionen) nimmt der Nutzer in Kauf. Der Schlüssel `default_cleaning_mode` aus d
 | Komponente | Editorfeld Helfer und Konfigurationsmeldung; Wähler Standardmodus inkl. Leerzustand und Schreibfehler (AC-121); Rückfall-Hinweis AC-115; Fehlermeldungen AC-114/117; Rücklese-Hinweis AC-118; Dialog AC-119 (Fokus, Escape, Tastatur, keine Aktion ohne Wahl); gemerkter Fehlertext AC-120 (Fake-`hass` mit Zustandsfolgen). |
 | E2E (HA-Layer) | Echter `input_select`-Helfer im Test-HA; geprüft wird, dass vor `send_command` bzw. `vacuum.start` genau ein `select_option` erfolgt und der Dialog nach Stopp per Tastatur bedienbar ist. Den Select-Rücksprung simuliert der Mock. |
 | Bewusst nicht automatisiert | Wirkung des Modus am Gerät, kurzer Abstand Select → Start, Schreibrecht von Nicht-Admins auf `input_select`, Mehrkartenfall, Mopp-Waschen mitten im Lauf: Abnahme am echten Gerät. |
+
+## Nachtrag: Einstellungsbereich (Inkrement 10c, 2026-12-22)
+
+**Kontext:** Nutzerentscheidung: Wiederholungen (AC-38) und Standardmodus-Wähler (AC-121) wandern in
+einen zusammenklappbaren Bereich „Einstellungen“, standardmäßig zu, mit Zusammenfassung in der Kopfzeile;
+der Auf-/Zu-Zustand wird je Gerät im Browser gemerkt (Spec AC-128 bis AC-133). Das ist eine UI-Änderung
+ohne neue Daten- oder Aufrufwege. Neu ist nur das Speichern einer Ansichtspräferenz.
+
+### Optionen für den Auf-/Zu-Zustand
+
+- **A: Nur im Speicher der Komponente.** Einfachst, aber nach jedem Neuladen wieder zu; widerspricht dem
+  Nutzerwunsch. Verworfen.
+- **B: Kartenkonfiguration (`settings_expanded`).** Verworfen: Konfiguration ist serverseitig, gilt für
+  alle Geräte und Nutzer und ist nur im Editor (in der Regel nur von Admins) änderbar. Ein Umschalten
+  in der Ansicht dürfte die Dashboard-Konfiguration nicht schreiben, und ein Handy soll zu, ein Tablet
+  offen bleiben dürfen.
+- **C: Helfer.** Verworfen: würde einen dritten Helfer für eine reine Darstellungsfrage verlangen und den
+  Zustand für alle Betrachter gleichzeitig umschalten.
+- **D: `localStorage` je Vacuum-Entität.** Gewählt.
+
+### Entscheidung
+
+**D.** Schlüssel `roborock-card:settings-open:<vacuum-entity_id>`, Wert `"1"` (offen) oder `"0"` (zu);
+jeder andere Wert, fehlender Speicher oder eine Ausnahme beim Lesen/Schreiben ergibt „zu“ bzw. ein
+Umschalten nur für die Sitzung, ohne Meldung (AC-133).
+
+**Abgrenzung zu Entscheidung 7C:** 7C verwarf `localStorage` für den Standardmodus, weil der ein
+fachlicher Zustand ist, der jeden Start beeinflusst und auf allen Geräten gleich sein muss. Der Auf-/Zu-
+Zustand ist dagegen eine Ansichtspräferenz: Er wirkt auf keine Aktion, sein Verlust ist folgenlos (Rückfall
+„zu“), und eine Abweichung je Gerät ist gewollt. Er ist deshalb **keine Konfiguration** und fällt nicht
+unter „speichert nichts außerhalb der Konfiguration“ (Spec, Daten & Schnittstellen, Nachtrag). Es werden
+keine Entitätswerte, Raumdaten oder Kennungen außer der Entitäts-ID im Schlüssel abgelegt.
+
+**Fehler bei zugeklapptem Bereich:** Warnhinweis in der Kopfzeile statt automatischem Aufklappen
+(Begründung in AC-131); Startfehler bleiben außerhalb bei der Start-Taste (AC-132).
+
+### Zuschnitt
+
+| Ort | Verantwortung |
+|---|---|
+| `src/core/settings-summary.ts` (neu, rein) | Wiederholungen und Ergebnis von `default-mode` → Zusammenfassung (`n×`, Modus oder Warnzustand). Kein DOM, kein `hass`. |
+| `src/settings-disclosure-store.ts` (neu) | `read(entityId)`/`write(entityId, open)` über ein injiziertes `Storage \| undefined`; fängt alle Ausnahmen ab. |
+| `src/ui/rooms-view.ts` | Kopfzeilen-Schaltfläche, `aria-expanded`/`aria-controls`, Inhaltsbereich mit `hidden`, bestehende Regler und Wähler unverändert hineinverschoben. |
+| `src/ui/styles.ts`, `src/i18n.ts` | Kurze Höhen-/Drehanimation mit `prefers-reduced-motion`-Abschaltung; Texte „Einstellungen“, „Standardmodus prüfen“ (de/en). |
+
+Datenfluss: Die Kopfzeile liest dieselben Werte wie Regler und Wähler (Auswahlzustand der Karte,
+Helfer- und Select-Zustand aus `hass.states` über `default-mode`); neue Entitäten oder Aufrufe gibt es
+nicht. Der Auf-/Zu-Zustand ist lokaler Zustand der Karte, beim ersten Rendern aus dem Speicher gelesen und
+bei jedem Umschalten geschrieben. Neue Abhängigkeiten: keine (natives `<button>` + `hidden`, kein
+`<details>`, weil `aria-controls`, Animation und gesteuertes Wiederherstellen damit einfacher prüfbar sind).
+
+### Teststrategie
+
+| Schicht | Inhalt |
+|---|---|
+| Unit | `settings-summary`: ohne Helfer, Helfer nicht verfügbar, gültiger Modus, ungültiger Wert, leere Schnittmenge, Schreibfehler; Store: fehlender Speicher, werfendes `getItem`/`setItem`, unlesbarer Wert, getrennte Schlüssel je Entität. |
+| Komponente | Standard zu, `aria-expanded`/`aria-controls`, Fokus bleibt nach Enter/Leertaste, zugeklappte Inhalte nicht fokussierbar, Zusammenfassung folgt Helfer- und Wiederholungsänderung, Warnhinweis ohne Auto-Aufklappen, AC-114-Meldung außerhalb, Wiederherstellen aus gefälschtem `Storage`, AC-125-Sperre im Bereich. |
+| E2E (HA-Layer) | Einmal: aufklappen, Seite neu laden, Bereich bleibt offen. |
+| Bewusst nicht automatisiert | Animationsverlauf und Reduced-Motion-Optik (Sichtprüfung), Verhalten im privaten Modus echter Browser. |
+
+**Teuer später:** Mit v0.4 wächst die Zusammenfassung (Wisch-Modus, Intensität, Saugstärke); ihre Kürzung
+auf schmalen Breiten ist dann Aufgabe des UI-Entwurfs. Ein Zustand je Karteninstanz statt je Entität
+bräuchte eine stabile Instanzkennung, die HA nicht liefert.
 
 ## Quellen
 

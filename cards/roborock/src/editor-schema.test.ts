@@ -217,6 +217,17 @@ describe("editor schema: labels and help texts", () => {
     expect(field ? getForm().computeHelper?.(field) : "").toMatch(/automatisch/i);
   });
 
+  it("AC-62: labels the job_helper field as Auftrags-Helfer (German default)", () => {
+    const field = topField("job_helper");
+    expect(field ? getForm().computeLabel?.(field) : "").toMatch(/Auftrags-Helfer/);
+  });
+
+  it("AC-62: explains in the help text of job_helper that it is created once in HA as input_text", () => {
+    const field = topField("job_helper");
+    const help = field ? (getForm().computeHelper?.(field) ?? "") : "";
+    expect([/input_text/.test(help), /einmal/i.test(help)]).toEqual([true, true]);
+  });
+
   it("explains in the help text of job_helper the recommended maximum length of 255", () => {
     const field = topField("job_helper");
     expect(field ? getForm().computeHelper?.(field) : "").toContain("255");

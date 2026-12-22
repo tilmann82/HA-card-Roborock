@@ -63,6 +63,8 @@ const TEXTS = {
     mode_set_error: "Cleaning mode could not be set",
     mode_not_ready_error: "Start cancelled: robot is not ready",
     mode_invalid_error: "Default cleaning mode “{value}” is not available on the device",
+    job_too_long: "Job cannot be shared (helper too short)",
+    job_not_shared: "Job could not be shared",
   },
   de: {
     battery: "Akku",
@@ -129,6 +131,8 @@ const TEXTS = {
     mode_set_error: "Reinigungsmodus konnte nicht gesetzt werden",
     mode_not_ready_error: "Start abgebrochen: Roboter ist nicht bereit",
     mode_invalid_error: "Standard-Reinigungsmodus „{value}“ ist am Gerät nicht verfügbar",
+    job_too_long: "Auftrag kann nicht geteilt werden (Helfer zu kurz)",
+    job_not_shared: "Auftrag konnte nicht geteilt werden",
   },
 } as const;
 
