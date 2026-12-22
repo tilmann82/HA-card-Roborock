@@ -45,6 +45,10 @@ Releases (v0.1 bis v0.5). Diese Anforderungen treiben die Architektur:
 
 - **U-1:** `hass.devices[...].identifiers` ist auch für **Nicht-Admin-Nutzer** befüllt. Der Typ sagt ja,
   der Zugriff wurde nicht geprüft. Prüfung: Spike G-1f.
+  **Ergebnis G-1f (2026-12-22):** `identifiers` = `[["roborock","<id>"]]` im Frontend verfügbar, der
+  Geräte-Lookup funktioniert. Ob der Test als Nicht-Admin lief, ist unbekannt (Nutzer, 2026-12-22).
+  Der Namens-Rückfall für das Dock bleibt deshalb vorerst bestehen. **Annahme für die Abnahme:** als
+  Nicht-Admin prüfen; ist das Register befüllt, kann der Rückfall entfallen.
 - **U-2:** `getGridOptions` akzeptiert `rows: "auto"`. Prüfung: Inkrement 6, im E2E-Lauf.
 - **U-3:** Dock-Aktionen (Absaugen, Wischpad waschen, Trocknen) sind **Buttons** (Spec) oder
   **Switches** (HA-Doku nennt Switches). Keine Festlegung jetzt; Prüfung vor v0.5, Spec bei Bedarf
@@ -52,8 +56,15 @@ Releases (v0.1 bis v0.5). Diese Anforderungen treiben die Architektur:
 - **U-4:** `get_maps` liefert die Antwort im Frontend unter dem Schlüssel der Entität
   (`response["vacuum.robert"].maps`) oder direkt (`response.maps`). Die Karte akzeptiert beides; die
   genaue Form klärt G-1a.
+  **Ergebnis G-1a (2026-12-22):** Die Antwort enthält `maps: [{flag, name, rooms}]` mit `rooms` als
+  Objekt `{"<id>": "<Name>"}` (IDs als Zeichenketten). Ob sie im Frontend zusätzlich unter dem
+  Entitätsschlüssel steht, ist nicht vermerkt; der Parser akzeptiert weiter beide Formen.
 - **U-5:** `input_text` stellt `max` als Zustandsattribut bereit (die Attributkonstanten `ATTR_MAX` und
   `ATTR_MIN` existieren, die Ausgabe am Helfer ist nicht geprüft). Prüfung: Spike G-3f.
+  **Ergebnis G-3f (2026-12-22):** Helfer mit `max: 255` angelegt; Werte über 255 Zeichen verwirft HA
+  still (kein Fehler, alter Wert bleibt); Nicht-Admins dürfen schreiben. Ob `max` als Attribut sichtbar
+  ist, ist nicht vermerkt; der Rückfall 100 bleibt, zusätzlich gilt die harte Grenze 255 und das
+  Rücklesen nach dem Schreiben (Nachtrag, Folge F-5).
 - **U-6:** `ha-form` unterstützt `type: "expandable"` mit verschachteltem Namen (für `entities.*`).
   Rückfall: flache Schlüssel (siehe Entscheidung 2). Stand Inkrement 5: Das Schema folgt der
   `ha-form`-Konvention (Review bestätigt die Form, nicht das Verhalten in echter HA); die Prüfung
@@ -168,6 +179,7 @@ entity: vacuum.robert              # Pflicht, Domäne vacuum
 entities:                          # optional, Überschreibung je Rolle
   battery: sensor.robert_akku
 job_helper: input_text.robert_auftrag   # optional, Domäne input_text (AC-62, AC-63)
+cleaning_mode_helper: input_select.robert_standardmodus  # optional, ab v0.3 (Entscheidung 7, AC-112 bis AC-116, AC-121)
 ```
 
 Rollen: `status`, `battery`, `error`, `progress`, `current_room`, `selected_map`, `map_image`,
@@ -239,7 +251,8 @@ Gewählt: **3A.**
 - **Länge (AC-64):** Vor dem Start wird `kodiert.length` gegen `attributes.max` des Helfers geprüft
   (fehlt das Attribut: 100, siehe U-5). Passt der Text nicht, wird nicht geschrieben, sondern trotzdem
   gestartet, mit Hinweis „Auftrag kann nicht geteilt werden (Helfer zu kurz)“. Grund: HA verwirft zu
-  lange Werte stumm.
+  lange Werte stumm (bestätigt durch G-3f). Ergänzt durch den Nachtrag (F-5): Grenze ist
+  `min(attributes.max ?? 100, 255)`, nach dem Schreiben wird der Helferzustand zurückgelesen.
 - **Reihenfolge (AC-65, AC-66):** erst `input_text.set_value`, dann `app_segment_clean`. Ein
   fehlgeschlagener Schreibaufruf blockiert den Start nicht und erzeugt einen Hinweis.
 - **Zuordnung zu einem Lauf (AC-78):** Ein Lauf beginnt beim ersten Wechsel aus `docked`/`idle` nach
@@ -259,6 +272,9 @@ Gewählt: **3A.**
   Ereignisfolge:
   - „Abgeschlossen“: Der Lauf endet über `returning` → `docked` ohne `error`/`idle`.
   - „Abgebrochen“: alle anderen Enden. Die genauen Zustandsfolgen klärt G-3e.
+  - **Präzisiert durch G-3e (Nachtrag, F-3):** `error` beendet den Lauf nicht (folgt nach ca. 1 s
+    `paused`); `idle` nach Stopp beendet ihn als „Abgebrochen“; `returning` → `docked` mit noch offenen
+    Planräumen gilt ebenfalls als „Abgebrochen“.
 - **Gleichzeitige Starts:** Es gilt der zuletzt geschriebene Plan; die Anzeige folgt dem Helfer.
 - **Erweiterungspunkt:** Formatversion `2` für Sequenzen aus v0.4 (siehe Entscheidung 4,
   Sequenzer); Version 1 bleibt lesbar.
@@ -283,7 +299,11 @@ hinter Adapter-Schnittstellen (`ha/maps.ts`, `core/run-tracker.ts`, `core/sequen
 Gewählt: **4B.**
 
 - **G-1 und G-3:** laufen parallel zu v0.2 und sind vor Inkrement 9 abgeschlossen.
-- **G-2:** vor Inkrement 17 („je Raum“ in v0.4).
+  **Stand 2026-12-22: erledigt** (Ergebnisse im Nachtrag „Spike-Ergebnisse“ unter dem Anhang; offen
+  bleiben nur der Mehrkartenfall von G-1e und „Zum Dock“ mitten im Lauf aus G-3e).
+- **G-2:** vor Inkrement 17 („je Raum“ in v0.4). **Stand 2026-12-22: teilweise.** Belegt ist, dass
+  `app_segment_clean` nur `segments` und `repeat` annimmt und der Reinigungsmodus nur für einen Lauf
+  gilt; G-2a/G-2b (raumweise Werte) sind offen.
 - **Durchführung:** Der Nutzer führt das Protokoll im Anhang am echten Gerät aus. Die Ergebnisse
   stehen als Nachtrag in diesem ADR, betroffene ACs werden in der Spec präzisiert.
 
@@ -291,7 +311,8 @@ Gewählt: **4B.**
 - **G-1, Räume nicht aus der Karte abrufbar:** `vacuum/get_segments` nur für Admins (Hinweis für
   andere Nutzer). Geht auch das nicht, braucht es einen Spec-Nachtrag (z. B. Räume in der
   Konfiguration).
-- **G-1, `repeat` wirkungslos:** Der Wiederholungsregler entfällt (Spec-Nachtrag).
+- **G-1, `repeat` wirkungslos:** Der Wiederholungsregler entfällt (Spec-Nachtrag). *(Nicht eingetreten:
+  `repeat` wirkt, G-3c.)*
 - **G-3a, Integration liefert die Raumliste des Auftrags:** Sie ergänzt den Helfer, auch für
   Fremdstarts.
 - **G-3b, Roboter ändert die Reihenfolge:** AC-73 bleibt („abweichend“), der Leerzustand der Chips
@@ -414,7 +435,17 @@ Abnahme-Runde des Reviews).
 4. **Fehlzuordnung Plan ↔ Lauf** bei sehr langsamem Start (> 120 s). Gegenmittel: Toleranz nach G-3
    nachjustieren.
 5. **„Aktueller Raum“ bei Durchfahrten** (G-3d): Ein Raum kann fälschlich als erledigt gelten. Das ist
-   als Annahme der Spec akzeptiert.
+   als Annahme der Spec akzeptiert. *Nach G-3: Durchfahrten sind belegt; gemildert durch die
+   Reihenfolgeregel und die Verweildauer (Nachtrag, F-4).*
+7. **Moduswechsel nicht rechtzeitig wirksam** (Entscheidung 7): Ein kurzer Abstand zwischen
+   `select_option` und Start ist ungeprüft (im Spike ca. 10 s). Gegenmittel: Start erst nach bestätigtem
+   Select-Zustand; E2E und Abnahme prüfen den kurzen Abstand.
+8. **Mopp-Waschen mitten im Lauf** (`vac_and_mop`): Ob das Vacuum dabei kurz `docked` meldet und damit
+   den Lauf scheinbar beendet, ist ungeprüft. Gegenmittel: in der Abnahme beobachten; falls ja, die
+   Laufgrenze zusätzlich am Status-Sensor festmachen (Nachtrag zu diesem ADR).
+9. **Nicht-Admins dürfen den Standardmodus-Helfer nicht schreiben** (`input_select.select_option`,
+   ungeprüft). Gegenmittel: Schreibfehler als Meldung, der Wert bleibt (AC-121); der Start mit dem
+   bestehenden Standard funktioniert weiter. Prüfung in der Abnahme.
 6. **U-3 (Dock-Aktionen):** Die v0.5-Planung kann sich ändern.
 
 ## Umsetzungsreihenfolge
@@ -463,20 +494,27 @@ Jedes Inkrement durchläuft `/tdd` und `/spec-review`. Release-Grenzen sind fett
    ADR 0007 (`docs/adr/0007-zuschnitt-kartenbild.md`).
 
 **v0.3 Raumreinigung** (nach dem Nachtrag G-1 und G-3)
-9. Räume laden (`get_maps`), Chips, Leerzustand, Neu laden, Kartenwechsel, Flag SEND_COMMAND (AC-33
-   bis AC-35, AC-40).
-10. Auswahl, Reihenfolge, Wiederholungen, Start, Zurücksetzen (AC-36 bis AC-39, AC-41).
-11. Auftrags-Codec, Helferfeld im Editor, Schreiben vor dem Start, Längen- und Fehlerfall (AC-62 bis
-    AC-66).
-12. Lauf-Reducer und Zuordnung Plan ↔ Lauf, nur Kern (AC-68 bis AC-76, AC-78, AC-79).
-13. `RunController`: Verlauf laden, Rückfall, Live-Ereignisse, geräteübergreifend (AC-67, AC-77,
-    AC-80, AC-83).
-14. Auftragsliste: Größenklassen, Lade- und Leerzustände, Barrierefreiheit (AC-81, AC-82, AC-84 bis
-    AC-87). **→ Release v0.3**
+9. Räume laden (`get_maps`), Chips, Leerzustand, Neu laden, Kartenwechsel, Flag SEND_COMMAND,
+   Kartenzuordnung über `Map <flag>` (AC-33 bis AC-35, AC-40; Nachtrag F-1).
+10. Auswahl, Reihenfolge, Wiederholungen, Start, Zurücksetzen, Fehlerfall ungültiger Raum (AC-36 bis
+    AC-39, AC-41, AC-117).
+10b. Standard-Reinigungsmodus über `input_select`-Helfer: Konfiguration und Editor, Wähler, Setzen und
+    Bestätigen vor dem Start (Räume und Start-Taste), Rückfälle und Fehlerfälle (AC-112 bis AC-116,
+    AC-121; Entscheidung 7). *(Nachtrag 2026-12-22, aus v0.4 vorgezogen.)*
+11. Auftrags-Codec, Helferfeld im Editor, Schreiben vor dem Start, Längen- und Fehlerfall, Rücklesen
+    (AC-62 bis AC-66, AC-118).
+12. Lauf-Reducer und Zuordnung Plan ↔ Lauf, nur Kern, mit Reihenfolge- und Verweildauerregel und den
+    Laufenden aus G-3e (AC-68 bis AC-76, AC-78, AC-79).
+13. `RunController`: Verlauf laden (inkl. Fehler-Sensor), Rückfall, Live-Ereignisse, geräteübergreifend,
+    gemerkter Fehlertext (AC-67, AC-77, AC-80, AC-83, AC-120).
+14. Auftragsliste: Größenklassen, Lade- und Leerzustände, Barrierefreiheit, Dialog nach Stopp (AC-81,
+    AC-82, AC-84 bis AC-87, AC-119). **→ Release v0.3**
 
 **v0.4 Reinigungseinstellungen**
 15. Selects Reinigungsmodus, Wisch-Modus, Wisch-Intensität mit Abhängigkeiten (AC-42, AC-43, AC-49,
-    AC-50).
+    AC-50). Der Reinigungsmodus wird dort als „Modus für den nächsten Start“ geführt, vorbelegt mit dem
+    Standardmodus (Entscheidung 7); ob Wisch-Modus und -Intensität ebenfalls nach dem Lauf zurückspringen,
+    klärt der Rest von G-2.
 16. Saugstärke aus `fan_speed_list` (AC-44 bis AC-48). *(Danach Spike G-2.)*
 17. Einstellungen je Raum: entweder in einem Lauf (AC-51) oder Sequenzer im Kern plus
     `SequenceController` mit Hinweis „geöffnet lassen“ (AC-52, AC-53); Auftragsformat 2.
@@ -558,6 +596,167 @@ Aktionen bzw. Zustände. Raum-IDs aus G-1a einsetzen. Die Ergebnisse trägt der 
 - **G-3f Helfer:** `input_text.robert_auftrag` mit `max: 255` anlegen. Ist `max` als Attribut
   sichtbar (U-5)? Was passiert bei `input_text.set_value` mit 300 Zeichen (Erwartung: kein Fehler,
   Wert unverändert)? Darf ein Nicht-Admin schreiben?
+
+## Nachtrag: Spike-Ergebnisse G-1 und G-3 (echter Roboter `vacuum.robert`, 2026-12-22)
+
+Durchgeführt vom Nutzer nach `docs/spikes/anleitung-g1-g3.md`. G-1 und G-3 gelten als **erledigt**,
+G-2 als **teilweise** (siehe Entscheidung 4). Spec-Präzisierungen: AC-41, AC-73 bis AC-77 sowie neu
+AC-112 bis AC-121. Nutzerentscheidungen vom 2026-12-22 sind in Entscheidung 7 und F-8 eingearbeitet.
+
+### Ergebnisse je Punkt
+
+| Punkt | Ergebnis | Folge |
+|---|---|---|
+| G-1a | `get_maps` liefert `maps: [{flag: 0, name: "", rooms: {"16": "Esszimmer", …, "22": "Küche"}}]` (7 Räume, alle benannt). Kartenname leer. | Parser liest `rooms` als Objekt mit Zeichenketten-IDs (F-1). |
+| G-1b | `get_maps` und `app_segment_clean` funktionieren mit und ohne Admin. | Kein Rückfall auf `vacuum/get_segments` nötig. Risiko 1 entfällt. |
+| G-1c | `repeat` wirkt (siehe G-3c). | Wiederholungsregler bleibt (AC-38). |
+| G-1d | `segments: [9999]`: Der Aufruf schlägt sichtbar mit Fehler fehl (Text nicht erfasst). | Fehlerpfad von AC-41 ist erreichbar; AC-117 (F-6). |
+| G-1e | Select „Ausgewählte Karte“ hat nur „Map 0“. Nur eine Karte vorhanden. | Zuordnung Karte ↔ `flag` über `Map <flag>` (F-1); Mehrkartenfall ungeprüft. |
+| G-1f | `identifiers` = `[["roborock","<id>"]]` im Frontend; Entitäts-IDs tragen ein Bereichspräfix (`select.gastezimmer_robert_reinigungsmodus`, `input_text.gastezimmer_robert_auftrag`). | Bestätigt Entscheidung 2A: Zuordnung nie über Namensmuster. |
+| G-2 (Teil) | `app_segment_clean` nimmt nur `segments` und `repeat`. Select „Reinigungsmodus“ (`vacuum`, `vac_and_mop`, `mop`, `custom`, `smart_mode`) wirkt auf den Lauf und springt am Laufende (`returning` bzw. nach Stopp `idle`) **immer** auf `vac_and_mop` zurück (4 von 4 Läufen). Saugstärke/Wisch-Intensität je Raum: nicht geprüft. | Entscheidung 7 (Standardmodus); G-2a/G-2b bleiben vor Inkrement 17 offen. |
+| G-3a | Vacuum-Attribute nur `fan_speed`, `fan_speed_list`, `friendly_name`, `supported_features`; keine Auftrags- oder Raumliste. | Helfer bleibt einzige Quelle des Plans; Rückfall für Fremdstarts bleibt (AC-77/78). |
+| G-3b | Reihenfolge = Reihenfolge der `segments`-Liste. | Abweichungen sind fast immer Durchfahrten (F-4). |
+| G-3c | `repeat: 2` bei `[22, 19]` → 22, 22, 19, 19 (je Raum hintereinander). | Ein Raum bleibt über alle Durchgänge „läuft“; kein Wiedereintritt nötig (AC-75). |
+| G-3d | „Aktueller Raum“ meldet auch Durchfahrtsräume. Werte entsprechen exakt den Namen aus `get_maps`. Dauer der Durchfahrten nicht gemessen. | Namenszuordnung exakt; Verweildauer-Regel (F-4). |
+| G-3e | Ende: `cleaning` → `returning` → `docked`. Stopp → `idle`; danach startet `vacuum.start` eine **ganze** Reinigung (`sensor.robert_status` = `cleaning` statt `segment_cleaning`), keine Fortsetzung. Pause → `paused`, Fortsetzen sofort `cleaning`. Fehler: `error` nur ca. 1 s, dann `paused`; Fehlersensor (z. B. `wheels_suspended`) wird bei `paused` wieder `none`. Dock-Aktivitäten (`washing_the_mop`, `emptying_the_bin`, `charging`) nur im Status-Sensor, Vacuum bleibt `docked`. Zeit Befehl → `cleaning` unter wenigen Sekunden. „Zum Dock“ mitten im Lauf: nicht berichtet. | F-3, F-7, F-8; Toleranz 120 s und Zeitgrenze 20 s (AC-90) bleiben. |
+| G-3f | Siehe U-5. | F-5. |
+
+### Folgen für die Entscheidungen
+
+- **F-1 Zuordnung Karte ↔ Räume (Entscheidung 2, `core/rooms.ts`):** Ist `name` leer, gilt der
+  Kartenname `Map <flag>`, wie ihn Select und Image-Entität bereits nutzen (Plattformfakt Zeile
+  „je Karte eine Image-Entität“). Die Räume der ausgewählten Karte stammen aus dem Eintrag, dessen
+  (abgeleiteter) Name dem Select-Zustand entspricht; enthält `maps` genau einen Eintrag, wird dieser
+  genommen. Ohne Treffer: Leerzustand nach AC-34. Der Mehrkartenfall ist eine Annahme und wird beim
+  ersten Nutzer mit zwei Karten geprüft.
+- **F-2 Auftragsteilung (Entscheidung 3):** bleibt 3A. G-3a liefert keine Auftragsdaten, der Helfer ist
+  weiterhin die einzige geteilte Quelle. Das Format bleibt bei Version 1; der Reinigungsmodus wird
+  **nicht** aufgenommen (nicht von ACs verlangt; späterer Erweiterungspunkt über Version 2).
+- **F-3 Zustandsmodell des Laufs (Entscheidung 3, `run-correlation.ts`, `run-tracker.ts`):**
+  - Laufbeginn unverändert: erster Wechsel aus `docked`/`idle` nach `cleaning`.
+  - `error` und `paused` gehören zum Lauf; `error` beendet ihn nicht.
+  - Laufende `idle` (Stopp) → „Abgebrochen“.
+  - Laufende `returning` → `docked`: Der zuletzt aktive Planraum wird „erledigt“. Sind danach alle
+    Planräume erledigt → „Abgeschlossen“, sonst „Abgebrochen“ (deckt „Zum Dock“ mitten im Lauf ab,
+    ohne dass G-3e dazu ein Ergebnis braucht).
+  - Ein Start nach Stopp ist ein **neuer** Lauf; die bestehende Regel „kein anderer Laufbeginn zwischen
+    `t_plan` und `start_lauf`“ verhindert, dass der alte Plan zugeordnet wird. Die Anzeige zeigt dafür den
+    Rückfall (AC-119).
+  - Dock-Aktivitäten werden für den Lauf nicht ausgewertet (Vacuum bleibt `docked`).
+- **F-4 Reihenfolge, Durchfahrten, Wiederholungen (Reducer):**
+  - Ein Planraum wird „läuft“, wenn er der nächste offene Raum in Planreihenfolge ist. Ein anderer
+    offener Planraum wird nur dann „läuft“ (mit Hinweis „abweichend von der Reihenfolge“), wenn
+    „Aktueller Raum“ ihn **mindestens 60 s** ununterbrochen meldet; vorher gilt er als Durchfahrt
+    („unterwegs: <Raum>“, AC-74). Die 60 s sind eine Annahme (Dauer der Durchfahrten nicht gemessen).
+  - Ein bereits „erledigter“ Raum wird nicht wieder aktiv; erneutes Melden ist eine Durchfahrt
+    (Wiederholungen laufen je Raum hintereinander, G-3c).
+  - Der Reducer bleibt rein: Er erhält zusätzlich `now`, damit die Verweildauer auch ohne neues Ereignis
+    bewertet wird. Der `RunController` löst dafür höchstens einen Zeitgeber je laufender Durchfahrt aus
+    (keine periodische Abfrage).
+  - Rückfall (AC-77): Gleiche Verweildauer-Regel; kürzer gemeldete Räume erscheinen nicht als „erledigt“.
+- **F-5 Helfer schreiben (Entscheidung 3):** Grenze `min(attributes.max ?? 100, 255)`; zu lang → nicht
+  schreiben, Hinweis nach AC-64. Nach erfolgreichem `input_text.set_value` prüft die Karte bis zu 5 s,
+  ob der Helferzustand dem geschriebenen Text entspricht; sonst Hinweis „Auftrag konnte nicht geteilt
+  werden“ und Rückfall (AC-118). Das Rücklesen blockiert den Start nicht.
+- **F-6 Startfehler (AC-41, AC-117):** Wirft `app_segment_clean`, bleibt die Auswahl erhalten, die
+  Meldung empfiehlt „Räume neu laden“. Hat die Karte für diesen Start bereits in den Helfer geschrieben,
+  leert sie ihn (best effort), damit ein Fremdstart innerhalb der Toleranz den Plan nicht übernimmt.
+- **F-7 Fehlertext merken (AC-120):** Der Fehler steht nur ca. 1 s im Sensor. Die Karte merkt sich den
+  letzten Fehlerwert ungleich `none` innerhalb des Laufs (live) und lädt beim Öffnen während `paused`
+  den Fehler-Sensor in derselben Verlaufsabfrage mit (drittes `entity_id`, keine zusätzliche Abfrage).
+  Der gemerkte Text gilt, bis das Vacuum `paused` verlässt.
+- **F-8 Stopp, dann Start (AC-119, Nutzerentscheidung 2026-12-22):** Drückt der Nutzer nach einem
+  gestoppten Raumlauf im Zustand `idle` auf „Start“, öffnet die Karte einen Dialog mit zwei Aktionen. Die
+  erste startet eine ganze Reinigung über `vacuum.start` mit Standardmodus (AC-116). Der Nutzer nennt sie
+  „Fortsetzen“; die Beschriftung lautet „Ganze Reinigung starten“, weil das Gerät die Räume nicht
+  fortsetzt (G-3e). Die zweite heißt „Zum Dock“ (`vacuum.return_to_base`). Escape bzw. Schließen löst
+  nichts aus. Umgesetzt mit dem nativen `<dialog>` (Fokusfalle, Escape) bzw. `ha-dialog`, ohne neue
+  Abhängigkeit; Ort `ui/confirm-dialog.ts`. Die Beschriftung bestätigt der Nutzer in der Abnahme. Eine
+  Funktion „Restliche Räume reinigen“ ist nicht Teil der Spec (Idee für ein Issue).
+
+## Entscheidung 7: Standard-Reinigungsmodus (Nachtrag 2026-12-22)
+
+**Kontext:** Das Select „Reinigungsmodus“ springt nach jedem Lauf auf `vac_and_mop` zurück (G-2 Teil).
+Wer z. B. nur saugen will, müsste den Modus vor jedem Start neu setzen. Der Nutzer stuft „Standard-
+Reinigungsmodus setzen“ als wichtig ein und zieht es aus v0.4 nach v0.3 vor, mindestens für die
+Raumreinigung. Die Spec verlangt: Die Karte speichert nichts außerhalb ihrer Konfiguration und der
+optionalen, vom Nutzer angelegten Helfer.
+
+### Optionen
+
+**7A: Kartenkonfiguration `default_cleaning_mode`** (Editor-Feld mit den Optionen des Selects).
+- Vorteile: keine zusätzliche Einrichtung; liegt in der serverseitig gespeicherten Dashboard-
+  Konfiguration und gilt damit auf allen Geräten gleich; je Karteninstanz verschieden möglich; einfach
+  zu testen (reine Konfiguration).
+- Nachteile: Ändern nur über den Karteneditor, also in der Regel nur durch Admins; ein Wechsel „heute
+  mal wischen“ geht erst mit der Laufauswahl in v0.4.
+- Aufwand: S. Risiko: gering.
+
+**7B: Vom Nutzer angelegter Helfer (`input_select`) als Standardquelle.**
+- Vorteile: zur Laufzeit von jedem Nutzer und von Automationen änderbar.
+- Nachteile: zweiter Helfer zur Einrichtung; Optionen müssen von Hand mit dem Select übereinstimmen
+  (Tippfehler führen zu Laufzeitfehlern); weitere Rolle, Validierung, Editorfeld. Mehr Aufwand, ohne
+  dass eine AC Laufzeitänderung verlangt.
+- Aufwand: M. Risiko: mittel (Abweichung der Optionen).
+
+**7C: Gerätelokaler Speicher (`localStorage`).** Verworfen: verletzt „speichert nichts außerhalb der
+Konfiguration“, unterscheidet sich je Gerät.
+
+**7D: Modus im Auftrags-Helfer.** Verworfen: Der Helfer beschreibt einen Lauf, keinen Standard; er wird
+bei jedem Start überschrieben.
+
+### Entscheidung (Nutzer, 2026-12-22)
+
+Gewählt: **7B**, entgegen der Empfehlung 7A. Grund: Der Standard soll zur Laufzeit von jedem Nutzer und
+von Automationen änderbar sein, nicht nur im Karteneditor. Die Mehrkosten (zweiter Helfer, Abgleich der
+Optionen) nimmt der Nutzer in Kauf. Der Schlüssel `default_cleaning_mode` aus dem Entwurf entfällt.
+
+- **Konfiguration:** `cleaning_mode_helper: input_select.<name>` (optional), analog zu `job_helper`. Der
+  Helfer gehört zu keinem Gerät und wird deshalb **nicht erkannt**, sondern im Editor ausgewählt
+  (Entitätsselektor mit `domain: input_select`). Der Hilfetext nennt Zweck, einmalige Anlage und die
+  Optionswerte, die der Helfer haben muss: genau die Optionen des Selects der Rolle `cleaning_mode`
+  (am Referenzgerät `vacuum`, `vac_and_mop`, `mop`, `custom`, `smart_mode`). Eine andere Domäne ergibt
+  eine Konfigurationsmeldung nach dem Muster von AC-63 (AC-112).
+- **Standardwert:** Zustand des Helfers. Gültig ist er nur, wenn er eine Option des Selects
+  „Reinigungsmodus“ ist.
+- **Anzeigen und Ändern in der Karte:** Im Bereich Raumreinigung zeigt ein Wähler „Standard-
+  Reinigungsmodus“ den Helferwert, lokalisiert über die Bezeichnungen des Selects. Angeboten werden nur
+  Helferoptionen, die auch Select-Optionen sind. Eine Auswahl ruft `input_select.select_option` am
+  Helfer auf (AC-121). Ob Nicht-Admins das dürfen, ist ungeprüft (Annahme für die Abnahme, Risiko 9).
+- **Ablauf beim Start** (Raumreinigung und Start-Taste aus `docked`/`idle`, AC-113 und AC-116):
+  (1) Weicht der Select-Zustand vom gültigen Standard ab, ruft die Karte `select.select_option` auf.
+  (2) Sie wartet, bis der Select-Zustand den Wert zeigt, höchstens 10 s. (3) Erst dann folgen bei einer
+  Raumreinigung das Schreiben des Auftrags (Entscheidung 3) und `app_segment_clean`, bei der Start-Taste
+  `vacuum.start`. Schlägt (1) fehl oder bleibt (2) aus, sendet die Karte **keinen** Start und meldet den
+  Fehler (AC-114, Nutzerentscheidung). Beim „Fortsetzen“ aus `paused` wird das Select nie berührt.
+- **Rückfälle:**
+  - Kein Helfer konfiguriert: Das Select bleibt unberührt, das Gerät entscheidet (AC-115). Der Wähler
+    fehlt.
+  - Helfer konfiguriert, aber nicht vorhanden, `unavailable` oder `unknown`: Das Select bleibt
+    unberührt, und **vor** dem Start ist ein Hinweis „Standard-Reinigungsmodus nicht verfügbar – das Gerät
+    entscheidet“ sichtbar. Es gibt keine stille Abweichung, der Start ist nicht gesperrt (AC-115).
+  - Helferwert ist keine Option des Selects, oder das Select fehlt bzw. ist `unavailable`: kein Start,
+    Meldung mit dem Wert (AC-114).
+  - Keine einzige Helferoption ist eine Select-Option: Leerzustand des Wählers mit dem Hinweis, die
+    Optionen des Helfers anzupassen (AC-121).
+- **Orte:** `config.ts` und `editor-schema.ts` (neues Feld), `core/default-mode.ts` (reine Funktion:
+  Helfer- und Select-Zustand → gültiger Standard, Rückfall oder Fehler), `core/start-plan.ts` (reine
+  Schrittfolge), `ActionController` (Ausführung, Wartezustand), `ui/room-picker` (Wähler).
+  `ha/services.ts` bekommt zusätzlich `input_select.select_option`. Neue Abhängigkeiten: keine.
+- **Folge für v0.4:** AC-42/43 setzen den Reinigungsmodus nicht dauerhaft, sondern wählen den „Modus für
+  den nächsten Start“, vorbelegt mit dem Standard aus dem Helfer. Die Karte setzt ihn nach demselben
+  Ablauf.
+- **Teuer später:** Ein Standard je Raum oder je Karte (Flag) passt nicht in einen einzelnen
+  `input_select`. Das bräuchte mehrere Helfer oder ein anderes Format.
+
+### Teststrategie (Nachtrag)
+
+| Schicht | Inhalt |
+|---|---|
+| Unit | `default-mode`: kein Helfer, Helfer fehlt/`unavailable`, Wert keine Select-Option, Schnittmenge leer; `start-plan`: Reihenfolge Moduswechsel → Bestätigung → Helfer → Start, Zeitgrenze 10 s, Abbruchpfade; Reducer mit Durchfahrt < 60 s und ≥ 60 s, Wiederholungen AABB, Laufenden `idle`, `returning`→`docked` mit offenen Räumen, `error`→`paused`; `rooms` mit leerem Kartennamen; Codec-Grenze 255. |
+| Komponente | Editorfeld Helfer und Konfigurationsmeldung; Wähler Standardmodus inkl. Leerzustand und Schreibfehler (AC-121); Rückfall-Hinweis AC-115; Fehlermeldungen AC-114/117; Rücklese-Hinweis AC-118; Dialog AC-119 (Fokus, Escape, Tastatur, keine Aktion ohne Wahl); gemerkter Fehlertext AC-120 (Fake-`hass` mit Zustandsfolgen). |
+| E2E (HA-Layer) | Echter `input_select`-Helfer im Test-HA; geprüft wird, dass vor `send_command` bzw. `vacuum.start` genau ein `select_option` erfolgt und der Dialog nach Stopp per Tastatur bedienbar ist. Den Select-Rücksprung simuliert der Mock. |
+| Bewusst nicht automatisiert | Wirkung des Modus am Gerät, kurzer Abstand Select → Start, Schreibrecht von Nicht-Admins auf `input_select`, Mehrkartenfall, Mopp-Waschen mitten im Lauf: Abnahme am echten Gerät. |
 
 ## Quellen
 

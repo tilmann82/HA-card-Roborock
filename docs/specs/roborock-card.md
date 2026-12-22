@@ -67,8 +67,17 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
   (AC-62 ff.): Plan des laufenden Auftrags in Reihenfolge, Status je Raum (offen, läuft, erledigt),
   nächster Raum, Gesamtfortschritt; geräteübergreifend über einen optionalen Text-Helfer, ohne Helfer
   bzw. bei Fremdstarts abgeleitet aus dem Verlauf von „Aktueller Raum".
+  Nachtrag **2026-12-22 (Spike G-1/G-3):** **Standard-Reinigungsmodus** der Karte, den sie vor jedem Start
+  einer Raumreinigung am Select „Reinigungsmodus“ setzt, weil das Gerät nach jedem Lauf auf
+  `vac_and_mop` zurückspringt (aus v0.4 vorgezogen; AC-112 bis AC-116). Dazu Fehlerfall ungültiger Raum
+  (AC-117), Rücklesen des Helfers (AC-118), Dialog nach Stopp „Ganze Reinigung starten“/„Zum Dock“
+  (AC-119) und gemerkter Fehlertext nach `error` → `paused` (AC-120). Der Standardmodus liegt in einem
+  vom Nutzer angelegten `input_select`-Helfer, ist in der Karte änderbar (AC-121) und gilt auch für die
+  Start-Taste aus `docked`/`idle`.
 - **v0.4 Reinigungseinstellungen:** Reinigungsmodus, Saugstärke (Optionen aus dem Gerät gelesen),
-  Wisch-Modus, Wisch-Intensität; zuerst global, danach je Raum (abhängig von Spike-Gate G-2).
+  Wisch-Modus, Wisch-Intensität; zuerst global, danach je Raum (abhängig von Spike-Gate G-2). Der
+  Reinigungsmodus gilt am Gerät nur für einen Lauf; in v0.4 wählt der Nutzer daher den „Modus für den
+  nächsten Start“ (vorbelegt mit dem Standardmodus aus v0.3), nicht eine dauerhafte Einstellung.
 - **v0.5 Wartung & Komfort:** Verbrauchsmaterial-Restlaufzeiten, Reinigungsstatistik, Dock-Zustände
   (lesend), Dock-Aktionen (Absaugen, Wischpad waschen, Trocknen), Bitte nicht stören (Anzeige und
   Umschalten, soweit als Entität vorhanden).
@@ -95,8 +104,9 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
 
 ## Daten & Schnittstellen
 
-Alle Daten stammen aus dem HA-Zustand; die Karte speichert nichts außerhalb ihrer Konfiguration und des
-optionalen, vom Nutzer angelegten Text-Helfers.
+Alle Daten stammen aus dem HA-Zustand; die Karte speichert nichts außerhalb ihrer Konfiguration und der
+optionalen, vom Nutzer angelegten Helfer (Text-Helfer für den Auftrag, ab v0.3 `input_select` für den
+Standard-Reinigungsmodus).
 
 | Bereich | Quelle (Core-Roborock, Gerät + Dock) | Release |
 |---|---|---|
@@ -105,12 +115,13 @@ optionalen, vom Nutzer angelegten Text-Helfers.
 | Kartenbild | Image-Entität(en) je Karte (z. B. „Map 0") | v0.2 |
 | Kartenwahl | Select „Ausgewählte Karte" | v0.2 |
 | Aktueller Raum | Sensor „Aktueller Raum" | v0.2 |
-| Räume (ID, Name) | Aktion `roborock.get_maps` (liefert Antwortdaten; nur für die ausgewählte Karte aktuell; Räume müssen in der App benannt sein) | v0.3 |
-| Raumreinigung | Aktion `vacuum.send_command` mit `app_segment_clean`, Segment-Liste in gewählter Reihenfolge, Wiederholungsanzahl | v0.3 |
+| Räume (ID, Name) | Aktion `roborock.get_maps` (liefert Antwortdaten `maps: [{flag, name, rooms: {"<id>": "<Name>"}}]`; nur für die ausgewählte Karte aktuell; Räume müssen in der App benannt sein; leerer Kartenname entspricht der Select-Option `Map <flag>`) | v0.3 |
+| Raumreinigung | Aktion `vacuum.send_command` mit `app_segment_clean`, Segment-Liste in gewählter Reihenfolge, Wiederholungsanzahl (nur diese beiden Parameter; der Roboter hält die Reihenfolge ein und wiederholt je Raum hintereinander) | v0.3 |
+| Standard-Reinigungsmodus | Optionaler `input_select`-Helfer, vom Nutzer angelegt, im Editor gewählt (ADR 0006, Entscheidung 7B); gesetzt über Select „Reinigungsmodus“ vor jedem Start aus `docked`/`idle` | v0.3 |
 | Auftrag (geteilt) | Optionaler Text-Helfer (`input_text`), vom Nutzer angelegt; die Karte schreibt beim Start den Auftrag hinein (Karte, Räume in Reihenfolge, Wiederholungen, Startzeitpunkt) | v0.3 |
 | Abgeleiteter Ablauf | Verlauf des Sensors „Aktueller Raum" seit Beginn des Laufs; Sensoren Status, Reinigungsfortschritt | v0.3 |
 | Saugstärke | Vacuum-Attribute `fan_speed` (aktuell) und `fan_speed_list` (Optionen); keine eigene Select-Entität | v0.4 |
-| Reinigungseinstellungen | Selects Reinigungsmodus, Wisch-Modus, Wisch-Intensität | v0.4 |
+| Reinigungseinstellungen | Selects Reinigungsmodus (gilt am Gerät nur für einen Lauf), Wisch-Modus, Wisch-Intensität | v0.4 |
 | Wartung | Sensoren Verbrauchsmaterial (Restzeiten), Zeiten/Statistik; Dock-Sensoren; Dock-Buttons; DND-Switch | v0.5 |
 
 **Fähigkeiten (Feature-Flags):** Die Karte wertet `supported_features` der Vacuum-Entität gegen die
@@ -262,6 +273,10 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
 - **AC-41:** Given eine Raumreinigung wurde gestartet, When der Start erfolgreich war, Then wird die
   Auswahl zurückgesetzt und der Status zeigt die laufende Reinigung; bei Fehler bleibt die Auswahl
   erhalten und eine Fehlermeldung erscheint.
+  *(Präzisiert nach G-1d: „Erfolgreich“ heißt, der Aufruf `app_segment_clean` kehrt ohne Fehler zurück;
+  „Fehler“ heißt, der Aufruf wirft (z. B. ungültige Segment-ID, AC-117) oder ein vorgelagerter Schritt
+  scheitert (Moduswechsel, AC-114). Nach erfolgreichem Aufruf gilt für das Ausbleiben von `cleaning` die
+  Zeitgrenze von AC-90; die Auswahl ist dann bereits zurückgesetzt.)*
 
 ### v0.4 Reinigungseinstellungen
 
@@ -270,6 +285,10 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
   lokalisiert angezeigt.
 - **AC-43:** Given der Nutzer wählt eine andere Option, When die Auswahl bestätigt ist, Then wird genau
   diese Option an der zugehörigen Entität gesetzt und die Anzeige folgt dem neuen Zustand.
+  *(Hinweis nach G-2 Teil, 2026-12-22: Für den Reinigungsmodus gilt AC-43 nur bis zum nächsten Start, weil
+  die Karte vor jedem Start den Standardmodus setzt (AC-113) und das Gerät nach dem Lauf zurückspringt.
+  AC-42/43 werden für den Reinigungsmodus vor Inkrement 15 als „Modus für den nächsten Start“
+  umformuliert; ob Wisch-Modus und Wisch-Intensität ebenfalls zurückspringen, klärt der Rest von G-2.)*
 - **AC-44:** Given `fan_speed_list` = `quiet, balanced, turbo, max, max_plus, off, smart_mode, custom` und
   `fan_speed` = `balanced`, When der Einstellungsbereich angezeigt wird, Then werden genau diese acht
   Optionen in dieser Reihenfolge mit lesbaren Bezeichnungen angeboten und `balanced` ist als aktuell
@@ -367,24 +386,38 @@ Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgelei
 - **AC-72:** Given ein Plan mit noch offenen Räumen, When die Karte angezeigt wird, Then wird als
   „Nächster" der erste Raum in Planreihenfolge mit Status „offen" genannt; gibt es keinen offenen Raum,
   entfällt die Angabe.
-- **AC-73:** Given der Roboter ist in einem geplanten Raum aktiv, der nicht der nach Plan nächste offene
-  Raum war, When die Karte angezeigt wird, Then bleibt die Planreihenfolge erhalten, der Raum erhält
-  „läuft" und ein textlicher Hinweis „abweichend von der Reihenfolge" ist sichtbar.
+- **AC-73:** Given „Aktueller Raum" nennt einen offenen geplanten Raum, der nicht der nach Plan nächste
+  offene Raum ist, When die Meldung kürzer als 60 Sekunden ununterbrochen besteht, Then gilt sie als
+  Durchfahrt: die Status ändern sich nicht und der Raum erscheint höchstens als „unterwegs: <Raum>"
+  (wie AC-74). When dieselbe Meldung mindestens 60 Sekunden ununterbrochen besteht, Then bleibt die
+  Planreihenfolge erhalten, der Raum erhält „läuft", der zuvor laufende Raum „erledigt", übersprungene
+  Räume bleiben „offen", und ein textlicher Hinweis „abweichend von der Reihenfolge" ist sichtbar.
+  *(Präzisiert nach G-3b/d: Der Roboter hält die gesendete Reihenfolge ein, „Aktueller Raum" meldet aber
+  auch Durchfahrten. Die 60 Sekunden sind eine Annahme, die Dauer von Durchfahrten wurde nicht gemessen.)*
 - **AC-74:** Given „Aktueller Raum" nennt einen Raum, der nicht im Plan ist (z. B. Durchfahrt), When die
   Karte angezeigt wird, Then ändern sich die Status der geplanten Räume nicht und der Raum wird
-  höchstens als „unterwegs: <Raum>" angezeigt.
-- **AC-75:** Given ein Plan mit Wiederholungen > 1 und ein bereits „erledigter" Raum wird erneut aktiv,
-  When die Karte angezeigt wird, Then erhält er wieder „läuft", und „erledigt" gilt erst nach dem
-  letzten Verlassen. *(Annahme, siehe G-3)*
+  höchstens als „unterwegs: <Raum>" angezeigt. *(Nach G-3d gilt das auch für bereits „erledigte"
+  Planräume, siehe AC-75; Raumnamen aus Sensor und `get_maps` stimmen exakt überein.)*
+- **AC-75:** Given ein Plan mit Wiederholungen n > 1, When der Roboter einen Raum n-mal hintereinander
+  reinigt, Then behält der Raum „läuft" über alle Durchgänge und wird erst „erledigt", wenn ein anderer
+  Planraum „läuft" bzw. der Lauf regulär endet. Given ein bereits „erledigter" Raum wird erneut gemeldet,
+  Then gilt das als Durchfahrt (AC-74), sein Status bleibt „erledigt". *(Präzisiert nach G-3c:
+  `repeat: 2` bei [22, 19] ergibt 22, 22, 19, 19.)*
 - **AC-76:** Given der Lauf wird gestoppt oder bricht mit Fehler ab, When die Karte angezeigt wird, Then
   ist die Anzeige als „Abgebrochen" gekennzeichnet, nicht erreichte Räume bleiben „offen", und es wird
   kein „Nächster" genannt.
+  *(Präzisiert nach G-3e: „Gestoppt" = Lauf endet mit `idle`. `error` allein beendet den Lauf nicht, weil
+  das Vacuum nach ca. 1 s `paused` meldet und fortgesetzt werden kann (AC-120). Endet der Lauf über
+  `returning` → `docked`, wird der zuletzt laufende Raum „erledigt"; bleiben danach Planräume „offen"
+  (z. B. „Zum Dock" mitten im Lauf), gilt „Abgebrochen", sonst „Abgeschlossen" nach AC-71.)*
 
 *Rückfall und Fremdstarts*
 
 - **AC-77:** Given der Roboter reinigt und kein Helfer ist konfiguriert, When die Karte angezeigt wird,
   Then zeigt sie den Rückfall: aktiver Raum und die seit Beginn des Laufs besuchten, wieder verlassenen
   Räume als „erledigt", ohne Plan, ohne „Nächster", mit dem Hinweis „Reihenfolge nicht bekannt".
+  *(Präzisiert nach G-3d: Als „erledigt" zählen nur Räume, die mindestens 60 Sekunden ununterbrochen
+  gemeldet waren; kürzere Meldungen gelten als Durchfahrt und erscheinen nicht, Annahme wie AC-73.)*
 - **AC-78:** Given ein Helfer ist konfiguriert, aber sein Inhalt gehört nicht zum aktuellen Lauf (leer,
   Startzeitpunkt vor einem früheren Lauf, anderer Karte zugeordnet, oder der Lauf wurde über die
   Roborock-App bzw. eine Automation gestartet), When die Karte angezeigt wird, Then nutzt sie den
@@ -692,6 +725,111 @@ Für den Kartenwähler gilt nach AC-29, AC-110 und den Annahmen zu AC-28 bis AC-
   - Die Beschreibung ist nicht lokalisiert (wie bisher ein fester deutscher Text) und wird mit späteren
     Releases an den dann ausgelieferten Umfang angepasst.
 
+### v0.3 Ergänzung: Ergebnisse der Spikes G-1/G-3 (2026-12-22)
+
+Anlass: Spikes am echten Roboter (ADR 0006, Nachtrag „Spike-Ergebnisse“ und Entscheidung 7). Das Select
+„Reinigungsmodus“ (Optionen am Referenzgerät: `vacuum`, `vac_and_mop`, `mop`, `custom`, `smart_mode`) wirkt
+nur für einen Lauf und springt am Laufende immer auf `vac_and_mop` zurück. Den Standardmodus speichert ein
+vom Nutzer angelegter Helfer `input_select` (**Standardmodus-Helfer**, Nutzerentscheidung 2026-12-22,
+ADR 0006 Entscheidung 7B), damit jeder Nutzer und jede Automation ihn zur Laufzeit ändern kann. Der
+Helfer gehört zu keinem Gerät, wird nicht erkannt, sondern im Editor gewählt (analog zum Auftrags-Helfer).
+Seine Optionen sollen genau die Optionen des Selects „Reinigungsmodus“ sein. **Gültiger Standard** M =
+Zustand des Helfers, sofern er eine Option des Selects ist.
+
+*Standard-Reinigungsmodus*
+
+- **AC-112:** Given der visuelle Editor ist geöffnet, When der Nutzer den Abschnitt Raumreinigung
+  ansieht, Then gibt es ein optionales Feld „Standardmodus-Helfer“, dessen Auswahl auf `input_select`
+  beschränkt ist, mit einem kurzen Hinweis: Zweck (die Karte setzt diesen Modus vor jedem Start), einmalige
+  Anlage in HA, und die Optionswerte, die der Helfer haben muss (die Optionen des erkannten Selects
+  „Reinigungsmodus“, z. B. `vacuum, vac_and_mop, mop, custom, smart_mode`; ohne erkanntes Select ein
+  allgemeiner Hinweis). Given eine Konfiguration, deren Standardmodus-Helfer keine `input_select`-Entität
+  ist, When die Karte geladen wird, Then nennt eine verständliche Fehlermeldung die Option und den
+  erwarteten Entitätstyp (wie AC-63).
+- **AC-113:** Given ein gültiger Standard M, das Select „Reinigungsmodus“ ist verfügbar, When der Nutzer
+  „Räume reinigen“ auslöst, Then setzt die Karte das Select genau einmal auf M, sofern sein Zustand von M
+  abweicht, wartet, bis der Zustand M zeigt (höchstens 10 Sekunden), und sendet erst danach genau einmal
+  `app_segment_clean`; zeigt das Select bereits M, wird kein `select_option` gesendet. Während dieser
+  Schritte ist „Räume reinigen“ im Wartezustand und gegen Doppelauslösung geschützt.
+- **AC-114:** Given ein Standardmodus-Helfer ist konfiguriert und verfügbar, When der Nutzer startet
+  (Räume oder Start-Taste nach AC-116) und das Setzen scheitert – Aufruf wirft, das Select zeigt M nach
+  10 Sekunden nicht, der Helferwert ist keine Option des Selects, oder das Select fehlt bzw. ist
+  `unavailable` –, Then sendet die Karte keinen Start, eine Raumauswahl bleibt erhalten und eine
+  Fehlermeldung nennt den Grund, z. B. „Reinigungsmodus konnte nicht gesetzt werden“ bzw.
+  „Standard-Reinigungsmodus <Wert> ist am Gerät nicht verfügbar“ (de/en). *(Nutzerentscheidung.)*
+- **AC-115:** Given kein Standardmodus-Helfer ist konfiguriert, When der Nutzer startet, Then sendet die
+  Karte kein `select_option` an das Select „Reinigungsmodus“ (das Gerät nutzt seinen aktuellen Modus) und
+  zeigt keinen Wähler nach AC-121. Given ein Helfer ist konfiguriert, aber nicht vorhanden, `unavailable`
+  oder `unknown`, When die Karte angezeigt wird, Then ist **vor** dem Start im Bereich Raumreinigung der
+  Hinweis „Standard-Reinigungsmodus nicht verfügbar – das Gerät entscheidet“ (de/en) sichtbar; When der
+  Nutzer startet, Then wird ohne `select_option` gestartet (Rückfall), nicht gesperrt.
+- **AC-116:** Given ein gültiger Standard M und das Vacuum ist `docked` oder `idle`, When der Nutzer
+  „Start“ (ganze Reinigung) auslöst, Then setzt die Karte M nach AC-113/114 und ruft erst danach
+  `vacuum.start` auf; Rückfälle nach AC-115. Given das Vacuum ist `paused`, When der Nutzer „Fortsetzen“
+  auslöst, Then wird das Select nie verändert. *(Nutzerentscheidung 2026-12-22.)*
+
+*Start, Helfer und Laufende*
+
+- **AC-117:** Given die Raumliste enthält eine Segment-ID, die das Gerät nicht kennt (z. B. Karte in der
+  App geändert), When der Nutzer startet und `app_segment_clean` mit Fehler zurückkehrt, Then bleibt die
+  Auswahl erhalten, eine Fehlermeldung „Raumreinigung konnte nicht gestartet werden“ mit der Möglichkeit,
+  die Räume neu zu laden, erscheint, und ein für diesen Start bereits geschriebener Auftrags-Helfer wird
+  geleert, damit kein Lauf diesen Plan übernimmt.
+- **AC-118:** Given ein Auftrags-Helfer ist konfiguriert, When die Karte den Auftrag schreiben will, Then
+  prüft sie die Länge gegen die Höchstlänge des Helfers (Attribut `max`, ohne Attribut 100, nie mehr als
+  255 Zeichen) und schreibt bei Überschreitung nicht (AC-64); nach dem Schreiben prüft sie höchstens
+  5 Sekunden lang, ob der Helfer genau den geschriebenen Text enthält, und zeigt sonst den Hinweis
+  „Auftrag konnte nicht geteilt werden“ und nutzt den Rückfall (wie AC-66). Der Start der Reinigung wird
+  dadurch weder verzögert noch wiederholt.
+- **AC-119:** Given ein Raumlauf wurde gestoppt (Anzeige „Abgebrochen“, Vacuum `idle`), When der Nutzer
+  „Start“ auslöst, Then sendet die Karte zunächst nichts, sondern öffnet einen modalen Dialog mit dem Text
+  „Der Roboter setzt die Raumreinigung nicht fort. Ein Start beginnt eine Reinigung der ganzen Wohnung.“
+  und genau zwei Aktionen: „Ganze Reinigung starten“ (sendet `vacuum.start`, mit Standardmodus nach
+  AC-116) und „Zum Dock“ (sendet `vacuum.return_to_base`) (de/en). Der Dialog ist beschriftet
+  (`aria-labelledby`), der Fokus liegt beim Öffnen auf „Zum Dock“, bleibt im Dialog und kehrt beim
+  Schließen zur Starttaste zurück; beide Aktionen sind per Tastatur auslösbar und mindestens 44 px hoch.
+  Escape, Schließen oder Tippen außerhalb lösen keine Aktion aus. Nach „Ganze Reinigung starten“ wird der
+  folgende Lauf ohne den alten Plan angezeigt (Rückfall nach AC-77). Der Dialog erscheint nur im Zustand
+  `idle` nach einem gestoppten Raumlauf, nicht bei `docked` oder ohne vorherigen Raumlauf.
+  *(Nutzerentscheidung 2026-12-22: Dialog „Fortsetzen“/„Zum Dock“. Weil das Gerät nach einem Stopp nur eine
+  ganze Reinigung startet (G-3e), heißt die erste Aktion „Ganze Reinigung starten“ statt „Fortsetzen“,
+  damit niemand eine Fortsetzung der Raumliste erwartet. Die Beschriftung bestätigt der Nutzer in der
+  Abnahme.)*
+- **AC-120:** Given während eines Laufs meldete das Vacuum `error` und der Fehler-Sensor einen Wert F
+  (z. B. `wheels_suspended`), danach `paused` und der Fehler-Sensor wieder `none`, When die Karte im
+  Zustand `paused` angezeigt wird, Then zeigt das Fehlerbanner F lokalisiert mit dem Zusatz
+  „Unterbrochen“, bis das Vacuum `paused` verlässt. Given die Karte wird erst nach dem Fehler im Zustand
+  `paused` geöffnet, Then ermittelt sie F aus dem Verlauf des Fehler-Sensors seit Laufbeginn; ist der
+  Verlauf nicht abrufbar, zeigt sie „Unterbrochen“ ohne Fehlertext, ohne Absturz.
+
+*Standardmodus in der Karte ändern*
+
+- **AC-121:** Given ein verfügbarer Standardmodus-Helfer ist konfiguriert, When die Karte den Bereich
+  Raumreinigung anzeigt, Then zeigt ein beschrifteter Wähler „Standard-Reinigungsmodus“ den Helferwert mit
+  der lokalisierten Bezeichnung des Selects „Reinigungsmodus“ und bietet genau die Helferoptionen an, die
+  auch Optionen des Selects sind; When der Nutzer eine Option wählt, Then ruft die Karte genau einmal
+  `input_select.select_option` am Helfer auf und die Anzeige folgt dem neuen Helferzustand; schlägt der
+  Aufruf fehl, bleibt der bisherige Wert angezeigt und eine Fehlermeldung erscheint. Given keine
+  Helferoption ist eine Option des Selects, Then zeigt der Wähler einen Leerzustand mit dem Hinweis, die
+  Optionen des Helfers an die Optionen des Reinigungsmodus anzupassen. Steht der Helfer auf einem Wert, der
+  keine Select-Option ist, zeigt der Wähler diesen Wert lesbar mit Warnhinweis (Start dann nach AC-114
+  gesperrt). Der Wähler ist per Tastatur bedienbar, hat ein Touch-Ziel von mindestens 44 px und ist
+  während `cleaning`, `paused` und `returning` weiterhin bedienbar (wirkt ab dem nächsten Start).
+- **Annahmen zu AC-112 bis AC-121 (Arbeitsstand 2026-12-22):**
+  - Speicherort ist ein `input_select`-Helfer (Nutzerentscheidung). Ob Nicht-Admins
+    `input_select.select_option` aufrufen dürfen, ist ungeprüft; Prüfung in der Abnahme (ADR 0006,
+    Risiko 9). Schlägt es fehl, gilt der Fehlerpfad von AC-121, Starts mit dem bestehenden Standard
+    funktionieren weiter.
+  - Fehlt der Helfer oder ist er nicht verfügbar, wird ohne Moduswechsel gestartet (Rückfall mit vorher
+    sichtbarem Hinweis, AC-115). Ist dagegen der Helferwert ungültig oder scheitert der Moduswechsel, wird
+    nicht gestartet (AC-114).
+  - Die Beschriftung „Ganze Reinigung starten“ im Dialog nach Stopp (AC-119) bestätigt der Nutzer in der
+    Abnahme.
+  - Die Wartezeit von höchstens 10 Sekunden zwischen Moduswechsel und Start ist Arbeitsstand; im Spike
+    lagen ca. 10 Sekunden dazwischen, ein kürzerer Abstand ist ungeprüft.
+  - Bei fehlgeschlagenem Moduswechsel wird nicht gestartet (Schutz vor unbeabsichtigtem Wischen).
+  - Die Wirkung des Modus auf Saugstärke und Wisch-Intensität je Raum ist offen (Rest von G-2).
+
 ## Randfälle & Fehlerverhalten
 
 - Gerät hat keine Dock-Entitäten (anderes Modell): Dock-Bereiche entfallen ohne Fehlermeldung.
@@ -710,6 +848,14 @@ Für den Kartenwähler gilt nach AC-29, AC-110 und den Annahmen zu AC-28 bis AC-
 - Zwei Betrachter starten fast gleichzeitig: Der zuletzt geschriebene Plan im Helfer gilt; die Anzeige
   folgt dem Helferinhalt.
 - Pause während des Laufs: Status je Raum bleibt erhalten, der aktive Raum bleibt „läuft".
+- Fehler während des Laufs: `error` nur ca. 1 Sekunde, danach `paused`; der Fehlertext bleibt gemerkt
+  (AC-120), der Lauf endet nicht.
+- Stopp, dann Start: Das Gerät beginnt eine vollständige Reinigung, keine Fortsetzung der Räume; die Karte
+  fragt vorher per Dialog „Ganze Reinigung starten“/„Zum Dock“ (AC-119).
+- Reinigungsmodus springt nach jedem Lauf auf `vac_and_mop` zurück: Die Karte setzt vor dem Start den
+  Standardmodus aus dem Helfer (AC-113, AC-116); ohne Helfer oder bei nicht verfügbarem Helfer entscheidet
+  das Gerät (AC-115), bei ungültigem Helferwert wird nicht gestartet (AC-114).
+- Mehrere Karten (Flags) mit leerem Namen: Zuordnung über `Map <flag>`; nur mit einer Karte geprüft.
 - Raumnamen im Sensor „Aktueller Raum" weichen von den Namen aus der Raumliste ab: Zuordnung nur bei
   eindeutiger Übereinstimmung, sonst Behandlung wie AC-74.
 - Sprache: Zustände und Optionen werden über die HA-Übersetzungen lokalisiert; fehlt eine Übersetzung,
@@ -774,16 +920,31 @@ Für den Kartenwähler gilt nach AC-29, AC-110 und den Annahmen zu AC-28 bis AC-
 - **Spike-Gate G-1 (vor v0.3):** Liefert `roborock.get_maps` aus der Karte heraus zuverlässig Raum-IDs
   und -Namen (Aktionsantwort im Frontend), und ist `app_segment_clean` mit Wiederholungen beim S8 MaxV
   Ultra wirksam? Ergebnis in einem ADR festhalten. Raumgrenzen werden ausdrücklich nicht benötigt.
+  **Erledigt (2026-12-22, ADR 0006 Nachtrag):** ja, auch für Nicht-Admins; Wiederholungen wirken;
+  ungültige Segment-IDs lassen den Aufruf fehlschlagen. Offen: Mehrkartenfall (nur „Map 0“ vorhanden).
 - **Spike-Gate G-2 (vor Teil „je Raum" in v0.4):** Sind Einstellungen je Raum in einem Lauf über die
   Core-Integration möglich? Bestätigte Annahme: vermutlich nein → Rückfall auf nacheinander laufende
-  Einzelläufe (AC-52/53).
+  Einzelläufe (AC-52/53). **Teilweise (2026-12-22):** `app_segment_clean` nimmt nur Segmente und
+  Wiederholungen an; der Reinigungsmodus gilt nur für einen Lauf. Raumweise Werte (G-2a/b) offen.
 - **Spike-Gate G-3 (vor Auftragsanzeige in v0.3):** (a) Liefert eine Entität bzw. ein Attribut der
   Core-Integration die Raumliste des laufenden Auftrags? Falls ja, ersetzt bzw. ergänzt sie den Helfer
   auch für Fremdstarts. (b) Hält der Roboter die gesendete Reihenfolge ein oder optimiert er selbst
   (ggf. abhängig von einer App-Einstellung)? (c) Wie verhalten sich Wiederholungen (Raum für Raum oder
   ganzer Durchgang erneut)? (d) Wie zuverlässig ist „Aktueller Raum" bei Durchfahrten, und stimmen seine
   Werte mit den Raumnamen aus `get_maps` überein? Ergebnis in einem ADR; AC-73 bis AC-75 werden danach
-  ggf. präzisiert.
+  ggf. präzisiert. **Erledigt (2026-12-22):** (a) nein, Helfer bleibt; (b) Reihenfolge wird eingehalten;
+  (c) je Raum hintereinander; (d) Durchfahrten erscheinen, Namen stimmen exakt. AC-73 bis AC-77
+  präzisiert, neu AC-117 bis AC-120.
+- **Bestätigt (Nutzerentscheidung 2026-12-22):** Standard-Reinigungsmodus in einem `input_select`-Helfer
+  (AC-112, AC-121); er gilt für Raumreinigung und Start aus `docked`/`idle`, nie beim Fortsetzen
+  (AC-113, AC-116); scheitert der Moduswechsel, wird nicht gestartet (AC-114); nach Stopp fragt ein Dialog
+  (AC-119).
+- **Zur Abnahme:** Beschriftung „Ganze Reinigung starten“ (AC-119); Schreibrecht von Nicht-Admins auf
+  den `input_select`-Helfer (AC-121); Geräte-Register für Nicht-Admins (G-1f/U-1, bis dahin bleibt der
+  Namens-Rückfall für das Dock).
+- **Annahme:** Durchfahrten dauern unter 60 Sekunden (AC-73, AC-77); in der Abnahme am Gerät prüfen.
+- **Offen:** Ob beim Mopp-Waschen mitten im Lauf kurz `docked` gemeldet wird (würde den Lauf scheinbar
+  beenden); Beobachtung in der Abnahme (ADR 0006, Risiko 8).
 - **Bestätigt:** Saugstärke hängt an `fan_speed`/`fan_speed_list` der Vacuum-Entität (Attribute von
   `vacuum.robert`); keine eigene Select-Entität.
 - **Bestätigt:** Auftrag wird über einen vom Nutzer angelegten Text-Helfer geteilt; ohne Helfer und bei
@@ -829,5 +990,6 @@ Für den Kartenwähler gilt nach AC-29, AC-110 und den Annahmen zu AC-28 bis AC-
 - **Annahme:** Locate und Spot-Reinigung werden trotz gemeldeter Fähigkeit nicht angeboten; vom Nutzer
   nicht ausdrücklich bestätigt.
 - **Annahme:** Mindest-HA-Version 2026.3; vom Nutzer nicht ausdrücklich bestätigt.
-- **Annahme:** Wiederholungen 1 bis 3, wie in der Roborock-App üblich.
+- **Annahme:** Wiederholungen 1 bis 3, wie in der Roborock-App üblich. (Wirksamkeit von `repeat` am
+  Gerät bestätigt, G-1c/G-3c.)
 - Zwei Routinen-Buttons sind beim Nutzer nicht verfügbar; Routinen sind ohnehin nicht im Umfang.
