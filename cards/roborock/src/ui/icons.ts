@@ -46,6 +46,14 @@ export const placeIcon = () =>
 export const spinnerIcon = () =>
   svg`<svg class="icon spinner" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3a9 9 0 1 0 9 9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg>`;
 
+/** Chevron pointing up ("move earlier"). */
+export const chevronUpIcon = () =>
+  svg`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
+
+/** Chevron pointing down ("move later"). */
+export const chevronDownIcon = () =>
+  svg`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
+
 /** Material Design Icons "cloud-off-outline" style: a slashed circle for "not available". */
 export const unavailableIcon = () =>
   icon(

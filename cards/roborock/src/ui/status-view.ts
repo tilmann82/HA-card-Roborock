@@ -45,7 +45,7 @@ export interface StatusSlots {
   map?: TemplateResult;
   /** Current room and map select; the last child of the status header (design brief, increment 8). */
   mapBar?: TemplateResult | typeof nothing;
-  /** Room chips below the controls; only the ready view shows them (design brief v0.3, increment 9). */
+  /** Room area below the controls; the ready and the unavailable view show it (AC-124). */
   rooms?: TemplateResult;
 }
 
@@ -60,7 +60,11 @@ function ready(vm: StatusViewModel, t: Translate, { controls, map, mapBar, rooms
   `;
 }
 
-function unavailable(vm: StatusViewModel, t: Translate, { controls, map, mapBar }: StatusSlots) {
+function unavailable(
+  vm: StatusViewModel,
+  t: Translate,
+  { controls, map, mapBar, rooms }: StatusSlots,
+) {
   const hasValues = [vm.battery, vm.progress].some((value) => value?.percent != null);
   return html`
     ${map}
@@ -69,7 +73,7 @@ function unavailable(vm: StatusViewModel, t: Translate, { controls, map, mapBar 
       <p class="hint">${t(hasValues ? "unavailable_stale_hint" : "unavailable_hint")}</p>
       ${metrics(vm, t)} ${mapBar}
     </div>
-    ${progressBar(vm.progress, t)} ${controlsSlot(controls)}
+    ${progressBar(vm.progress, t)} ${controlsSlot(controls)} ${rooms}
   `;
 }
 

@@ -71,7 +71,7 @@ describe("room chips (AC-33)", () => {
     expect(getMapsCalls(hass)).toHaveLength(1);
   });
 
-  it("AC-33: tapping the map image does not select a room", async () => {
+  it("AC-33: tapping the map image does not select a room when nothing was selected", async () => {
     const { root, card } = await mountCard(hassForRooms());
     const img = queryAllDeep(root, ".map img")[0] as HTMLElement | undefined;
     img?.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 10, clientY: 10 }));

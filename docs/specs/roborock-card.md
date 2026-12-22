@@ -266,8 +266,11 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
 - **AC-38:** Given ausgewählte Räume und Wiederholungen = n (1 bis 3), When der Nutzer „Räume reinigen"
   auslöst, Then wird genau einmal `app_segment_clean` mit den Segment-IDs in gewählter Reihenfolge und
   n Wiederholungen an die Vacuum-Entität gesendet.
+  *(Nachtrag Review Inkrement 10: gilt nur, wenn der Roboter in `docked` oder `idle` ist; sonst AC-124.
+  Während der Aufruf läuft, gilt AC-125.)*
 - **AC-39:** Given kein Raum ist ausgewählt, When die Karte angezeigt wird, Then ist „Räume reinigen"
   deaktiviert.
+  *(Nachtrag Review Inkrement 10: weitere Sperrgründe bei vorhandener Auswahl siehe AC-124.)*
 - **AC-40:** Given der Nutzer wechselt die ausgewählte Karte, When die neue Karte aktiv ist, Then wird die
   Raumliste neu geladen und eine bestehende Auswahl verworfen.
   *(Präzisiert nach dem Review von Inkrement 9: Ein Wechsel des Karten-Selects nach `unavailable` oder
@@ -295,6 +298,31 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
   der Überschrift des Raumbereichs (programmatisch fokussierbar, `tabindex="-1"`), und ein erneuter Fehler
   wird über einen `aria-live="polite"`-Bereich angesagt. Beim ersten Laden ohne Nutzeraktion wird der
   Fokus nicht verschoben.
+
+*Nachtrag aus dem Review von Inkrement 10: Startsperre nach Roboterzustand, Sperre während des Starts,
+Auswahl bei gescheitertem Neu laden (Nutzerentscheidung 2026-12-22)*
+
+- **AC-124:** Given mindestens ein Raum ist ausgewählt, When der Zustand der Vacuum-Entität `cleaning`,
+  `paused`, `returning`, `error`, `unavailable` oder `unknown` ist, Then ist „Räume reinigen“ gesperrt
+  (`aria-disabled="true"`, bleibt per Tastatur fokussierbar, Auslösen sendet keinen Aufruf), ein kurzer
+  Hinweis nennt den Grund (z. B. „Läuft bereits“ bei `cleaning`/`paused`/`returning`, „Roboter meldet einen Fehler“
+  bei `error`, „Roboter nicht erreichbar“ bei `unavailable`/`unknown`) und ist der Taste per
+  `aria-describedby` zugeordnet, und die Auswahl, Reihenfolge und Wiederholungen bleiben unverändert.
+  Wechselt der Zustand nach `docked` oder `idle`, ist die Taste ohne weitere Nutzeraktion bedienbar und
+  der Hinweis verschwindet.
+- **AC-125:** Given der Nutzer hat „Räume reinigen“ ausgelöst, When der Start-Aufruf (einschließlich
+  vorgelagerter Schritte) noch nicht zurückgekehrt ist, Then sind die Raum-Chips, die Umordnung, der
+  Wiederholungsregler und „Räume reinigen“ gesperrt (`aria-disabled="true"`, Änderungsversuche ändern den
+  Zustand nicht, ein zweites Auslösen sendet keinen weiteren Aufruf), und die Taste zeigt einen
+  Wartezustand; nach Rückkehr gilt AC-41 für genau die beim Auslösen bestehende Auswahl.
+  *(Begründung: Sperren statt „Erfolg löscht nur unveränderte Auswahl“, weil der Nutzer sonst eine
+  Auswahl ändern könnte, die gar nicht mehr gestartet wird, und weil die Sperre ohne Vergleichslogik
+  auskommt; die Wartezeit ist kurz und durch AC-90 begrenzt.)*
+- **AC-126:** Given ein Start ist gescheitert (AC-41, AC-117) und die Auswahl ist erhalten, When der
+  Nutzer die Räume neu lädt, Then gilt: Endet das Laden erfolgreich, werden nur ausgewählte Segment-IDs,
+  die in der neuen Raumliste fehlen, aus der Auswahl entfernt (Reihenfolge der übrigen bleibt); endet es
+  mit Fehler oder nach der Zeitgrenze (AC-122), bleiben Auswahl, Reihenfolge und Wiederholungen
+  unverändert.
 
 ### v0.4 Reinigungseinstellungen
 

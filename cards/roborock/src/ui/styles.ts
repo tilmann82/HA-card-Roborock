@@ -625,8 +625,15 @@ export const statusViewStyles = css`
     border-radius: 12px;
   }
 
-  /* Rooms (increment 9): chips without selection yet, so no hover or pressed effect. */
+  /* Rooms (increments 9 and 10). */
   .rooms {
+    /*
+     * Accent for text, borders and fills of the selection UI. The plain --rc-fill reaches only 4.0:1 against white
+     * with the HA default blue and 2.3:1 in dark themes; mixed 40 % towards the text color it holds 4.5:1 for text on
+     * the tint and for the card color on the fill (light and dark, mid-tone accents included).
+     */
+    --rc-accent: color-mix(in srgb, var(--rc-fill) 60%, var(--primary-text-color, #1c1c1e));
+    --rc-on-accent: var(--card-background-color, #fff);
     display: grid;
     gap: 12px;
     min-inline-size: 0;
@@ -664,14 +671,229 @@ export const statusViewStyles = css`
     font-size: 16px;
     font-weight: 500;
     line-height: 1.25;
-    cursor: default;
-    transition: none;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: background-color 200ms ease-out, transform 150ms ease-out;
   }
 
   button.room-chip:hover:not(:disabled, [aria-disabled="true"]),
   button.room-chip:active:not(:disabled, [aria-disabled="true"]) {
     background: var(--rc-track);
-    transform: none;
+  }
+
+  @media (hover: hover) {
+    button.room-chip:hover:not(:disabled, [aria-disabled="true"]) {
+      background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 10%, transparent);
+    }
+  }
+
+  button.room-chip[aria-pressed="true"],
+  button.room-chip[aria-pressed="true"]:hover:not(:disabled, [aria-disabled="true"]),
+  button.room-chip[aria-pressed="true"]:active:not(:disabled, [aria-disabled="true"]) {
+    border-color: var(--rc-accent);
+    background: color-mix(in srgb, var(--rc-accent) 16%, transparent);
+    color: var(--rc-accent);
+    font-weight: 600;
+  }
+
+  @media (hover: hover) {
+    button.room-chip[aria-pressed="true"]:hover:not(:disabled, [aria-disabled="true"]) {
+      background: color-mix(in srgb, var(--rc-accent) 22%, transparent);
+    }
+  }
+
+  .room-chip-badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    inline-size: 22px;
+    block-size: 22px;
+    border-radius: 50%;
+    background: var(--rc-accent);
+    color: var(--rc-on-accent);
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    animation: badge-in 150ms ease-out;
+  }
+
+  @keyframes badge-in {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+
+  .rooms-count {
+    color: var(--secondary-text-color, #5c5c60);
+    font-size: 15px;
+  }
+
+  .room-order-title {
+    margin: 4px 0 8px;
+    color: var(--secondary-text-color, #5c5c60);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .room-order {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: room-position;
+    border-radius: 14px;
+    background: var(--rc-track);
+  }
+
+  .room-order li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    min-block-size: 52px;
+    padding-inline: 16px 4px;
+    counter-increment: room-position;
+  }
+
+  .room-order li + li {
+    border-block-start: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+  }
+
+  .room-order li::before {
+    content: counter(room-position) / "";
+    inline-size: 22px;
+    /* The plain secondary color reaches only 4.3:1 on the tinted list in the HA light theme. */
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .room-order-name {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  .room-order button {
+    flex: none;
+    box-sizing: border-box;
+    inline-size: 44px;
+    min-block-size: 44px;
+    padding: 0;
+    border-radius: 22px;
+    background: transparent;
+    color: var(--rc-accent);
+  }
+
+  .room-order button[aria-disabled="true"] {
+    color: var(--secondary-text-color, #5c5c60);
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  /* Groups sit 16 px apart: the grid gap is 12 px, plus 4 px here. */
+  .room-repeats {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-block-start: 4px;
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  .room-repeat-group {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 12px;
+    background: var(--rc-track);
+  }
+
+  /* Narrow: the three segments share the full width (at least 56 x 44 each). */
+  .room-repeat-group button {
+    flex: 1;
+    box-sizing: border-box;
+    min-inline-size: 56px;
+    min-block-size: 44px;
+    padding: 0 12px;
+    border: 2px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--primary-text-color, #1c1c1e);
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  /* A visible accent border (not only a pale card-colored thumb) keeps the selected segment at 3:1 against the track. */
+  .room-repeat-group button[aria-checked="true"] {
+    border-color: var(--rc-accent);
+    background: var(--card-background-color, #fff);
+    color: var(--rc-accent);
+  }
+
+  button.room-start {
+    flex-direction: row;
+    gap: 8px;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 50px;
+    margin-block-start: 4px;
+    background: var(--rc-accent);
+    color: var(--rc-on-accent);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  /* Hover and pressed move the fill away from the label color, so the 4.5:1 of the label holds. */
+  button.room-start:active:not(:disabled, [aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--rc-accent) 85%, var(--primary-text-color, #1c1c1e));
+  }
+
+  @media (hover: hover) {
+    button.room-start:hover:not(:disabled, [aria-disabled="true"]) {
+      background: color-mix(in srgb, var(--rc-accent) 90%, var(--primary-text-color, #1c1c1e));
+    }
+  }
+
+  button.room-start[aria-disabled="true"] {
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 12%, transparent);
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
+    cursor: default;
+  }
+
+  button.room-start[aria-busy="true"] {
+    background: var(--rc-accent);
+    color: var(--rc-on-accent);
+    opacity: 0.85;
+    cursor: progress;
+  }
+
+  .room-start-hint {
+    margin: 0;
+    font-size: 13px;
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
+  }
+
+  .room-error:empty {
+    display: none;
+  }
+
+  .room-error .rooms-empty {
+    background: color-mix(in srgb, var(--error-color, #c62828) 12%, transparent);
+  }
+
+  .room-error .rooms-empty-title .icon {
+    color: color-mix(in srgb, var(--error-color, #c62828) 70%, var(--primary-text-color, #1c1c1e));
+  }
+
+  .room-error .rooms-reload {
+    background: color-mix(in srgb, var(--primary-color, #0a64c8) 12%, transparent);
   }
 
   .room-chip-name {
@@ -734,7 +956,8 @@ export const statusViewStyles = css`
   }
 
   .rooms-empty-hint {
-    color: var(--secondary-text-color, #5c5c60);
+    /* The plain secondary color reaches only 4.1:1 on the tinted error surface in the HA light theme. */
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
     font-weight: 400;
   }
 
@@ -834,6 +1057,24 @@ export const statusViewStyles = css`
 
     .skeleton.controls-block {
       height: 56px;
+    }
+
+    /* Rooms: repetitions (label above the control) and the start button share one row. */
+    .rooms {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .rooms > * {
+      grid-column: 1 / -1;
+    }
+
+    .rooms > .room-repeats {
+      grid-column: 1;
+    }
+
+    .rooms > .room-start {
+      grid-column: 2;
+      align-self: end;
     }
   }
 
@@ -940,8 +1181,18 @@ export const statusViewStyles = css`
     }
 
     button.room-chip,
-    button.rooms-reload {
+    button.rooms-reload,
+    button.room-start {
       transition: none;
+    }
+
+    button.room-chip:active,
+    button.room-start:active {
+      transform: none;
+    }
+
+    .room-chip-badge {
+      animation: none;
     }
 
     button {
@@ -1000,6 +1251,23 @@ export const statusViewStyles = css`
       border: 1px solid var(--primary-text-color, #1c1c1e);
     }
 
+    button.room-chip[aria-pressed="true"] {
+      border: 2px solid var(--primary-text-color, #1c1c1e);
+      background: color-mix(in srgb, var(--rc-accent) 24%, transparent);
+    }
+
+    .room-repeat-group button[aria-checked="true"] {
+      border-color: var(--primary-text-color, #1c1c1e);
+    }
+
+    .room-repeat-group {
+      border: 1px solid var(--primary-text-color, #1c1c1e);
+    }
+
+    .room-order {
+      border: 1px solid var(--primary-text-color, #1c1c1e);
+    }
+
     .progress,
     .map {
       border: 1px solid var(--primary-text-color, #1c1c1e);
@@ -1046,8 +1314,33 @@ export const statusViewStyles = css`
     }
 
     button.room-chip,
-    .rooms-empty {
+    .rooms-empty,
+    .room-order,
+    .room-repeat-group {
       border: 1px solid CanvasText;
+    }
+
+    button.room-chip[aria-pressed="true"] {
+      border: 3px solid Highlight;
+    }
+
+    /* System color pairs only; without the opt-out the browser paints a Canvas backplate behind the digit. */
+    .room-chip-badge,
+    .room-repeat-group button[aria-checked="true"] {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .room-order li + li {
+      border-color: GrayText;
+    }
+
+    /* The unavailable look (muted tint) is dropped in forced colors: GrayText keeps it recognizable. */
+    button.room-start[aria-disabled="true"]:not([aria-busy="true"]),
+    .room-order button[aria-disabled="true"] {
+      color: GrayText;
+      border-color: GrayText;
     }
 
     .skeleton.room-skeleton {

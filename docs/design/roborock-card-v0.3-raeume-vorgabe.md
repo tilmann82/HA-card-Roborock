@@ -47,3 +47,98 @@ Modus Vorgabe, kein Code. Grundlagen: `roborock-card-ui.md` (Chips 44 px, Radius
 Hinweis: Der Test erwartet „neu laden“/„reload“ als Buttonname; im Ladezustand ändert sich der Name, der Test klickt aber vorher. Zwei Klicks hintereinander gehen am selben Knoten ein, daher `aria-disabled` statt Neuaufbau des Buttons.
 
 Offen für die Sichtprüfung: Kontrast Chip-Tönung/Text hell und dunkel (gemessen), Höhe Leerblock gegen Platzhalter-Chips, Grid-Zuordnung bei 800 px mit/ohne Räume.
+
+---
+
+# Inkrement 10: Auswahl, Reihenfolge, Wiederholungen, Start
+
+Modus Vorgabe, kein Code. Grundlagen: Abschnitte 1 bis 6 oben, Spec AC-36 bis AC-41, AC-117, DOM-Vertrag im Kopfkommentar von `rooms-selection-view.test.ts` (Tests sind rot geschrieben). Nur bestehende Tokens (`--rc-accent`, `--rc-on-accent`, `--rc-track`, HA-Variablen), keine Hex-Werte außer den Fallbacks der bestehenden Tokens. Zwei neue Pfeil-Icons (Chevron hoch/runter) als eigene Inline-SVGs (20 px, `stroke: currentColor`, `aria-hidden`), keine SF Symbols.
+
+## 7. Aufbau im `.rooms`-Block (Reihenfolge im DOM = visuelle Reihenfolge)
+1. `.sechead`: links „Räume“, rechts `n gewählt` (15/400, `--secondary-text-color`), nur bei n ≥ 1, keine Live-Region.
+2. `.rooms-chips` (wie Abschnitt 2).
+3. `.room-order-group` (nur bei n ≥ 1): Caption „Reihenfolge“ (13/600, `--secondary-text-color`, Abstand oben 16, unten 8), darunter `<ol class="room-order">`, dahinter die unsichtbare Statusregion (7.2).
+4. `.room-repeats`: Wiederholungen (7.3), Abstand oben 16. **Immer sichtbar**, auch ohne Auswahl und bedienbar (Vertrag: Standard 1 geprüft ohne Auswahl).
+5. `.room-start`: Start-Button (7.4), Abstand oben 16. Immer sichtbar.
+6. `.room-error` (7.5) unterhalb des Buttons, Abstand 12. Beim Einblenden darf nichts über ihm springen; Start und Wiederholungen bleiben stabil.
+- Abstände nur 4/8/12/16. Innerhalb der Gruppen 8, zwischen Gruppen 16.
+
+## 7.1 Gewählt-Optik der Chips
+- `aria-pressed="true|false"`, Handler toggelt. Kein `disabled`. Chip ist jetzt Zeiger-bedienbar (`cursor: pointer`), Hover nur unter `@media (hover: hover)`: Tönung 6 → 10 %; gewählt 16 → 22 %. Aktiv: `scale(.97)`.
+- Alle Chips: `border: 2px solid transparent` (gleiche Außenmaße gewählt/ungewählt, kein Sprung). Gewählt: Hintergrund `color-mix(in srgb, var(--rc-accent) 16%, transparent)`, Rand `--rc-accent`, Text `--rc-accent` 16/600. Der 2-px-Rand sichert die UI-Grenze (≥ 3:1 gegen Kartenhintergrund); misst die Sichtprüfung weniger, Text und Rand auf `--primary-text-color` zurückfallen lassen.
+- Nummern-Badge: `<span class="room-chip-badge" aria-hidden="true">` **vor** dem Namen, nur im gewählten Zustand gerendert (ungewählt: Element fehlt, Vertrag „leer/abwesend“). 22 px rund, Hintergrund `--rc-accent`, Zahl `--rc-on-accent` 13/600, tabellarische Ziffern, Text allein die Zahl (`"1"`, ohne „×“).
+- **Abweichung von Abschnitt 2:** das „×2“-Badge rechts entfällt. Wiederholungen gelten global (eine Wahl für alle Räume), eine Chip-Anzeige wäre falsch und der Vertrag verlangt exakt die Position als Badge-Text.
+- Zustand nie nur über Farbe: Zahl, stärkerer Text (600), Rand, `aria-pressed`.
+- Zugänglicher Name des Chips: `aria-label` = „Küche, Position 2“ / „Kitchen, position 2“ (beginnt mit dem sichtbaren Namen, WCAG 2.5.3). Ungewählt: kein `aria-label`, Name = Text. Badge ist `aria-hidden`, damit die Zahl nicht doppelt gelesen wird.
+- Kontrast: Akzenttext auf 16-%-Tönung und `--rc-on-accent` auf `--rc-accent` je ≥ 4,5:1, in Hell und Dunkel zu messen (nicht annehmen). Einblenden des Badges: `transform: scale(.6) → 1` plus Opacity, 150 ms; Hintergrund 200 ms.
+- `@media (prefers-contrast: more)`: gewählt Tönung 24 %, Rand `--primary-text-color`; ungewählt 1 px sichtbarer Rand wie in Abschnitt 2.
+- `@media (forced-colors: active)`: Systemfarben statt Tönungen: ungewählt `border-color: ButtonText`, gewählt `border-color: Highlight` mit Randbreite 3 px (Rand statt `box-shadow`, da Schatten entfallen), Badge `Highlight`/`HighlightText`, Fokus `outline-color: Highlight`.
+
+## 7.2 Reihenfolge-Liste `.room-order`
+- `<ol class="room-order" aria-label="Reihenfolge|Order">` mit `list-style: none` **und** `role="list"` (Safari/VoiceOver entfernt sonst die Listensemantik). Gruppierte Inset-Fläche: Tönung 6 %, Radius 14, Zeilen durch `--divider-color`-Haarlinie (1 px) getrennt, Innenabstand der Fläche 0.
+- `<li>` je gewähltem Raum, Schlüssel = Segment-ID (Listen-`repeat` mit Key, damit der DOM-Knoten und damit der Fokus beim Verschieben erhalten bleiben). Zeile: `display: flex; align-items: center; min-block-size: 52px` (Zeile ≥ 44), Padding-inline 16/4, Gap 8.
+- Inhalt: Positionszahl links (nur per CSS-Zähler im `::before`, `content: counter(n) / ""` mit leerem Alternativtext, 15/600, `--secondary-text-color`, 22 px breit), Raumname (flex 1, 16/500, `--primary-text-color`, Umbruch erlaubt, `overflow-wrap: anywhere`), zwei Icon-Buttons rechts. Der `li`-Text enthält **nur** den Raumnamen (Vertrag: kein anderer Raumname im Text).
+- Buttons: `<button type="button">` 44 × 44, Radius 22, Icon 20 px, Farbe `--rc-accent`, Hover/Fokus wie Abschnitt 2. `aria-label` de „Küche nach vorn“ / „Küche nach hinten“, en „Move Küche earlier“ / „Move Küche later“. „Nach vorn“ = Chevron hoch (zeigt zur ersten Position), „nach hinten“ = Chevron runter. Kein `title`.
+- Randeinträge: erster Eintrag „nach vorn“, letzter „nach hinten“ mit `aria-disabled="true"` (nicht `disabled`: bleibt fokussierbar, Fokus geht nicht verloren, wenn ein Eintrag den Rand erreicht). Optik: Icon `--secondary-text-color` bei 40 % Deckkraft, `cursor: default`, kein Hover; Klick wird ignoriert. Vertrag: kein `tabindex`-Attribut auf den Buttons.
+- Fokus nach Verschieben: bleibt auf dem gedrückten Button desselben Raums (gleicher Knoten durch Key). Erreicht er den Rand, bleibt der Fokus dort, der Button ist dann `aria-disabled`; das ist gewollt. Wird ein Raum abgewählt, während sein Button Fokus hat: Fokus auf den Chip des Raums (er ist der Auslöser, bleibt am Chip, da Abwahl dort geschieht).
+- Ansage der neuen Position: unsichtbare Statusregion `<div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">` direkt hinter der Liste, Text „Küche ist jetzt Position 2 von 3“ / „Küche is now position 2 of 3“. Wird nur nach Verschieben gesetzt und bei Auswahländerung, Start oder Kartenwechsel geleert. Kein `role="alert"` (der Vertrag erlaubt höchstens einen weiteren Alert, den die Fehlermeldung braucht).
+- Bewegung: keine Umordnungsanimation (vermeidet Fokus-/Vestibular-Probleme), Zeilen erscheinen/verschwinden ohne Übergang. Damit ist `prefers-reduced-motion` hier ohne Sonderfall erfüllt.
+- Forced-colors: Fläche `Canvas` mit 1 px `CanvasText`-Rand, Trennlinien `GrayText`, Icons `ButtonText`.
+
+## 7.3 Wiederholungen
+- Zeile `.room-repeats`: links Label „Wiederholungen“ / „Repetitions“ (16/500, `--primary-text-color`, `id` für `aria-labelledby`), rechts Segment-Steuerung. Container `role="radiogroup"` mit `aria-labelledby` auf das Label (Name enthält „Wiederholungen|Repetitions“).
+- Drei `<button type="button" role="radio" aria-checked="true|false">`, Textinhalt exakt `1`, `2`, `3` (keine „×“, kein Zusatztext). Segment: min 56 × 44, Zahl 16/600. Container: Tönung 6 %, Radius 12, Innenabstand 2, Gap 2; aktives Segment: Hintergrund `--card-background-color`, leichter Schatten (`0 1px 2px` aus `--rc-shadow` bzw. Token der Karte), Text `--rc-accent`; Zustand zusätzlich nie nur farbig (Hintergrundfläche + `aria-checked`). Dark Mode: aktives Segment `--card-background-color` hebt sich per 1-px-`--divider-color`-Rand ab, da der Schatten dort kaum trägt.
+- Roving tabindex: nur das gewählte Segment `tabindex="0"`, die anderen `-1`. Tab betritt/verlässt die Gruppe als eine Station. Tasten: Pfeil rechts/unten = nächstes, Pfeil links/oben = vorheriges (mit Umlauf 3 → 1), Auswahl folgt dem Fokus (`aria-checked` wandert mit), Home/Ende = 1/3, Leertaste wählt das fokussierte Segment. Klick wählt direkt. Standard 1.
+- Entscheidung: Der Wert bleibt bei Fehlschlag erhalten und wird nach Erfolg auf 1 zurückgesetzt.
+- Forced-colors: aktives Segment `Highlight`/`HighlightText`, Gruppe 1 px `CanvasText`.
+
+## 7.4 Start-Button „Räume reinigen“
+- `<button type="button" class="room-start">`: primäre Aktion des Blocks, aber die Steuerung bleibt die Hauptaktion der Karte (darum keine Vollbreitenaktion über der Steuerung). Vollbreite im Block, `min-block-size: 50px`, Radius 14, Hintergrund `--rc-accent`, Text `--rc-on-accent` 17/600, Fokusring wie alle Tasten. Aktiv: `scale(.98)`, 150 ms.
+- **Ohne Auswahl**: `aria-disabled="true"` (kein `disabled`), Hintergrund neutrale Tönung 12 % von `--primary-text-color`, Text `--secondary-text-color`, `cursor: default`, Klick ohne Wirkung. Kein erklärender Zusatztext; die leere Reihenfolge-Gruppe fehlt ohnehin, der „n gewählt“-Zähler fehlt als Hinweis.
+- **Wartezustand** (Aufruf läuft): `aria-disabled="true"` plus `aria-busy="true"`, Button bleibt fokussierbar, Farben bleiben Akzent (Deckkraft 0.7), vor dem Label ein 16-px-Ladering (Teilbogen, `currentColor`, Drehung 800 ms linear). **Das Label bleibt „Räume reinigen“** (Abweichung von Abschnitt 3-Muster „Lädt …“: Der Vertrag findet den Button über diesen Namen auch im Wartezustand). Zweiter Klick wird ignoriert. `prefers-reduced-motion: reduce`: Ring steht still (Teilbogen ohne Drehung), Deckkraft bleibt als Hinweis.
+- Nach Erfolg: Auswahl und Wiederholungen zurückgesetzt, Button wird wieder `aria-disabled` (leer); Fokus bleibt auf dem Button. Optional (nur falls AC-41 eine Bestätigung deckt): unsichtbare Statusmeldung „Reinigung gestartet“ / „Cleaning started“ in der Statusregion aus 7.2; sonst entfällt sie, die Steuerung zeigt den neuen Roboterzustand.
+- Verhalten bei `stale`/nicht erreichbarem Roboter ist im Test nicht festgelegt; Vorschlag: gleiche Verfügbarkeitsregel wie die Steuerung. Entscheidung beim Auftraggeber.
+
+## 7.5 Fehler beim Start
+- Persistenter, anfangs leerer Container `<div class="room-error" role="alert">` im `.rooms`-Block (Live-Regionen melden zuverlässiger, wenn sie vor dem Inhalt existieren). Das ist der **eine** zusätzliche `role="alert"`; kein weiterer Alert im Raumbereich. Beim zweiten Fehlschlag wird dieselbe Meldung geleert (beim erneuten Start) und neu befüllt, nie gestapelt.
+- Inhalt, wenn gefüllt: Fläche im Stil der bestehenden Fehler der Steuerung (gleiche Fehlerfläche, Fehlerfarb-Token und Icon-Größe 20 px wie dort; nichts Eigenes erfinden), Padding 16, Radius 14, Gap 12. Titel 15/600 „Raumreinigung konnte nicht gestartet werden“ (genau **einmal** im Raumbereich), Hinweis 15/400 `--secondary-text-color`, darunter Button „Neu laden“ (Stil wie Reload in Abschnitt 3: getönt, 44 px, Radius 14, `--rc-accent` 16/600). Genau ein „Neu laden“-Button im Block; Chips bleiben dabei sichtbar.
+- „Neu laden“ im Fehlerfall: Chips und Auswahl bleiben stehen, `.rooms` bekommt `aria-busy`, Button `aria-disabled` mit „Lädt …“. Nach dem Laden werden gewählte, nicht mehr vorhandene IDs entfernt, die Reihenfolge der übrigen bleibt (AC-40).
+- Die Meldung verschwindet (Entscheidung) bei **Auswahländerung** (Chip an/ab, Verschieben, Kartenwechsel) oder **erneutem Start**. Wiederholungs-Wahl zählt nicht als Auswahländerung (bleibt erhalten, Meldung bleibt). Ob sie bei erfolgreichem Neu laden ebenfalls entfällt, ist offen und nicht getestet; Vorschlag: nein, bis eine der beiden Bedingungen eintritt.
+- Fokus: bleibt auf dem Start-Button, wird nicht zur Meldung verschoben (die Live-Region meldet sie). Kein Auto-Ausblenden nach Zeit.
+
+## 8. Größenklassen
+- **Kompakt (< 320 px):** gesamter `.rooms`-Block ausgeblendet (inkl. Auswahl, Liste, Start).
+- **Schmal (320 bis 479):** alles einspaltig gestapelt. Wiederholungen: Label oben, Segment-Steuerung darunter volle Breite (Segmente `flex: 1`, je ≥ 44 hoch).
+- **Mittel (480 bis 799):** `.room-repeats` und `.room-start` in einer Reihe (`display: grid; grid-template-columns: auto 1fr; gap: 12; align-items: end`): Wiederholungen links (Label über der Steuerung), Start-Button füllt den Rest. Liste und Fehler volle Breite darunter bzw. davor wie in 7.
+- **Breit (≥ 800):** rechte Spalte, direkt unter der Steuerung (Grid-Zuordnung siehe Abschnitt 1). Die Spalte ist schmal, daher wieder gestapelt wie „Schmal“; die Zeilenzuordnung der Steuerung muss weiter erweitert bleiben, damit Liste und Start die Statusspalte links nicht dehnen.
+- Container-Queries bestehend (320/480/800), keine neuen Breakpoints.
+
+## 9. Reduced Motion, Barrierefreiheit (Zusammenfassung)
+- `prefers-reduced-motion: reduce`: `transition: none`, kein `scale`, Ladering statisch, keine Badge-Einblendung (sofort sichtbar).
+- Alle Bedienelemente ≥ 44 px (Chips 44, Chevron-Buttons 44 × 44, Segmente ≥ 56 × 44, Start 50, Neu laden 44), Fokusring 3 px, sichtbar auf Tönung und Akzent.
+- Tab-Reihenfolge: Chips → Reihenfolge-Buttons (nach vorn, nach hinten je Zeile) → Wiederholungen (eine Station) → Start → Neu laden (nur bei Fehler).
+- Live-Bereiche gesamt im Raumbereich: eine Statusregion (polite, Verschieben), ein `role="alert"` (Fehler). Chips-/Zähler-Änderungen werden nicht angesagt (Zustand liegt im Button).
+- Dark Mode: alle Tönungen aus `color-mix` mit `--primary-text-color` bzw. `--rc-accent`, daher themefähig; Kontrast der Paare (Akzenttext auf Tönung, `--rc-on-accent` auf `--rc-accent`, deaktivierter Start gilt als ausgenommen) in der Sichtprüfung messen.
+
+## 10. Texte und Schlüssel (i18n)
+| Schlüssel | de | en |
+|---|---|---|
+| `rooms_selected_count` | `{n} gewählt` | `{n} selected` |
+| `rooms_chip_position` | `{name}, Position {n}` | `{name}, position {n}` |
+| `rooms_order_title` | Reihenfolge | Order |
+| `rooms_move_earlier` | `{name} nach vorn` | `Move {name} earlier` |
+| `rooms_move_later` | `{name} nach hinten` | `Move {name} later` |
+| `rooms_moved` | `{name} ist jetzt Position {n} von {total}` | `{name} is now position {n} of {total}` |
+| `rooms_repeats_title` | Wiederholungen | Repetitions |
+| `rooms_start` | Räume reinigen | Clean rooms |
+| `rooms_start_error_title` | Raumreinigung konnte nicht gestartet werden | Room cleaning could not be started |
+| `rooms_start_error_hint` | Prüfe die Verbindung zum Roboter. Falls du Räume in der Roborock-App geändert hast, lade sie neu. | Check the connection to the robot. If you changed rooms in the Roborock app, reload them. |
+| `rooms_reload`, `rooms_reloading` | wie Abschnitt 6 | wie Abschnitt 6 |
+
+Hinweis zum Vertrag: Der Fehlertitel darf im Raumbereich nur einmal vorkommen (Hinweistext wiederholt ihn nicht). Der Text „Neu laden“ steht nur im Button, nicht im Hinweis.
+
+## 11. Offen für die Sichtprüfung (Inkrement 10)
+- Gemessene Kontraste: Akzenttext/Tönung, Badge, Randgrenze gewählter Chip, Segmentgrenze, Hell und Dunkel, `prefers-contrast: more`, `forced-colors`.
+- Fokus bleibt nach Verschieben auf dem bewegten Eintrag (inkl. Randfall mit `aria-disabled`).
+- Layoutsprung beim Einblenden der Reihenfolge-Gruppe und des Fehlers (Grid-Zuordnung bei 800 px prüfen).
+- Mittel-Raster (Wiederholungen neben Start) bei 480 px und Beschriftung der Segmente bei 320 px.

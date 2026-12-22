@@ -23,6 +23,8 @@ export const keyedResponse = (maps: unknown, entityId = "vacuum.robert") => ({
 export interface RoomsHassOptions extends MapSelectHassOptions {
   /** Answer of roborock.get_maps (whole callService result); defaults to the spike answer. */
   getMaps?: () => Promise<unknown>;
+  /** Answer of vacuum.send_command (room cleaning start); defaults to an immediate success. */
+  sendCommand?: () => Promise<unknown>;
 }
 
 /**
@@ -30,18 +32,25 @@ export interface RoomsHassOptions extends MapSelectHassOptions {
  * one map, select "Map 0", vacuum docked, supported_features 30524 (contains SEND_COMMAND = 256).
  */
 export function hassForRooms(options: RoomsHassOptions = {}): ControlsHass {
-  const { getMaps, ...rest } = options;
+  const { getMaps, sendCommand, ...rest } = options;
   return hassForMapSelect({
     supported_features: ROBOT_FEATURES,
     selected: "Map 0",
     options: ["Map 0"],
-    callService: (...args: unknown[]) =>
-      args[0] === "roborock" && args[1] === "get_maps"
-        ? (getMaps?.() ?? Promise.resolve(keyedResponse(SPIKE_MAPS)))
-        : Promise.resolve({ context: {} }),
+    callService: (...args: unknown[]) => {
+      if (args[0] === "roborock" && args[1] === "get_maps") {
+        return getMaps?.() ?? Promise.resolve(keyedResponse(SPIKE_MAPS));
+      }
+      if (args[0] === "vacuum" && args[1] === "send_command" && sendCommand) return sendCommand();
+      return Promise.resolve({ context: {} });
+    },
     ...rest,
   });
 }
+
+/** The vacuum.send_command calls recorded by the callService spy. */
+export const sendCommandCalls = (hass: ControlsHass): unknown[][] =>
+  hass.callService.mock.calls.filter((c) => c[0] === "vacuum" && c[1] === "send_command");
 
 /** The get_maps calls recorded by the callService spy. */
 export const getMapsCalls = (hass: ControlsHass): unknown[][] =>

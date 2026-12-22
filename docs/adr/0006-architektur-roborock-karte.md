@@ -500,7 +500,10 @@ Jedes Inkrement durchläuft `/tdd` und `/spec-review`. Release-Grenzen sind fett
    Nachtrag aus dem Review von Inkrement 9). Die Zeitgrenze liegt im Lader neben dem Aufruf, nicht in
    `src/ha/maps.ts`; verspätete Antworten werden über eine Anfragekennung verworfen.
 10. Auswahl, Reihenfolge, Wiederholungen, Start, Zurücksetzen, Fehlerfall ungültiger Raum (AC-36 bis
-    AC-39, AC-41, AC-117).
+    AC-39, AC-41, AC-117). Nachtrag aus dem Review von Inkrement 10: Startsperre nach Roboterzustand
+    (nur `docked`/`idle` startbar, Hinweis mit Grund), Sperre der Auswahl während des Start-Aufrufs statt
+    Vergleich „unveränderte Auswahl“, Auswahl bleibt bei gescheitertem Neu laden (AC-124 bis AC-126). Die
+    Zustandsregel gehört als reine Funktion nach `src/core/room-selection.ts`, nicht in die Ansicht.
 10b. Standard-Reinigungsmodus über `input_select`-Helfer: Konfiguration und Editor, Wähler, Setzen und
     Bestätigen vor dem Start (Räume und Start-Taste), Rückfälle und Fehlerfälle (AC-112 bis AC-116,
     AC-121; Entscheidung 7). *(Nachtrag 2026-12-22, aus v0.4 vorgezogen.)*

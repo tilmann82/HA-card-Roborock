@@ -41,6 +41,20 @@ const TEXTS = {
       "Check the connection. Rooms without a name in the Roborock app do not appear here.",
     rooms_reload: "Reload",
     rooms_reloading: "Loading …",
+    rooms_selected_count: "{n} selected",
+    rooms_chip_position: "{name}, position {n}",
+    rooms_order_title: "Order",
+    rooms_move_earlier: "Move {name} earlier",
+    rooms_move_later: "Move {name} later",
+    rooms_moved: "{name} is now position {n} of {total}",
+    rooms_repeats_title: "Repetitions",
+    rooms_start: "Clean rooms",
+    rooms_block_running: "Already running",
+    rooms_block_unreachable: "Robot unreachable",
+    rooms_block_error: "Robot reports an error",
+    rooms_start_error_title: "Room cleaning could not be started",
+    rooms_start_error_hint:
+      "Check the connection to the robot. If you changed rooms in the Roborock app, reload them.",
   },
   de: {
     battery: "Akku",
@@ -85,11 +99,30 @@ const TEXTS = {
       "Prüfe die Verbindung. Räume ohne Namen in der Roborock-App erscheinen hier nicht.",
     rooms_reload: "Neu laden",
     rooms_reloading: "Lädt …",
+    rooms_selected_count: "{n} gewählt",
+    rooms_chip_position: "{name}, Position {n}",
+    rooms_order_title: "Reihenfolge",
+    rooms_move_earlier: "{name} nach vorn",
+    rooms_move_later: "{name} nach hinten",
+    rooms_moved: "{name} ist jetzt Position {n} von {total}",
+    rooms_repeats_title: "Wiederholungen",
+    rooms_start: "Räume reinigen",
+    rooms_block_running: "Läuft bereits",
+    rooms_block_unreachable: "Roboter nicht erreichbar",
+    rooms_block_error: "Roboter meldet einen Fehler",
+    rooms_start_error_title: "Raumreinigung konnte nicht gestartet werden",
+    rooms_start_error_hint:
+      "Prüfe die Verbindung zum Roboter. Falls du Räume in der Roborock-App geändert hast, lade sie neu.",
   },
 } as const;
 
 export type TextKey = keyof (typeof TEXTS)["en"];
 export type Translate = (key: TextKey) => string;
+
+/** Replaces `{placeholder}` markers of a translated text. */
+export function fill(text: string, values: Readonly<Record<string, string | number>>): string {
+  return text.replace(/\{(\w+)\}/g, (marker, name: string) => String(values[name] ?? marker));
+}
 
 /** Texts for `hass.language` ("de", "de-AT" …); German while the language is not known yet, English for other languages. */
 export function translator(language: string | undefined): Translate {

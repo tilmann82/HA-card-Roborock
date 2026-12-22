@@ -15,14 +15,23 @@ import { chooseMapImage } from "./core/map-image";
 import { buildMapSelect, currentRoomLabel, type MapSelectModel } from "./core/map-select";
 import { buildMapViewModel, type MapLoad, type MapViewModel } from "./core/map-view-model";
 import { type RoleResolution, resolveRoles } from "./core/roles";
+import {
+  type MoveDirection,
+  moveRoom,
+  type RepeatCount,
+  type RoomSelection,
+  retainExisting,
+  startBlockReason,
+  toggleRoom,
+} from "./core/room-selection";
 import { buildRoomList, type RoomListModel } from "./core/rooms";
 import { buildStatusViewModel, type StatusViewModel } from "./core/view-model";
 import { type ConfigForm, configForm } from "./editor-schema";
 import { mapEntityIds, toMapCandidates, toMapReading, toMapSelectReading } from "./ha/map-input";
 import { toRoleResolutionInput } from "./ha/role-input";
-import { callSelectOption, callVacuumAction } from "./ha/services";
+import { callSegmentClean, callSelectOption, callVacuumAction } from "./ha/services";
 import { isRegistryLoaded, statusEntityIds, toStatusReadings } from "./ha/status-input";
-import { type Translate, translator } from "./i18n";
+import { fill, type Translate, translator } from "./i18n";
 import { LoadingTimeout } from "./loading-timeout";
 import { readAlpha } from "./map-pixels";
 import { RoomsLoader } from "./rooms-loader";
@@ -72,6 +81,7 @@ export class RoborockCard extends LitElement {
     if (next.entity !== this._config?.entity) {
       this.actionRunner.reset();
       this.mapSelectRunner.reset();
+      this.discardSelection();
     }
     this._config = next;
   }
@@ -119,8 +129,17 @@ export class RoborockCard extends LitElement {
   private readonly idBase = `map-bar-${++cardCount}`;
   private readonly roomsIdBase = `rooms-${cardCount}`;
   private rooms: RoomListModel = { visible: false, state: "empty", rooms: [] };
-  /** The last empty or error state; a reload keeps showing it until the answer arrives. */
-  private roomsSettled: "empty" | "error" = "empty";
+  /** The last settled state and its rooms; a reload keeps showing them until the answer arrives. */
+  private roomsSettled: Pick<RoomListModel, "state" | "rooms"> = { state: "empty", rooms: [] };
+  /** Chosen segment ids in cleaning order, repeats and the state of the start call (AC-36 to AC-41). */
+  private selection: RoomSelection = [];
+  private repeat: RepeatCount = 1;
+  private starting = false;
+  private startFailed = false;
+  private startRun = 0;
+  private announcement = "";
+  /** The move button that keeps the focus after the keyed list re-ordered its rows (AC-37). */
+  private movedFocus: { id: number; direction: MoveDirection } | null = null;
   private viewModel?: StatusViewModel;
   private controls?: ControlsModel;
   private mapModel?: MapViewModel;
@@ -204,6 +223,15 @@ export class RoborockCard extends LitElement {
   protected override updated(): void {
     const previous = this.focusedControlBeforeUpdate;
     this.focusedControlBeforeUpdate = null;
+    const moved = this.movedFocus;
+    this.movedFocus = null;
+    if (moved) {
+      this.shadowRoot
+        ?.querySelector<HTMLElement>(
+          `.room-order button[data-room="${moved.id}"][data-move="${moved.direction}"]`,
+        )
+        ?.focus();
+    }
     if (this.roomsLoader.takeFocusRequest()) {
       this.shadowRoot?.querySelector<HTMLElement>(".rooms h3")?.focus();
       return;
@@ -251,6 +279,7 @@ export class RoborockCard extends LitElement {
     // An unavailable select keeps the last valid map: neither key nor room list change.
     const state = this.mapSelectState;
     if (state !== null && state !== "unavailable" && state !== "unknown") {
+      if (this.roomsMapState !== null && state !== this.roomsMapState) this.discardSelection();
       this.roomsMapState = state;
     }
     // A detached card may still run a queued update; it must not start a load.
@@ -260,9 +289,24 @@ export class RoborockCard extends LitElement {
       load: this.roomsLoader.load,
       selected_map: this.roomsMapState,
     });
-    if (this.rooms.state === "empty" || this.rooms.state === "error") {
-      this.roomsSettled = this.rooms.state;
+    if (this.rooms.state !== "loading") {
+      this.roomsSettled = { state: this.rooms.state, rooms: this.rooms.rooms };
     }
+    // A reload can remove rooms (AC-40); without a loaded list the selection stays (AC-126).
+    if (this.rooms.state === "rooms") {
+      const retained = retainExisting(this.selection, this.rooms.rooms);
+      if (retained.length !== this.selection.length) this.selection = retained;
+    }
+  }
+
+  /** Forgets the chosen rooms, the repeats and any start feedback; a running call no longer counts. */
+  private discardSelection(): void {
+    this.selection = [];
+    this.repeat = 1;
+    this.starting = false;
+    this.startFailed = false;
+    this.announcement = "";
+    this.startRun++;
   }
 
   /** Derives select, current room and the image of the selected map (AC-28 to AC-31). */
@@ -360,20 +404,106 @@ export class RoborockCard extends LitElement {
     if (this._config) this.roomsLoader.reload(this.hass, this._config.entity);
   };
 
+  /** A changed selection makes an old start failure obsolete (AC-41). */
+  private changeSelection(selection: RoomSelection, announcement = ""): void {
+    this.selection = selection;
+    this.startFailed = false;
+    this.announcement = announcement;
+    this.requestUpdate();
+  }
+
+  private readonly onRoomToggle = (id: number): void => {
+    if (this.starting) return;
+    // The move buttons of a deselected room disappear: hand the focus to its chip first (AC-37).
+    const active = this.shadowRoot?.activeElement;
+    if (active instanceof HTMLElement && active.dataset.move && active.dataset.room === `${id}`) {
+      this.shadowRoot?.querySelector<HTMLElement>(`.room-chip[data-room="${id}"]`)?.focus();
+    }
+    this.changeSelection(toggleRoom(this.selection, id));
+  };
+
+  private readonly onRoomMove = (id: number, direction: MoveDirection): void => {
+    if (this.starting) return;
+    const moved = moveRoom(this.selection, id, direction);
+    const position = moved.indexOf(id) + 1;
+    if (moved.every((segment, index) => segment === this.selection[index])) return;
+    const name = this.rooms.rooms.find((room) => room.id === id)?.name ?? "";
+    const text = fill(translator(this.hass?.language)("rooms_moved"), {
+      name,
+      n: position,
+      total: moved.length,
+    });
+    this.movedFocus = { id, direction };
+    this.changeSelection(moved, text);
+  };
+
+  private readonly onRepeat = (repeat: RepeatCount): void => {
+    if (this.starting) return;
+    this.repeat = repeat;
+    this.requestUpdate();
+  };
+
+  private readonly onRoomsStart = (): void => {
+    const { hass, _config: config, selection, repeat } = this;
+    if (
+      !hass ||
+      !config ||
+      this.starting ||
+      selection.length === 0 ||
+      startBlockReason(this.vacuumState) !== null
+    ) {
+      return;
+    }
+    const run = ++this.startRun;
+    this.starting = true;
+    this.startFailed = false;
+    this.announcement = "";
+    this.requestUpdate();
+    callSegmentClean(hass, config.entity, selection, repeat).then(
+      () => {
+        if (run !== this.startRun) return;
+        this.discardSelection();
+        this.requestUpdate();
+      },
+      () => {
+        if (run !== this.startRun) return;
+        this.starting = false;
+        this.startFailed = true;
+        this.requestUpdate();
+      },
+    );
+  };
+
   private renderRoomArea(t: Translate) {
     if (!this.rooms.visible) return undefined;
     const reloading = this.roomsLoader.reloading;
+    const shown = reloading ? this.roomsSettled : this.rooms;
+    // An unreachable robot cannot answer a reload: only a loaded list stays visible (AC-17, AC-124).
+    const offline = this.viewModel?.kind === "unavailable";
+    if (offline && (shown.state === "empty" || shown.state === "error")) return undefined;
     return renderRooms(
       {
-        shown: reloading ? this.roomsSettled : this.rooms.state,
-        rooms: this.rooms.rooms,
+        shown: shown.state,
+        rooms: shown.rooms,
         busy: this.rooms.state === "loading",
         reloading,
         announceError: this.rooms.state === "error" && this.roomsLoader.settledByReload,
         idBase: this.roomsIdBase,
+        selection: this.selection,
+        repeat: this.repeat,
+        blockReason: startBlockReason(this.vacuumState),
+        starting: this.starting,
+        startFailed: this.startFailed,
+        announcement: this.announcement,
       },
       t,
-      this.onRoomsReload,
+      {
+        onReload: this.onRoomsReload,
+        onToggle: this.onRoomToggle,
+        onMove: this.onRoomMove,
+        onRepeat: this.onRepeat,
+        onStart: this.onRoomsStart,
+      },
     );
   }
 

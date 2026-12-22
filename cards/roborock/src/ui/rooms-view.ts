@@ -1,7 +1,15 @@
 import { html, nothing, type TemplateResult } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
+import { repeat } from "lit/directives/repeat.js";
+import type {
+  MoveDirection,
+  RepeatCount,
+  RoomSelection,
+  StartBlockReason,
+} from "../core/room-selection";
 import type { Room, RoomListModel } from "../core/rooms";
-import type { Translate } from "../i18n";
-import { infoIcon } from "./icons";
+import { fill, type Translate } from "../i18n";
+import { chevronDownIcon, chevronUpIcon, infoIcon, spinnerIcon } from "./icons";
 
 export interface RoomsViewState {
   /** What the area shows; "loading" keeps the previous empty/error block while a reload runs. */
@@ -15,20 +23,62 @@ export interface RoomsViewState {
   announceError: boolean;
   /** Unique per card instance; links the region to its heading. */
   idBase: string;
+  /** Chosen segment ids in cleaning order (AC-36, AC-37). */
+  selection: RoomSelection;
+  repeat: RepeatCount;
+  /** Why the robot state locks the start (AC-124); null = the robot can take the command. */
+  blockReason: StartBlockReason | null;
+  /** The start call is pending. */
+  starting: boolean;
+  /** The last start call failed (AC-117). */
+  startFailed: boolean;
+  /** Hidden status text, e.g. the new position after a move. */
+  announcement: string;
+}
+
+export interface RoomsViewHandlers {
+  onReload: () => void;
+  onToggle: (id: number) => void;
+  onMove: (id: number, direction: MoveDirection) => void;
+  onRepeat: (repeat: RepeatCount) => void;
+  onStart: () => void;
 }
 
 const SKELETON_WIDTHS = ["w72", "w96", "w84"] as const;
+const REPEATS: readonly RepeatCount[] = [1, 2, 3];
 
-const chips = (rooms: readonly Room[]) =>
-  rooms.map(
-    (room) =>
-      html`<button type="button" class="room-chip" aria-pressed="false"><span class="room-chip-name">${room.name}</span></button>`,
-  );
+const chips = (state: RoomsViewState, t: Translate, onToggle: (id: number) => void) =>
+  state.rooms.map((room) => {
+    const position = state.selection.indexOf(room.id) + 1;
+    const selected = position > 0;
+    return html`<button
+      type="button"
+      class="room-chip"
+      data-room=${room.id}
+      aria-pressed=${selected ? "true" : "false"}
+      aria-disabled=${ifDefined(state.starting ? "true" : undefined)}
+      aria-label=${ifDefined(
+        selected ? fill(t("rooms_chip_position"), { name: room.name, n: position }) : undefined,
+      )}
+      @click=${() => onToggle(room.id)}
+    >${selected ? html`<span class="room-chip-badge" aria-hidden="true">${position}</span>` : nothing}<span class="room-chip-name">${room.name}</span></button>`;
+  });
 
 const skeletons = () =>
   SKELETON_WIDTHS.map(
     (width) => html`<div class="skeleton room-skeleton ${width}" aria-hidden="true"></div>`,
   );
+
+function reloadButton(reloading: boolean, t: Translate, onReload: () => void) {
+  return html`<button
+    type="button"
+    class="rooms-reload"
+    aria-disabled=${reloading ? "true" : "false"}
+    @click=${onReload}
+  >
+    ${t(reloading ? "rooms_reloading" : "rooms_reload")}
+  </button>`;
+}
 
 function emptyBlock(
   kind: "empty" | "error",
@@ -39,39 +89,147 @@ function emptyBlock(
   return html`<div class="rooms-empty">
     <p class="rooms-empty-title">${infoIcon()}<span>${t(`rooms_${kind}_title`)}</span></p>
     <p class="rooms-empty-hint">${t(`rooms_${kind}_hint`)}</p>
-    <button
-      type="button"
-      class="rooms-reload"
-      aria-disabled=${reloading ? "true" : "false"}
-      @click=${onReload}
-    >
-      ${t(reloading ? "rooms_reloading" : "rooms_reload")}
-    </button>
+    ${reloadButton(reloading, t, onReload)}
   </div>`;
 }
 
-function body(state: RoomsViewState, t: Translate, onReload: () => void) {
+function orderList(state: RoomsViewState, t: Translate, onMove: RoomsViewHandlers["onMove"]) {
+  const entries = state.selection.flatMap((id) => {
+    const room = state.rooms.find((candidate) => candidate.id === id);
+    return room ? [room] : [];
+  });
+  const moveButton = (room: Room, direction: MoveDirection, atBorder: boolean) => html`<button
+    type="button"
+    aria-label=${fill(t(direction === "earlier" ? "rooms_move_earlier" : "rooms_move_later"), { name: room.name })}
+    data-room=${room.id}
+    data-move=${direction}
+    aria-disabled=${ifDefined(atBorder || state.starting ? "true" : undefined)}
+    @click=${() => onMove(room.id, direction)}
+  >${direction === "earlier" ? chevronUpIcon() : chevronDownIcon()}</button>`;
+  return html`<div class="room-order-group">
+    <p class="room-order-title">${t("rooms_order_title")}</p>
+    <ol class="room-order" role="list" aria-label=${t("rooms_order_title")}>
+      ${repeat(
+        entries,
+        (room) => room.id,
+        (room, index) => html`<li>
+          <span class="room-order-name">${room.name}</span>
+          ${moveButton(room, "earlier", index === 0)}
+          ${moveButton(room, "later", index === entries.length - 1)}
+        </li>`,
+      )}
+    </ol>
+    <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">${state.announcement}</div>
+  </div>`;
+}
+
+/** Roving tabindex: arrows, Home and End move the choice together with the focus. */
+function onRepeatKey(
+  event: KeyboardEvent,
+  current: RepeatCount,
+  onRepeat: (r: RepeatCount) => void,
+) {
+  const index = REPEATS.indexOf(current);
+  const target: Record<string, number> = {
+    ArrowRight: (index + 1) % REPEATS.length,
+    ArrowDown: (index + 1) % REPEATS.length,
+    ArrowLeft: (index + REPEATS.length - 1) % REPEATS.length,
+    ArrowUp: (index + REPEATS.length - 1) % REPEATS.length,
+    Home: 0,
+    End: REPEATS.length - 1,
+  };
+  const next = REPEATS[target[event.key] ?? -1];
+  if (next === undefined) return;
+  event.preventDefault();
+  onRepeat(next);
+  const radios = event.currentTarget instanceof Element ? event.currentTarget.children : [];
+  (radios[REPEATS.indexOf(next)] as HTMLElement | undefined)?.focus();
+}
+
+const repeats = (state: RoomsViewState, t: Translate, onRepeat: (r: RepeatCount) => void) =>
+  html`<div class="room-repeats">
+    <span class="room-repeats-title" aria-hidden="true">${t("rooms_repeats_title")}</span>
+    <div
+      class="room-repeat-group"
+      role="radiogroup"
+      aria-label=${t("rooms_repeats_title")}
+      @keydown=${(event: KeyboardEvent) => {
+        if (!state.starting) onRepeatKey(event, state.repeat, onRepeat);
+      }}
+    >
+      ${REPEATS.map(
+        (n) => html`<button
+          type="button"
+          role="radio"
+          aria-checked=${n === state.repeat ? "true" : "false"}
+          aria-disabled=${ifDefined(state.starting ? "true" : undefined)}
+          tabindex=${n === state.repeat ? "0" : "-1"}
+          @click=${() => onRepeat(n)}
+        >${n}</button>`,
+      )}
+    </div>
+  </div>`;
+
+const startButton = (state: RoomsViewState, t: Translate, onStart: () => void) => {
+  const locked = state.selection.length === 0 || state.blockReason !== null || state.starting;
+  const hintId = `${state.idBase}-start-hint`;
+  return html`<button
+      type="button"
+      class="room-start"
+      aria-disabled=${locked ? "true" : "false"}
+      aria-busy=${ifDefined(state.starting ? "true" : undefined)}
+      aria-describedby=${ifDefined(state.blockReason ? hintId : undefined)}
+      @click=${onStart}
+    >${state.starting ? spinnerIcon() : nothing}<span>${t("rooms_start")}</span></button>
+    ${state.blockReason ? html`<p class="room-start-hint" id=${hintId}>${t(`rooms_block_${state.blockReason}`)}</p>` : nothing}`;
+};
+
+/** The persistent alert container is rendered empty first so that screen readers announce the fill. */
+const startError = (state: RoomsViewState, t: Translate, onReload: () => void) =>
+  html`<div class="room-error" role="alert">${
+    state.startFailed
+      ? html`<div class="rooms-empty">
+          <p class="rooms-empty-title">${infoIcon()}<span>${t("rooms_start_error_title")}</span></p>
+          <p class="rooms-empty-hint">${t("rooms_start_error_hint")}</p>
+          ${reloadButton(state.reloading, t, onReload)}
+        </div>`
+      : nothing
+  }</div>`;
+
+function selectionPanel(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {
+  return html`${state.selection.length > 0 ? orderList(state, t, handlers.onMove) : nothing}
+    ${repeats(state, t, handlers.onRepeat)}
+    ${startButton(state, t, handlers.onStart)}
+    ${startError(state, t, handlers.onReload)}`;
+}
+
+function body(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {
   switch (state.shown) {
     case "empty":
     case "error":
-      return emptyBlock(state.shown, state.reloading, t, onReload);
+      return emptyBlock(state.shown, state.reloading, t, handlers.onReload);
     case "rooms":
-      return html`<div class="rooms-chips" role="group" aria-label=${t("rooms_title")}>${chips(state.rooms)}</div>`;
+      return html`<div class="rooms-chips" role="group" aria-label=${t("rooms_title")}>${chips(state, t, handlers.onToggle)}</div>
+        ${selectionPanel(state, t, handlers)}`;
     case "loading":
       return html`<div class="rooms-chips" role="group" aria-label=${t("rooms_title")}>${skeletons()}</div>`;
   }
 }
 
-/** The room area: heading plus chips, placeholders or an empty/error block with reload (AC-33, AC-34). */
+/** The room area: heading plus chips, selection, start or placeholders and empty/error blocks (AC-33 to AC-41). */
 export function renderRooms(
   state: RoomsViewState,
   t: Translate,
-  onReload: () => void,
+  handlers: RoomsViewHandlers,
 ): TemplateResult {
   const titleId = `${state.idBase}-title`;
+  const count = state.shown === "rooms" ? state.selection.length : 0;
   return html`<section class="rooms" aria-labelledby=${titleId} aria-busy=${state.busy ? "true" : "false"}>
-    <div class="sechead"><h3 id=${titleId} tabindex="-1">${t("rooms_title")}</h3></div>
-    ${body(state, t, onReload)}
+    <div class="sechead">
+      <h3 id=${titleId} tabindex="-1">${t("rooms_title")}</h3>
+      ${count > 0 ? html`<span class="rooms-count">${fill(t("rooms_selected_count"), { n: count })}</span>` : nothing}
+    </div>
+    ${body(state, t, handlers)}
     <div class="visually-hidden" aria-live="polite">${state.announceError ? t("rooms_error_title") : nothing}</div>
   </section>`;
 }

@@ -1,4 +1,9 @@
 import type { ActionId } from "../core/actions";
+import {
+  buildSegmentCleanCall,
+  type RepeatCount,
+  type RoomSelection,
+} from "../core/room-selection";
 import type { Hass } from "../types";
 
 const SERVICES: Record<ActionId, string> = {
@@ -16,6 +21,18 @@ export async function callSelectOption(
 ): Promise<void> {
   if (!hass.callService) throw new Error("hass.callService is not available");
   await hass.callService("select", "select_option", { entity_id: entityId, option });
+}
+
+/** Starts the cleaning of the selected rooms; rejects when the call fails. */
+export async function callSegmentClean(
+  hass: Hass,
+  entityId: string,
+  selection: RoomSelection,
+  repeat: RepeatCount,
+): Promise<void> {
+  if (!hass.callService) throw new Error("hass.callService is not available");
+  const call = buildSegmentCleanCall(entityId, selection, repeat);
+  await hass.callService(call.domain, call.service, call.data);
 }
 
 /** Calls the matching vacuum service; rejects when the call fails so the caller can show feedback. */
