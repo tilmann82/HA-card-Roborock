@@ -45,16 +45,18 @@ export interface StatusSlots {
   map?: TemplateResult;
   /** Current room and map select; the last child of the status header (design brief, increment 8). */
   mapBar?: TemplateResult | typeof nothing;
+  /** Room chips below the controls; only the ready view shows them (design brief v0.3, increment 9). */
+  rooms?: TemplateResult;
 }
 
-function ready(vm: StatusViewModel, t: Translate, { controls, map, mapBar }: StatusSlots) {
+function ready(vm: StatusViewModel, t: Translate, { controls, map, mapBar, rooms }: StatusSlots) {
   return html`
     ${map}
     <div class="status-header">
       <h2 aria-live="polite">${vm.status}</h2>
       ${metrics(vm, t)} ${mapBar}
     </div>
-    ${progressBar(vm.progress, t)} ${errorBanner(vm.error)} ${controlsSlot(controls)}
+    ${progressBar(vm.progress, t)} ${errorBanner(vm.error)} ${controlsSlot(controls)} ${rooms}
   `;
 }
 

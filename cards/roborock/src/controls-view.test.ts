@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type ControlsHass,
+  DEFAULT_FEATURES,
   deferred,
   describeCall,
   hassForControls,
@@ -534,7 +535,7 @@ describe("controls: button identity on feature change (Review 2, AC-12)", () => 
   it("AC-15: calls the stop service when the kept Stop is pressed after Pause disappeared", async () => {
     const hass = hassForControls({ vacuum_state: "cleaning" });
     const m = await mountCard(hass);
-    await m.update(withSupportedFeatures(hass, 30524 & ~4));
+    await m.update(withSupportedFeatures(hass, DEFAULT_FEATURES & ~4));
     await click(m.card, button(m.root, "stop"));
     expect(describeCall(hass.callService.mock.calls[0] ?? []).service).toBe("stop");
   });

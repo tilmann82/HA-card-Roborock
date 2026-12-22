@@ -495,7 +495,10 @@ Jedes Inkrement durchläuft `/tdd` und `/spec-review`. Release-Grenzen sind fett
 
 **v0.3 Raumreinigung** (nach dem Nachtrag G-1 und G-3)
 9. Räume laden (`get_maps`), Chips, Leerzustand, Neu laden, Kartenwechsel, Flag SEND_COMMAND,
-   Kartenzuordnung über `Map <flag>` (AC-33 bis AC-35, AC-40; Nachtrag F-1).
+   Kartenzuordnung über `Map <flag>` (AC-33 bis AC-35, AC-40; Nachtrag F-1). Zeitgrenze 20 s für
+   `get_maps` mit Verwerfen verspäteter Antworten und Fokus/`aria-live` nach Neu laden (AC-122, AC-123;
+   Nachtrag aus dem Review von Inkrement 9). Die Zeitgrenze liegt im Lader neben dem Aufruf, nicht in
+   `src/ha/maps.ts`; verspätete Antworten werden über eine Anfragekennung verworfen.
 10. Auswahl, Reihenfolge, Wiederholungen, Start, Zurücksetzen, Fehlerfall ungültiger Raum (AC-36 bis
     AC-39, AC-41, AC-117).
 10b. Standard-Reinigungsmodus über `input_select`-Helfer: Konfiguration und Editor, Wähler, Setzen und

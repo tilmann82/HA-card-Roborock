@@ -625,6 +625,132 @@ export const statusViewStyles = css`
     border-radius: 12px;
   }
 
+  /* Rooms (increment 9): chips without selection yet, so no hover or pressed effect. */
+  .rooms {
+    display: grid;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+
+  .sechead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .sechead h3 {
+    margin: 0;
+    color: var(--primary-text-color, #1c1c1e);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .rooms-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  button.room-chip {
+    flex-direction: row;
+    box-sizing: border-box;
+    min-block-size: 44px;
+    max-inline-size: 100%;
+    padding: 0 16px;
+    border-radius: 22px;
+    background: var(--rc-track);
+    color: var(--primary-text-color, #1c1c1e);
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: default;
+    transition: none;
+  }
+
+  button.room-chip:hover:not(:disabled, [aria-disabled="true"]),
+  button.room-chip:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--rc-track);
+    transform: none;
+  }
+
+  .room-chip-name {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    text-align: start;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .view[data-stale] .room-chip {
+    color: var(--secondary-text-color, #5c5c60);
+  }
+
+  .skeleton.room-skeleton {
+    block-size: 44px;
+    border-radius: 22px;
+  }
+
+  .skeleton.room-skeleton.w72 {
+    inline-size: 72px;
+  }
+
+  .skeleton.room-skeleton.w96 {
+    inline-size: 96px;
+  }
+
+  .skeleton.room-skeleton.w84 {
+    inline-size: 84px;
+  }
+
+  .rooms-empty {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 14px;
+    background: var(--rc-track);
+    font-size: 15px;
+  }
+
+  .rooms-empty p {
+    margin: 0;
+  }
+
+  .rooms-empty-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+  }
+
+  .rooms-empty-title .icon {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    color: var(--secondary-text-color, #5c5c60);
+  }
+
+  .rooms-empty-hint {
+    color: var(--secondary-text-color, #5c5c60);
+    font-weight: 400;
+  }
+
+  button.rooms-reload {
+    flex-direction: row;
+    min-block-size: 44px;
+    padding: 0 16px;
+    /* Text on the tinted button needs 4.5:1; the bare accent reaches only 3.2:1 with the HA default blue. */
+    color: color-mix(in srgb, var(--rc-fill) 60%, var(--primary-text-color, #1c1c1e));
+    font-size: 16px;
+  }
+
+  button.rooms-reload[aria-disabled="true"] {
+    cursor: progress;
+  }
+
   .visually-hidden {
     position: absolute;
     width: 1px;
@@ -677,6 +803,10 @@ export const statusViewStyles = css`
 
     .skeleton-metrics {
       flex-direction: column;
+    }
+
+    .rooms {
+      display: none;
     }
   }
 
@@ -756,6 +886,22 @@ export const statusViewStyles = css`
       grid-row: 4;
     }
 
+    /* Rooms: right column directly below the controls (below a spanning error/notice row as well). */
+    .rooms {
+      grid-column: 1 / -1;
+    }
+
+    .view:has(.controls:not(:empty)) > .rooms {
+      grid-column: 2;
+      grid-row: 4;
+      align-self: start;
+    }
+
+    .view:has(.controls:not(:empty)):has(> .error-banner) > .rooms,
+    .view:has(.controls:not(:empty)):has(> .notice) > .rooms {
+      grid-row: 5;
+    }
+
     .placeholder {
       grid-column: 1 / -1;
     }
@@ -791,6 +937,11 @@ export const statusViewStyles = css`
     .controls,
     .spinner {
       animation: none;
+    }
+
+    button.room-chip,
+    button.rooms-reload {
+      transition: none;
     }
 
     button {
@@ -844,6 +995,11 @@ export const statusViewStyles = css`
       border: 1px solid var(--primary-text-color, #1c1c1e);
     }
 
+    button.room-chip,
+    .rooms-empty {
+      border: 1px solid var(--primary-text-color, #1c1c1e);
+    }
+
     .progress,
     .map {
       border: 1px solid var(--primary-text-color, #1c1c1e);
@@ -887,6 +1043,16 @@ export const statusViewStyles = css`
 
     .map-select select {
       border: 1px solid ButtonText;
+    }
+
+    button.room-chip,
+    .rooms-empty {
+      border: 1px solid CanvasText;
+    }
+
+    .skeleton.room-skeleton {
+      background: none;
+      border: 1px solid CanvasText;
     }
 
     .map-select::after {

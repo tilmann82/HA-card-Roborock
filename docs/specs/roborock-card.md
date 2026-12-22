@@ -270,6 +270,10 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
   deaktiviert.
 - **AC-40:** Given der Nutzer wechselt die ausgewählte Karte, When die neue Karte aktiv ist, Then wird die
   Raumliste neu geladen und eine bestehende Auswahl verworfen.
+  *(Präzisiert nach dem Review von Inkrement 9: Ein Wechsel des Karten-Selects nach `unavailable` oder
+  `unknown` zählt nicht als Kartenwechsel und löst kein erneutes `get_maps` aus; Raumliste und Auswahl
+  bleiben unverändert. Erst ein neuer gültiger Kartenwert, der vom zuletzt geladenen abweicht, gilt als
+  Wechsel.)*
 - **AC-41:** Given eine Raumreinigung wurde gestartet, When der Start erfolgreich war, Then wird die
   Auswahl zurückgesetzt und der Status zeigt die laufende Reinigung; bei Fehler bleibt die Auswahl
   erhalten und eine Fehlermeldung erscheint.
@@ -277,6 +281,20 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
   „Fehler“ heißt, der Aufruf wirft (z. B. ungültige Segment-ID, AC-117) oder ein vorgelagerter Schritt
   scheitert (Moduswechsel, AC-114). Nach erfolgreichem Aufruf gilt für das Ausbleiben von `cleaning` die
   Zeitgrenze von AC-90; die Auswahl ist dann bereits zurückgesetzt.)*
+
+*Nachtrag aus dem Review von Inkrement 9: Zeitgrenze und Barrierefreiheit beim Laden der Räume*
+
+- **AC-122:** Given die Karte hat `roborock.get_maps` aufgerufen (erstes Laden, Neu laden oder
+  Kartenwechsel) und die Antwort bleibt 20 Sekunden lang aus (analog AC-90), When die Zeitgrenze abläuft,
+  Then endet der Ladezustand, der Raumbereich zeigt den Fehlerzustand von AC-34 mit „Neu laden“, und eine
+  danach eintreffende Antwort oder ein danach eintreffender Fehler dieses Aufrufs wird verworfen (ändert
+  weder Raumliste noch Zustand). Trifft die Antwort vor Ablauf ein, erscheint kein Fehler. Ebenso wird die
+  Antwort eines älteren Aufrufs verworfen, sobald ein neuerer Aufruf gestartet wurde.
+- **AC-123:** Given der Raumbereich zeigt den Fehler- oder Leerzustand von AC-34, When der Nutzer „Neu
+  laden“ auslöst und das Laden endet (erfolgreich, mit Fehler oder nach AC-122), Then liegt der Fokus auf
+  der Überschrift des Raumbereichs (programmatisch fokussierbar, `tabindex="-1"`), und ein erneuter Fehler
+  wird über einen `aria-live="polite"`-Bereich angesagt. Beim ersten Laden ohne Nutzeraktion wird der
+  Fokus nicht verschoben.
 
 ### v0.4 Reinigungseinstellungen
 

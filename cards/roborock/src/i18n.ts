@@ -33,6 +33,14 @@ const TEXTS = {
     map_select_failed: "Map change failed. Please try again.",
     map_select_no_response: "No response from the device. Check its status.",
     map_ambiguous: "Image is ambiguous: showing the first map image.",
+    rooms_title: "Rooms",
+    rooms_empty_title: "No rooms found",
+    rooms_empty_hint: "Name your rooms in the Roborock app, then reload.",
+    rooms_error_title: "Rooms could not be loaded",
+    rooms_error_hint:
+      "Check the connection. Rooms without a name in the Roborock app do not appear here.",
+    rooms_reload: "Reload",
+    rooms_reloading: "Loading …",
   },
   de: {
     battery: "Akku",
@@ -69,6 +77,14 @@ const TEXTS = {
     map_select_failed: "Kartenwechsel fehlgeschlagen. Bitte erneut versuchen.",
     map_select_no_response: "Keine Rückmeldung vom Gerät. Bitte Status prüfen.",
     map_ambiguous: "Bild nicht eindeutig: Es wird das erste Kartenbild gezeigt.",
+    rooms_title: "Räume",
+    rooms_empty_title: "Keine Räume gefunden",
+    rooms_empty_hint: "Benenne deine Räume in der Roborock-App und lade dann neu.",
+    rooms_error_title: "Räume konnten nicht geladen werden",
+    rooms_error_hint:
+      "Prüfe die Verbindung. Räume ohne Namen in der Roborock-App erscheinen hier nicht.",
+    rooms_reload: "Neu laden",
+    rooms_reloading: "Lädt …",
   },
 } as const;
 

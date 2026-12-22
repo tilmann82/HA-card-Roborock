@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { ActionRunner } from "./action-runner";
 import { validateConfig } from "./config";
 import { type ActionId, buildControls, type ControlsModel } from "./core/actions";
+import { parseFeatures } from "./core/features";
 import {
   type Crop,
   coreBounds,
@@ -14,19 +15,22 @@ import { chooseMapImage } from "./core/map-image";
 import { buildMapSelect, currentRoomLabel, type MapSelectModel } from "./core/map-select";
 import { buildMapViewModel, type MapLoad, type MapViewModel } from "./core/map-view-model";
 import { type RoleResolution, resolveRoles } from "./core/roles";
+import { buildRoomList, type RoomListModel } from "./core/rooms";
 import { buildStatusViewModel, type StatusViewModel } from "./core/view-model";
 import { type ConfigForm, configForm } from "./editor-schema";
 import { mapEntityIds, toMapCandidates, toMapReading, toMapSelectReading } from "./ha/map-input";
 import { toRoleResolutionInput } from "./ha/role-input";
 import { callSelectOption, callVacuumAction } from "./ha/services";
 import { isRegistryLoaded, statusEntityIds, toStatusReadings } from "./ha/status-input";
-import { translator } from "./i18n";
+import { type Translate, translator } from "./i18n";
 import { LoadingTimeout } from "./loading-timeout";
 import { readAlpha } from "./map-pixels";
+import { RoomsLoader } from "./rooms-loader";
 import type { Hass, RoborockCardConfig } from "./types";
 import { renderControls } from "./ui/controls-view";
 import { renderMapBar } from "./ui/map-select-view";
 import { renderMap } from "./ui/map-view";
+import { renderRooms } from "./ui/rooms-view";
 import { renderStatusView } from "./ui/status-view";
 import { statusViewStyles } from "./ui/styles";
 
@@ -111,13 +115,19 @@ export class RoborockCard extends LitElement {
   private readonly actionRunner = new ActionRunner(this);
   /** Waits for the select state to follow a map change; the chosen option identifies the call. */
   private readonly mapSelectRunner = new ActionRunner<string>(this);
+  private readonly roomsLoader = new RoomsLoader(this);
   private readonly idBase = `map-bar-${++cardCount}`;
+  private readonly roomsIdBase = `rooms-${cardCount}`;
+  private rooms: RoomListModel = { visible: false, state: "empty", rooms: [] };
+  /** The last empty or error state; a reload keeps showing it until the answer arrives. */
+  private roomsSettled: "empty" | "error" = "empty";
   private viewModel?: StatusViewModel;
   private controls?: ControlsModel;
   private mapModel?: MapViewModel;
   private mapSelect: MapSelectModel = buildMapSelect({ reading: undefined, vacuum_state: null });
   private mapSelectEntity: string | null = null;
   private mapSelectState: string | null = null;
+  private roomsMapState: string | null = null;
   private currentRoom: string | null = null;
   private mapAmbiguous = false;
   private mapLoad: MapLoad = "pending";
@@ -194,6 +204,10 @@ export class RoborockCard extends LitElement {
   protected override updated(): void {
     const previous = this.focusedControlBeforeUpdate;
     this.focusedControlBeforeUpdate = null;
+    if (this.roomsLoader.takeFocusRequest()) {
+      this.shadowRoot?.querySelector<HTMLElement>(".rooms h3")?.focus();
+      return;
+    }
     if (!previous || !(previous.disabled || !previous.isConnected)) return;
     const root = this.shadowRoot;
     const next =
@@ -228,6 +242,27 @@ export class RoborockCard extends LitElement {
       state: this.vacuumState,
     });
     this.updateMapBar(hass, config, resolution);
+    this.updateRooms(hass, config.entity, vacuum?.attributes.supported_features);
+  }
+
+  /** Loads the rooms of the selected map (once per vacuum and map) and derives the room list. */
+  private updateRooms(hass: Hass | undefined, entityId: string, supportedFeatures: unknown): void {
+    const { send_command } = parseFeatures(supportedFeatures);
+    // An unavailable select keeps the last valid map: neither key nor room list change.
+    const state = this.mapSelectState;
+    if (state !== null && state !== "unavailable" && state !== "unknown") {
+      this.roomsMapState = state;
+    }
+    // A detached card may still run a queued update; it must not start a load.
+    this.roomsLoader.sync(hass, entityId, send_command && this.isConnected, this.roomsMapState);
+    this.rooms = buildRoomList({
+      send_command,
+      load: this.roomsLoader.load,
+      selected_map: this.roomsMapState,
+    });
+    if (this.rooms.state === "empty" || this.rooms.state === "error") {
+      this.roomsSettled = this.rooms.state;
+    }
   }
 
   /** Derives select, current room and the image of the selected map (AC-28 to AC-31). */
@@ -321,6 +356,27 @@ export class RoborockCard extends LitElement {
     );
   };
 
+  private readonly onRoomsReload = (): void => {
+    if (this._config) this.roomsLoader.reload(this.hass, this._config.entity);
+  };
+
+  private renderRoomArea(t: Translate) {
+    if (!this.rooms.visible) return undefined;
+    const reloading = this.roomsLoader.reloading;
+    return renderRooms(
+      {
+        shown: reloading ? this.roomsSettled : this.rooms.state,
+        rooms: this.rooms.rooms,
+        busy: this.rooms.state === "loading",
+        reloading,
+        announceError: this.rooms.state === "error" && this.roomsLoader.settledByReload,
+        idBase: this.roomsIdBase,
+      },
+      t,
+      this.onRoomsReload,
+    );
+  }
+
   protected override render() {
     if (!this._config || !this.viewModel) return nothing;
     const t = translator(this.hass?.language);
@@ -364,7 +420,8 @@ export class RoborockCard extends LitElement {
       t,
       this.onMapSelect,
     );
-    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar })}</ha-card>`;
+    const rooms = this.renderRoomArea(t);
+    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms })}</ha-card>`;
   }
 }
 

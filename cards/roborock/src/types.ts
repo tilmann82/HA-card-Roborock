@@ -40,6 +40,9 @@ export interface Hass {
     domain: string,
     service: string,
     serviceData?: Record<string, unknown>,
+    target?: Record<string, unknown>,
+    notifyOnError?: boolean,
+    returnResponse?: boolean,
   ) => Promise<unknown>;
 }
 

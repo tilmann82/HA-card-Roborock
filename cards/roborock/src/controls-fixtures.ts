@@ -14,10 +14,23 @@ export interface ControlsHassOptions extends StatusHassOptions {
   callService?: (...args: unknown[]) => Promise<unknown>;
 }
 
+/** The real robot's supported_features (30524); contains SEND_COMMAND (256). */
+export const ROBOT_FEATURES = 30524;
+const SEND_COMMAND = 256;
+
+/**
+ * Default for the older suites (controls, map picker, map image): the real robot's features
+ * without SEND_COMMAND. With SEND_COMMAND the card calls roborock.get_maps on mount (AC-33),
+ * which would add a service call to suites that assert on the calls of the controls or on
+ * "no service calls" (AC-32). The room suites opt in via `hassForRooms` (full 30524).
+ */
+export const DEFAULT_FEATURES = ROBOT_FEATURES & ~SEND_COMMAND;
+
 /** Fake hass for the controls: vacuum.robert with configurable features and a callService spy. */
 export function hassForControls(options: ControlsHassOptions = {}): ControlsHass {
   const { supported_features: _ignored, callService, ...statusOptions } = options;
-  const supportedFeatures = "supported_features" in options ? options.supported_features : 30524;
+  const supportedFeatures =
+    "supported_features" in options ? options.supported_features : DEFAULT_FEATURES;
   const hass = hassForStatusView(statusOptions);
   const vacuum = hass.states["vacuum.robert"];
   if (!vacuum) throw new Error("fixture: vacuum.robert missing");
