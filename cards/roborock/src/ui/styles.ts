@@ -1217,16 +1217,10 @@ export const statusViewStyles = css`
   }
 
   .job-progress,
-  .job-next,
   .job-hint {
     color: var(--rc-job-muted);
     font-size: 15px;
     font-variant-numeric: tabular-nums;
-  }
-
-  .job-next-name {
-    color: var(--primary-text-color, #1c1c1e);
-    font-weight: 500;
   }
 
   .job-hint {
@@ -1253,7 +1247,6 @@ export const statusViewStyles = css`
     margin: 0;
     padding: 0;
     list-style: none;
-    counter-reset: job-position;
     overflow: hidden;
     border-radius: 14px;
     background: var(--rc-track);
@@ -1266,22 +1259,11 @@ export const statusViewStyles = css`
     box-sizing: border-box;
     min-block-size: 48px;
     padding: 8px 16px;
-    counter-increment: job-position;
     transition: background-color 200ms ease-out;
   }
 
   .job-row + .job-row {
     border-block-start: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
-  }
-
-  .job-list[data-plan] .job-row::before {
-    content: counter(job-position) / "";
-    flex: none;
-    inline-size: 22px;
-    color: var(--rc-job-muted);
-    font-size: 15px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
   }
 
   .job-row-name {
@@ -1293,20 +1275,28 @@ export const statusViewStyles = css`
     font-weight: 500;
   }
 
-  .job-row-status {
+  .job-row-icon {
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 8px;
-    color: var(--rc-job-muted);
-    font-size: 13px;
-    font-weight: 600;
+    justify-content: center;
+    inline-size: 20px;
+    block-size: 20px;
   }
 
-  .job-row-status .icon {
+  .job-row-icon .icon {
     inline-size: 20px;
     block-size: 20px;
     transition: color 200ms ease-out;
+  }
+
+  .job-row-word {
+    flex: none;
+    color: var(--rc-job-muted);
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .job-row[data-status="open"] .icon {
@@ -1500,7 +1490,7 @@ export const statusViewStyles = css`
       display: none;
     }
 
-    /* Very small card (AC-85): only active room, progress and next room stay. */
+    /* Very small card (AC-85): only active room and progress stay. */
     .job {
       padding: 12px;
     }
@@ -1729,7 +1719,7 @@ export const statusViewStyles = css`
     }
 
     .job-row,
-    .job-row-status .icon {
+    .job-row-icon .icon {
       transition: none;
     }
 
@@ -1839,6 +1829,7 @@ export const statusViewStyles = css`
 
     .job-row[data-status="running"] {
       border-inline-start: 2px solid var(--primary-text-color, #1c1c1e);
+      padding-inline-start: 14px;
     }
 
     .stop-dialog {
@@ -1991,6 +1982,7 @@ export const statusViewStyles = css`
     .job-row[data-status="running"] {
       background: none;
       border-inline-start: 3px solid Highlight;
+      padding-inline-start: 13px;
     }
 
     .job-skeleton .skeleton {

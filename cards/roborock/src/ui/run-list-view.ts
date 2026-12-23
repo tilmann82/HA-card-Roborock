@@ -43,8 +43,9 @@ function row(item: RoomRow, t: Translate) {
   const status = t(STATUS_TEXT[item.status]);
   const label = fill(t("job_item_label"), { room: item.name, status });
   return html`<li class="job-row" data-status=${item.status} aria-label=${label}>
+    <span class="job-row-icon" aria-hidden="true">${STATUS_ICON[item.status]()}</span>
     <span class="job-row-name">${item.name}</span>
-    <span class="job-row-status">${STATUS_ICON[item.status]()}<span class="job-row-word">${status}</span></span>
+    <span class="job-row-word">${status}</span>
   </li>`;
 }
 
@@ -60,6 +61,13 @@ function hints(state: RunListState, t: Translate) {
 
 function summary(state: RunListState, t: Translate) {
   const { view } = state;
+  const empty =
+    view.current === null &&
+    !view.has_plan &&
+    view.passing === null &&
+    view.notice !== "plan_unknown" &&
+    state.history !== "unavailable";
+  if (empty) return nothing;
   return html`<div class="job-summary">
     ${view.current === null ? nothing : html`<p class="job-active">${circleDotIcon()}<span class="job-active-name">${view.current}</span></p>`}
     ${
@@ -92,13 +100,17 @@ const placeholder = () => html`<div class="job-skeleton" aria-hidden="true">
 function content(state: RunListState, t: Translate) {
   const { view } = state;
   return html`${summary(state, t)}
-    <ol class="job-list" role="list" ?data-plan=${view.has_plan}>
-      ${repeat(
-        view.rows,
-        (item) => item.segment_id ?? item.name,
-        (item) => row(item, t),
-      )}
-    </ol>`;
+    ${
+      view.rows.length === 0
+        ? nothing
+        : html`<ul class="job-list" role="list">
+          ${repeat(
+            view.rows,
+            (item) => item.segment_id ?? item.name,
+            (item) => row(item, t),
+          )}
+        </ul>`
+    }`;
 }
 
 /**

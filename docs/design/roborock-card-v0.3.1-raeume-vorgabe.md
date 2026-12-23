@@ -43,3 +43,43 @@ Modus Vorgabe, kein Code. Grundlagen: Spec AC-36, AC-38, AC-124 bis AC-128, AC-1
 
 ## 8. Offen für die Sichtprüfung
 Gemessene Kontraste (Chip gewählt Hell/Dunkel, Häkchen, Rand, `prefers-contrast`, `forced-colors`); Umbruchverhalten beim Wachsen um 26 px bei 320 px; Fokusring am gewählten Chip; Abstand `.rooms-settings` unter den Chips ohne Auswahl und mit Auswahl identisch.
+
+---
+
+# 14d Auftragsliste (ohne Nummern, ohne „Nächster“)
+
+Modus Vorgabe, kein Code. Grundlagen: Spec AC-68, AC-84 bis AC-86, AC-144, Vorgabe v0.3 Abschnitte 28 bis 29, Tests `run-list-view-unordered.test.ts`. Nur bestehende Tokens (`--rc-accent`, `--rc-fill`, `--rc-track`, `--rc-job-muted`, HA-Variablen), keine neuen Icons, keine Apple-Assets. Der Bereich erzählt „was ist wo“, nie „was kommt wann“: Zeilen = Raumliste, Status wechselt in der Zeile, nichts springt.
+
+## 9. Aufbau und Zeile
+- **Markup:** `<ul class="job-list" role="list">` (role bleibt: `list-style: none` entzieht Safari/VoiceOver die Listensemantik). `?data-plan` am `<ul>` entfällt, wenn nur der Zähler es nutzte (per Suche prüfen). Leere Liste (z. B. Rückfall ohne Zeilen): `<ul>` nicht rendern, nie ein leeres Rechteck.
+- **Zeile (`li.job-row`, DOM = Leserichtung):** [Statussymbol 20 px, links] [Raumname, `flex: 1`] [Statuswort, rechts]. Das Symbol ersetzt die Nummernspalte: feste Box 20 × 20 (`flex: none`), damit alle Namen links bündig starten; Name beginnt bei 16 + 20 + 12 = 48 px. Neues Teil-Markup: `<span class="job-row-icon" aria-hidden="true">` vor `.job-row-name`; `.job-row-status` (Symbol plus Wort) wird zu `.job-row-word` allein. `aria-label` am `li` bleibt `„<Raum>, <Status>“` (kein „x von n“); Kinder tragen kein eigenes Label.
+- **Maße:** `min-block-size: 48px`, Padding 8 × 16, Gap 12, Haarlinie `--divider-color` zwischen Zeilen unverändert (volle Breite, bewusst kein Einzug: weniger Code, kein Kontrastrisiko). Name 16/500 `--primary-text-color`, `overflow-wrap: anywhere`, kein Abschneiden. Wort 13/600, `--rc-job-muted`, `white-space: nowrap`, `tabular-nums`. Zeilen sind keine Schaltflächen: kein Hover, kein Zeiger, kein Fokus.
+- **Reihenfolge:** Zeilenreihenfolge = Raumliste, stabil (`repeat` mit Schlüssel bleibt). Keine Umsortierung nach Status.
+
+## 10. Status (Symbol + Wort, nie nur Farbe)
+| Status | Symbol (`circleIcon` usw.) | Wort | Zeile |
+|---|---|---|---|
+| offen | hohler Kreis, `--secondary-text-color` | offen | neutral |
+| läuft | Kreis mit Punkt, `--rc-accent` | läuft (`--primary-text-color`) | Tönung `--rc-accent` 12 %, Name 600 |
+| erledigt | Kreis mit Haken, `--rc-fill` | erledigt | neutral, Name unverändert (keine Verblassung, kein Durchstreichen) |
+- Laufende Zeile hebt sich über **vier** Merkmale ab: Symbolform, Tönung, Namensgewicht 600, Wort in Primärfarbe. `prefers-contrast: more`: zusätzlich 2 px Rand links `--primary-text-color`; `forced-colors`: 3 px `Highlight`, Symbole `CanvasText` (bestehende Regeln auf `.job-row[data-status="running"]` bleiben, nur Selektoren `.job-row-status .icon` auf `.job-row-icon .icon` bzw. `.job-row .icon` anpassen).
+- Kontrast messen (Hell/Dunkel): Wort `--rc-job-muted` auf `--rc-track` und auf der 12-%-Akzenttönung ≥ 4,5:1; Symbole ≥ 3:1.
+
+## 11. Kopf und Zusammenfassung (Reihenfolge unverändert)
+1. `.job-head`: Überschrift 17/600 links, `.job-pills` rechts (Abgeschlossen mit Haken, Abgebrochen mit Kreuz, „nicht aktuell“ mit Uhr; 13/600, Padding 4 × 8, Radius 12). Umbruch unter die Überschrift bei Platzmangel (bestehend `flex-wrap`).
+2. `.job-summary`: aktiver Raum („Kreis mit Punkt“ + Name 17/600; entfällt nach Ende) → „n von m erledigt“ 15/400 `--rc-job-muted`, `tabular-nums` → Balken 4 px (`aria-hidden`, nur mit Plan, `--progress` aus done/total) → Hinweise je eine Zeile (Icon 16 + 15/400): „unterwegs: <Raum>“ (Pfeil), „Auftrag nicht bekannt“ (Info), „Erledigte Räume: nicht ermittelt“ (Info). Kein „x von n“ und kein Balken im Rückfall. Hinweise sind keine Fehlerflächen, kein `role="alert"`.
+3. Ohne aktiven Raum und ohne Hinweise darf `.job-summary` nicht leer stehen bleiben (Gap): nur rendern, wenn Inhalt vorhanden.
+
+## 12. Größen (@container, keine neuen Breakpoints)
+- **Breit (≥ 800):** Liste neben der Karte, scrollt intern (bestehend, `.job-list` mit `overflow-y: auto`); aktive Zeile per `block: "nearest"` sichtbar. **Mittel/schmal (320 bis 799):** volle Breite, kein Innenscroll, Namen umbrechen, Wort bleibt rechts und sichtbar.
+- **Sehr klein (≤ 319, AC-85):** `.job-list`, Titel und Balken ausgeblendet; bleiben: aktiver Raum und „n von m erledigt“ (Padding 12), sonst nichts. **Kein „Nächster“.** Ist kein Raum aktiv (Ende/Rückfall), steht nur „n von m erledigt“ bzw. der Hinweis. ≤ 239: 15/400, umbrechen, nichts abschneiden (bestehend). Der Kommentar „active room, progress and next room“ in `styles.ts` ist auf „active room and progress“ zu ändern.
+
+## 13. Zustände, Bewegung, Barrierefreiheit
+- **Laden:** `aria-busy`, Überschrift plus Platzhalter (drei Zeilen à 48 px, eine Summary-Zeile), statisch ohne Animation (unverändert). **Leer (kein Lauf):** Bereich nicht gerendert (AC-81). **Abgeschlossen/Abgebrochen/nicht aktuell:** nur Pille, Zeilen unverändert. Fehler gehören ins `.error-banner`, nicht in den Bereich.
+- Bewegung: Statuswechsel Symbol-Farbe und Hintergrund 200 ms `ease-out`; `prefers-reduced-motion: reduce` sofort (bestehend). Keine neue Animation.
+- Live-Region unverändert: genau ein `role="status"`, Text „Jetzt: <Raum>“ nur bei Wechsel des aktiven Raums. Region heißt „Reinigungsauftrag“. Keine Wörter zu Reihenfolge/Position/Nächster sichtbar, in Namen oder Regionen (AC-144).
+
+## 14. Zu entfernen (per Suche prüfen, nur ungenutzte Symbole)
+- **Stile `ui/styles.ts`:** `.job-next` (aus der Sammelregel `.job-progress, .job-next, .job-hint`), `.job-next-name`; `counter-reset: job-position` (`.job-list`), `counter-increment: job-position` (`.job-row`), die ganze Regel `.job-list[data-plan] .job-row::before` (Nummer, 22 px Spalte); `.job-row-status` samt `.job-row-status .icon` (ersetzt durch `.job-row-icon`/`.job-row-word`); Selektor `.job-row-status .icon` in der Reduced-Motion-Regel. Der Kommentar in 12 wird angepasst.
+- **i18n:** `job_next`, `job_out_of_order`, `job_order_unknown` sind in `i18n.ts` bereits entfallen (Suche bestätigte keine Treffer); `job_item_label` bleibt ohne Position. Nichts weiter zu löschen.
+- **Offen für die Sichtprüfung:** gemessene Kontraste (Wort und Symbole, Hell/Dunkel, Tönung), Umbruch langer Namen bei 320 px, Bündigkeit der Namen, Aussehen bei ≤ 319 und ≤ 239, `prefers-contrast`/`forced-colors` an der laufenden Zeile.

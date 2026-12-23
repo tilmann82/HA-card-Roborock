@@ -37,12 +37,11 @@ import { byRole, deepText, filledAlerts, mountCard, queryAllDeep, settle } from 
  * refine the look, not this contract. Hooks (all semantic, no class names):
  * - Job area: `role="region"` with aria-label "Reinigungsauftrag" (en "Cleaning job"). It is absent or
  *   shows only "Kein Reinigungsauftrag aktiv" when no run is active and none was completed (AC-81).
- * - Plan: ONE ordered list (`<ol>`) of `<li>` in plan order; the aria-label of every item reads
- *   "<Raum>, <Status>, <Position> von <n>" with the status words offen / läuft / erledigt (AC-86).
- *   Without a plan (fallback) the item label starts with "<Raum>, <Status>" and ends with nothing
- *   or the visiting order; the exact tail is the designer's choice.
+ * - Plan: ONE unordered list (`<ul>`) of `<li>` in room-list order; the aria-label of every item reads
+ *   "<Raum>, <Status>" with the status words offen / läuft / erledigt (AC-86), without a position.
+ *   Without a plan (fallback) the item label is the same.
  * - Summary (outside the list, so that a very small card can hide the list only, AC-85): "x von n
- *   erledigt", the active room and "Nächster: <Raum>" (omitted when none is open or after abort).
+ *   erledigt" and the active room (no "next room", AC-144).
  *   Labels: "Abgeschlossen" (AC-71), "Abgebrochen" (AC-76), hint "abweichend von der Reihenfolge"
  *   (AC-73), "unterwegs: <Raum>" (AC-74), "Reihenfolge nicht bekannt" (AC-77), the hint that done
  *   rooms cannot be determined (AC-80, /nicht ermittelt/), "nicht aktuell" for stale data (AC-83).
@@ -155,11 +154,11 @@ describe("job list: plan rows (AC-67, AC-68, AC-84, AC-86)", () => {
     expect(regionText(root)).toMatch(/2 von 3 erledigt/);
   });
 
-  it("AC-84: shows the plan as one numbered (ordered) list", async () => {
+  it("AC-84: shows the plan as one list with one row per room", async () => {
     const { root } = await mountRun();
 
-    const lists = inRegion(root, "ol");
-    expect(lists.map((ol) => ol.querySelectorAll(":scope > li").length)).toEqual([3]);
+    const lists = inRegion(root, "ul");
+    expect(lists.map((ul) => ul.querySelectorAll(":scope > li").length)).toEqual([3]);
   });
 
   it("AC-86: tells the status apart from the color by text or a symbol in every row", async () => {
@@ -325,7 +324,7 @@ describe("job list: small card and announcements (AC-85, AC-87)", () => {
       ],
     };
     const { root } = await mountRun({ live: LIVE_HALLWAY, history, now: T + 110 });
-    const list = inRegion(root, "ol")[0];
+    const list = inRegion(root, "ul")[0];
     expect(list).toBeDefined();
 
     const outside = inRegion(root, "*")
