@@ -13,7 +13,15 @@ import type { Room, RoomListModel } from "../core/rooms";
 import { buildSettingsSummary } from "../core/settings-summary";
 import { fill, type Translate } from "../i18n";
 import type { SettingsDisclosureView } from "../settings-disclosure";
-import { alertIcon, chevronDownIcon, chevronUpIcon, infoIcon, spinnerIcon } from "./icons";
+import {
+  alertIcon,
+  chevronDownIcon,
+  chevronUpIcon,
+  dragHandleIcon,
+  infoIcon,
+  spinnerIcon,
+} from "./icons";
+import type { OrderDragView } from "./order-drag";
 
 /** The default mode picker (AC-121). */
 export interface ModePickerView {
@@ -49,6 +57,8 @@ export interface RoomsViewState {
   startFailed: boolean;
   /** Hidden status text, e.g. the new position after a move. */
   announcement: string;
+  /** The running or just ended drag of an entry of the order list. */
+  drag: OrderDragView;
   /** The default mode picker; its picker kind is `hidden` without a configured helper. */
   mode: ModePickerView;
   /** A hint on the last start (default mode AC-114, sharing the job AC-64/AC-66), already translated. */
@@ -61,6 +71,8 @@ export interface RoomsViewHandlers {
   onReload: () => void;
   onToggle: (id: number) => void;
   onMove: (id: number, direction: MoveDirection) => void;
+  /** Pointer down on the drag handle of a room (AC-134, AC-135). */
+  onDragStart: (event: PointerEvent, id: number) => void;
   onRepeat: (repeat: RepeatCount) => void;
   onStart: () => void;
   onModeChange: (option: string) => void;
@@ -116,11 +128,23 @@ function emptyBlock(
   </div>`;
 }
 
-function orderList(state: RoomsViewState, t: Translate, onMove: RoomsViewHandlers["onMove"]) {
+function orderList(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {
+  const { onMove, onDragStart } = handlers;
+  const { drag } = state;
   const entries = state.selection.flatMap((id) => {
     const room = state.rooms.find((candidate) => candidate.id === id);
     return room ? [room] : [];
   });
+  const draggable = entries.length >= 2;
+  const handle = (room: Room) =>
+    draggable
+      ? html`<span
+          data-drag-handle
+          aria-hidden="true"
+          data-disabled=${ifDefined(state.starting ? "true" : undefined)}
+          @pointerdown=${(event: PointerEvent) => onDragStart(event, room.id)}
+        >${dragHandleIcon()}</span>`
+      : nothing;
   const moveButton = (room: Room, direction: MoveDirection, atBorder: boolean) => html`<button
     type="button"
     aria-label=${fill(t(direction === "earlier" ? "rooms_move_earlier" : "rooms_move_later"), { name: room.name })}
@@ -131,17 +155,33 @@ function orderList(state: RoomsViewState, t: Translate, onMove: RoomsViewHandler
   >${direction === "earlier" ? chevronUpIcon() : chevronDownIcon()}</button>`;
   return html`<div class="room-order-group">
     <p class="room-order-title">${t("rooms_order_title")}</p>
-    <ol class="room-order" role="list" aria-label=${t("rooms_order_title")}>
-      ${repeat(
-        entries,
-        (room) => room.id,
-        (room, index) => html`<li>
-          <span class="room-order-name">${room.name}</span>
-          ${moveButton(room, "earlier", index === 0)}
-          ${moveButton(room, "later", index === entries.length - 1)}
-        </li>`,
-      )}
-    </ol>
+    <div class="room-order-wrap">
+      <ol class="room-order" role="list" aria-label=${t("rooms_order_title")}>
+        ${repeat(
+          entries,
+          (room) => room.id,
+          (room, index) => html`<li
+            data-dragging=${ifDefined(drag.draggingId === room.id ? "true" : undefined)}
+            data-settling=${ifDefined(drag.settlingId === room.id && drag.draggingId === null ? "true" : undefined)}
+            style=${ifDefined(drag.draggingId === room.id ? `transform: translateY(${drag.offset}px)` : undefined)}
+          >
+            ${handle(room)}
+            <span class="room-order-name">${room.name}</span>
+            ${moveButton(room, "earlier", index === 0)}
+            ${moveButton(room, "later", index === entries.length - 1)}
+          </li>`,
+        )}
+      </ol>
+      ${
+        drag.marker
+          ? html`<div
+              data-drop-marker=${drag.marker.index}
+              aria-hidden="true"
+              style="--rc-drop-y: ${drag.marker.y}px"
+            ></div>`
+          : nothing
+      }
+    </div>
     <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">${state.announcement}</div>
   </div>`;
 }
@@ -318,7 +358,7 @@ function settingsArea(state: RoomsViewState, t: Translate, handlers: RoomsViewHa
 }
 
 function selectionPanel(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {
-  return html`${state.selection.length > 0 ? orderList(state, t, handlers.onMove) : nothing}
+  return html`${state.selection.length > 0 ? orderList(state, t, handlers) : nothing}
     ${settingsArea(state, t, handlers)}
     ${startButton(state, t, handlers.onStart)}
     ${startError(state, t, handlers.onReload)}

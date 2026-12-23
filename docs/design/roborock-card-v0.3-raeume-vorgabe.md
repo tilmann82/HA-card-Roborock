@@ -362,3 +362,38 @@ Modus Vorgabe, kein Code. Grundlagen: Spec AC-67/68, AC-71 bis AC-87, AC-119, AC
 - (c) Text des Dialogtitels und der englische Satz stehen nicht in der Spec; Wortlaut zu bestätigen.
 - (d) Rückfall ohne Nummern und ohne „von n“ ist eine Gestaltungsentscheidung (Spec nennt nur Label-Anfang); „x von n“ entfällt dort, weil n unbekannt ist.
 - Sichtprüfung: gemessene Kontraste (Zeilen-Tönungen, Pillen, Backdrop), Fokus-Rückgabe an Start (WebKit), Innenscroll und `scrollIntoView` bei 800 px mit 12 Räumen, lange Raumnamen bei 320 px, `inert`/Fokusfalle des Dialogs in HA-Companion-App, Reduced Motion, Forced Colors, Container ≤ 319/239 px.
+
+## 33. Drag & Drop der Reihenfolge (Inkrement 10d, AC-134 bis AC-139)
+Ergänzt Abschnitt zur Reihenfolge-Liste (`.room-order`). Hooks laut Kopfkommentar `rooms-order-drag.test.ts` und `order-drag-styles.test.ts` unverändert. Gilt nur bei ≥ 2 gewählten Räumen. Tasten „nach vorn/hinten“ bleiben Weg für Tastatur und Screenreader; Aussehen und Maße der Tasten ändern sich nicht.
+
+**33.1 Griff `[data-drag-handle]`**
+- Erstes Element der Zeile (vor Nummer und Name), `<span aria-hidden="true">`, ohne `tabindex`, 44 × 44 px (`inline-size`/`min-block-size` 44px), zentriert. Symbol: eigenes Raster aus 2 × 3 Punkten (Inline-SVG, 20 px, `currentcolor`), kein SF Symbol.
+- Farbe wie die Positionszahlen (`color-mix` Sekundärtext 60 % mit `--primary-text-color`, ≥ 3:1 als UI-Symbol). Optische Lage: `margin-inline-start: -12px`, damit die Zeile nicht breiter wird; Zeilen ohne Griff (1 Raum) bleiben unverändert.
+- `cursor: grab`, bei `:active` und während des Ziehens `grabbing`. Hover (nur `@media (hover: hover)`): Kreis 44 px mit `--rc-track`-Tönung. `touch-action: none` ausschließlich hier; `user-select: none`, `-webkit-touch-callout: none`. Wischen auf Name, Tasten, Rest der Zeile scrollt wie bisher.
+- Gesperrt (`[data-disabled="true"]`, AC-138): `opacity: 0.4`, `cursor: default`, `touch-action: auto` (Scrollen über dem gesperrten Griff möglich), kein Hover. Sperre ist wie bei `button[aria-disabled]` nur dargestellt, keine Ansage.
+- Keine Hex-Werte in den Regeln von Griff, `[data-dragging]` und `[data-drop-marker]` (Test AC-139): nur Tokens, Fallbacks `currentcolor`/ohne Hex.
+
+**33.2 Angehobene Zeile `li[data-dragging="true"]`**
+- Position `relative`, `z-index: 1`, deckender Grund `color-mix(in srgb, var(--primary-text-color) 6%, var(--card-background-color))` (optisch wie die Liste, aber nicht durchsichtig), Radius 12 px, Schatten sparsam: `0 4px 14px color-mix(…20 % …)` plus 1-px-Ring `--divider-color`. Kein Skalieren, keine Drehung; Transform nur `translateY(…)` per Inline-Stil, ohne Transition (Test).
+- `transition`: nur `box-shadow, background-color` 150 ms (Test verlangt Dauer ≤ 200 ms, nie auf `transform`). Trennlinie oben/unten der Zeile entfällt. `user-select: none`. Andere Zeilen bewegen sich nicht (ADR).
+
+**33.3 Einfügemarke `[data-drop-marker]`**
+- Nicht-`li`, `aria-hidden="true"`, `pointer-events: none`, absolut in der (relativ positionierten) Liste, Höhe 3 px, Radius 2 px, `inset-inline: 8px`, am Anfang ein Punkt Ø 8 px (Form, nicht nur Farbe). Farbe: `color-mix(in srgb, var(--primary-color, currentcolor) 65%, var(--primary-text-color, currentcolor))`; das hebt den Kontrast zur Kartenfläche über 3:1, auch bei HA-Standardblau (reines `#03a9f4` auf Weiß ≈ 2,4:1).
+- Lage: auf der Trennlinie zwischen zwei Zeilen, vertikal per `transform: translateY(var(--rc-drop-y))` (Wert aus der Messung, kein Layout je Frame). Eintrittsposition n: ist n ≤ Ausgang, Oberkante von Zeile n der aktuellen Anordnung; sonst Unterkante von Zeile n. Am Listenrand liegt sie innen an der ersten/letzten Kante.
+- Wechsel zwischen Positionen: `transition: transform 120ms cubic-bezier(0.32, 0.72, 0, 1)`.
+
+**33.4 Rückkehr `li[data-settling="true"]`** (Loslassen und Abbruch)
+- Beim Ende wird `data-dragging` entfernt, `data-settling="true"` gesetzt und die Zeile gleitet von ihrem sichtbaren Versatz (bei Commit relativ zur neuen DOM-Position, FLIP) auf `transform: none`: `transition: transform 180ms cubic-bezier(0.32, 0.72, 0, 1)` (Kurve wie übrige Karte, federnd durch Überschwung-freies Ausrollen), Schatten blendet in 150 ms aus. Entfernen des Attributs per `transitionend` **und** Timer (≈ 220 ms), weil `transitionend` ohne Animation nie feuert.
+- `prefers-reduced-motion: reduce`: `[data-dragging], [data-settling], [data-drop-marker] { transition: none }`; Zeile springt, Marke erscheint und verschwindet sofort; `data-settling` darf entfallen oder sofort entfernt werden.
+
+**33.5 Kontraste und Modi**
+- Hell/Dunkel: nur Theme-Tokens, daher gleichwertig; Schatten in Dunkel zusätzlich durch Ring und helleren Grund tragend.
+- `prefers-contrast: more`: Marke 4 px, Griff `--primary-text-color`, Ring der Zeile 2 px `--primary-text-color`.
+- `forced-colors: active`: Marke `background: Highlight`; Zeile `background: Canvas`, `outline: 2px solid Highlight`, `box-shadow: none`; Griff `ButtonText`, gesperrt `GrayText`.
+
+**33.6 Antworten auf offene Fragen des test-engineers**
+1. **Einfügemarke bei Ziel = Ausgangsposition: ja, sichtbar.** Die Spec sagt, die Marke zeige die Position, an der der Eintrag landet; „bleibt an seinem Platz“ ist ein gültiges Ziel. Ein Ausblenden würde beim Ziehen über den Ausgangsplatz flackern und den Nutzer im Unklaren lassen, ob Loslassen etwas ändert. Lage: Oberkante der Ausgangszeile (Regel 33.3). Kein eigenes Aussehen; „unverändert“ zeigt sich daran, dass beim Loslassen nichts passiert und es keine Ansage gibt (AC-136). Testbar: während des Ziehens immer genau eine Marke.
+2. **Hook der Rückkehr:** `data-settling="true"` an der betroffenen `li`; höchstens eine, entfernt nach Ende der Rückkehr (Timer ≈ 220 ms). Nie gleichzeitig mit `data-dragging`. Auch bei Abbruch gesetzt. Nicht als Test-Voraussetzung für die Ansage oder die Reihenfolge nutzen.
+3. **Loslassen: letzte Bewegung, nicht die `pointerup`-Koordinate.** Der Nutzer sieht die Marke der letzten Bewegung; „was gezeigt wird, passiert“. `pointerup` kann leicht abweichen (Abheben beim Finger, Mausklick-Zittern, synthetische Ereignisse mit Koordinate 0), dann landete der Raum anders als angezeigt. Commit nimmt daher den zuletzt gemeldeten Vorschau-Index; `pointerup` beendet nur.
+
+Sichtprüfung 10d (offen, nicht automatisiert): Touch auf iOS/Android Companion App (Scrollen neben dem Griff, kein Kontextmenü beim Drücken), Hell/Dunkel/High-Contrast/Forced Colors, Marke ≥ 3:1 gemessen im HA-Standardtheme, Rückkehr-Animation, Reduced Motion, Zeile mit langem Raumnamen bei 320 px.

@@ -25,6 +25,7 @@ import { type RoleResolution, resolveRoles } from "./core/roles";
 import {
   type MoveDirection,
   moveRoom,
+  moveRoomTo,
   type RepeatCount,
   type RoomSelection,
   retainExisting,
@@ -57,6 +58,7 @@ import type { Hass, RoborockCardConfig } from "./types";
 import { renderControls } from "./ui/controls-view";
 import { renderMapBar } from "./ui/map-select-view";
 import { renderMap } from "./ui/map-view";
+import { OrderDrag } from "./ui/order-drag";
 import { renderRooms } from "./ui/rooms-view";
 import { renderRunList } from "./ui/run-list-view";
 import { type BannerContent, renderStatusView } from "./ui/status-view";
@@ -172,6 +174,11 @@ export class RoborockCard extends LitElement {
   private scrollActiveRow = false;
   /** Open state of the settings area; remembered per vacuum (AC-128 to AC-133). */
   private readonly settings = new SettingsDisclosure(this);
+  /** Drag & drop of the order list (AC-134 to AC-139); locked while the start call runs (AC-138). */
+  private readonly orderDrag = new OrderDrag(this, {
+    isLocked: () => this.startingRooms,
+    onDrop: (id, index) => this.onRoomDrop(id, index),
+  });
   private readonly idBase = `map-bar-${++cardCount}`;
   private readonly roomsIdBase = `rooms-${cardCount}`;
   private rooms: RoomListModel = { visible: false, state: "empty", rooms: [] };
@@ -311,6 +318,7 @@ export class RoborockCard extends LitElement {
 
   protected override updated(): void {
     this.syncStopDialog();
+    this.orderDrag.afterUpdate(this.shadowRoot);
     if (this.scrollActiveRow) {
       this.scrollActiveRow = false;
       this.keepActiveRowVisible();
@@ -520,12 +528,16 @@ export class RoborockCard extends LitElement {
     // A reload can remove rooms (AC-40); without a loaded list the selection stays (AC-126).
     if (this.rooms.state === "rooms") {
       const retained = retainExisting(this.selection, this.rooms.rooms);
-      if (retained.length !== this.selection.length) this.selection = retained;
+      if (retained.length !== this.selection.length) {
+        this.orderDrag.cancel();
+        this.selection = retained;
+      }
     }
   }
 
   /** Forgets the chosen rooms, the repeats and any start feedback; a running call no longer counts. */
   private discardSelection(): void {
+    this.orderDrag.cancel();
     this.selection = [];
     this.repeat = 1;
     this.starting = false;
@@ -691,6 +703,7 @@ export class RoborockCard extends LitElement {
 
   /** A changed selection makes an old start failure obsolete (AC-41). */
   private changeSelection(selection: RoomSelection, announcement = ""): void {
+    this.orderDrag.cancel();
     this.selection = selection;
     this.startFailed = false;
     this.roomsHint = null;
@@ -711,18 +724,33 @@ export class RoborockCard extends LitElement {
 
   private readonly onRoomMove = (id: number, direction: MoveDirection): void => {
     if (this.startingRooms) return;
-    const moved = moveRoom(this.selection, id, direction);
-    const position = moved.indexOf(id) + 1;
-    if (moved.every((segment, index) => segment === this.selection[index])) return;
+    if (this.applyMove(id, moveRoom(this.selection, id, direction))) {
+      this.movedFocus = { id, direction };
+    }
+  };
+
+  /** A room was dropped at `index`; the focus stays where it was (AC-136). */
+  private onRoomDrop(id: number, index: number): void {
+    if (this.startingRooms) return;
+    this.applyMove(id, moveRoomTo(this.selection, id, index));
+  }
+
+  private readonly onRoomDragStart = (event: PointerEvent, id: number): void => {
+    this.orderDrag.start(event, id);
+  };
+
+  /** Takes over a new order of the selection and announces the new position; false if nothing changed. */
+  private applyMove(id: number, moved: readonly number[]): boolean {
+    if (moved.every((segment, index) => segment === this.selection[index])) return false;
     const name = this.rooms.rooms.find((room) => room.id === id)?.name ?? "";
     const text = fill(translator(this.hass?.language)("rooms_moved"), {
       name,
-      n: position,
+      n: moved.indexOf(id) + 1,
       total: moved.length,
     });
-    this.movedFocus = { id, direction };
     this.changeSelection(moved, text);
-  };
+    return true;
+  }
 
   private readonly onRepeat = (repeat: RepeatCount): void => {
     if (this.startingRooms) return;
@@ -742,6 +770,7 @@ export class RoborockCard extends LitElement {
       return;
     }
     const run = ++this.startRun;
+    this.orderDrag.cancel();
     this.startFailed = false;
     this.roomsHint = null;
     this.jobReadback.cancel();
@@ -908,6 +937,7 @@ export class RoborockCard extends LitElement {
         startLocked: this.startLocked,
         startFailed: this.startFailed,
         announcement: this.announcement,
+        drag: this.orderDrag.view,
         mode: {
           picker: this.modePicker,
           labels: this.modeLabels,
@@ -922,6 +952,7 @@ export class RoborockCard extends LitElement {
         onReload: this.onRoomsReload,
         onToggle: this.onRoomToggle,
         onMove: this.onRoomMove,
+        onDragStart: this.onRoomDragStart,
         onRepeat: this.onRepeat,
         onStart: this.onRoomsStart,
         onModeChange: this.onModeChange,

@@ -796,6 +796,104 @@ export const statusViewStyles = css`
     cursor: default;
   }
 
+  .room-order-wrap {
+    position: relative;
+  }
+
+  /* Drag handle: the only element that blocks touch scrolling; it sits in front of the position number. */
+  .room-order [data-drag-handle] {
+    order: -1;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 44px;
+    min-height: 44px;
+    margin-inline-start: -12px;
+    border-radius: 50%;
+    color: color-mix(in srgb, var(--secondary-text-color, currentcolor) 60%, var(--primary-text-color, currentcolor));
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .room-order [data-drag-handle]:active,
+  .room-order li[data-dragging] [data-drag-handle] {
+    cursor: grabbing;
+  }
+
+  .room-order [data-drag-handle] .icon {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+
+  @media (hover: hover) {
+    .room-order [data-drag-handle]:hover:not([data-disabled="true"]) {
+      background: var(--rc-track);
+    }
+  }
+
+  .room-order [data-drag-handle][data-disabled="true"] {
+    opacity: 0.4;
+    cursor: default;
+    touch-action: auto;
+  }
+
+  /* The lifted row follows the pointer through an inline transform that is never animated. */
+  .room-order li[data-dragging] {
+    position: relative;
+    z-index: 1;
+    border-radius: 12px;
+    border-block-start-color: transparent;
+    background: color-mix(in srgb, var(--primary-text-color, currentcolor) 6%, var(--card-background-color, Canvas));
+    box-shadow:
+      0 4px 14px color-mix(in srgb, var(--primary-text-color, currentcolor) 20%, transparent),
+      0 0 0 1px var(--divider-color, currentcolor);
+    transition: box-shadow 150ms ease, background-color 150ms ease;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* The divider below the lifted row goes away as well (spec 33.2). */
+  .room-order li[data-dragging] + li {
+    border-block-start-color: transparent;
+  }
+
+  /* The row glides back from where it was released (FLIP); the card removes the attribute after ~220 ms. */
+  .room-order li[data-settling] {
+    position: relative;
+    z-index: 1;
+    transition: transform 180ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .room-order-wrap [data-drop-marker] {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 8px;
+    block-size: 3px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--primary-color, currentcolor) 65%, var(--primary-text-color, currentcolor));
+    pointer-events: none;
+    /* Above the lifted row (z-index 1), so the marker stays visible when the row hovers over its target. */
+    z-index: 2;
+    transform: translateY(var(--rc-drop-y, 0px));
+    transition: transform 120ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .room-order-wrap [data-drop-marker]::before {
+    content: "";
+    position: absolute;
+    inset-block-start: -2.5px;
+    inset-inline-start: 0;
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 50%;
+    background: inherit;
+  }
+
   /* Groups sit 16 px apart: the grid gap is 12 px, plus 4 px here. */
   .room-repeats {
     display: flex;
@@ -1799,6 +1897,12 @@ export const statusViewStyles = css`
       transition: none;
     }
 
+    .room-order li[data-dragging],
+    .room-order li[data-settling],
+    .room-order-wrap [data-drop-marker] {
+      transition: none;
+    }
+
     .stop-dialog {
       animation: none;
     }
@@ -1858,6 +1962,22 @@ export const statusViewStyles = css`
     .rooms-settings {
       border: 1px solid var(--primary-text-color, #1c1c1e);
       background: none;
+    }
+
+    .room-order-wrap [data-drop-marker] {
+      block-size: 4px;
+    }
+
+    .room-order-wrap [data-drop-marker]::before {
+      inset-block-start: -2px;
+    }
+
+    .room-order [data-drag-handle] {
+      color: var(--primary-text-color, currentcolor);
+    }
+
+    .room-order li[data-dragging] {
+      box-shadow: 0 0 0 2px var(--primary-text-color, currentcolor);
     }
 
     .rooms-settings-body {
@@ -2013,6 +2133,25 @@ export const statusViewStyles = css`
 
     .room-order li + li {
       border-color: GrayText;
+    }
+
+    .room-order-wrap [data-drop-marker] {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+
+    .room-order li[data-dragging] {
+      background: Canvas;
+      outline: 2px solid Highlight;
+      box-shadow: none;
+    }
+
+    .room-order [data-drag-handle] {
+      color: ButtonText;
+    }
+
+    .room-order [data-drag-handle][data-disabled="true"] {
+      color: GrayText;
     }
 
     /* The unavailable look (muted tint) is dropped in forced colors: GrayText keeps it recognizable. */

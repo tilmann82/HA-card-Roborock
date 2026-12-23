@@ -53,6 +53,21 @@ export function moveRoom(selection: RoomSelection, id: number, direction: MoveDi
   return next;
 }
 
+/** Moves a selected room so that it ends at `index` (clamped); an unselected id leaves a copy (AC-136). */
+export function moveRoomTo(selection: RoomSelection, id: number, index: number): number[] {
+  const next = [...selection];
+  const from = next.indexOf(id);
+  if (from < 0) return next;
+  next.splice(from, 1);
+  next.splice(Math.min(Math.max(index, 0), next.length), 0, id);
+  return next;
+}
+
+/** End index of the dragged entry `from`: the other entries whose centre lies above `y` (AC-135). */
+export function dropIndex(midpoints: readonly number[], from: number, y: number): number {
+  return midpoints.filter((centre, index) => index !== from && centre < y).length;
+}
+
 /** Drops segment ids that the room list no longer contains. */
 export function retainExisting(selection: RoomSelection, rooms: readonly Room[]): number[] {
   const known = new Set(rooms.map((room) => room.id));
