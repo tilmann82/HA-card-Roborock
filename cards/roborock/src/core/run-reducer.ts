@@ -55,6 +55,8 @@ export type RunEvent =
   | { type: "error"; at: number; error: string }
   /** Time passes (v0.3.2, ADR 0006 V-2): lets a deadline from `nextDeadline` expire. */
   | { type: "clock"; at: number }
+  /** Own start call returned successfully (v0.3.2, ADR 0006 V-1); `job` null = helper not written. */
+  | { type: "launch"; at: number; job: Job | null; rooms: readonly Room[] }
   /** Status sensor, e.g. "segment_cleaning", "cleaning", "washing_the_mop". */
   | { type: "status"; at: number; status: string }
   /** Helper content: decoded job (null = empty or invalid), selected map flag, rooms of that map. */
@@ -69,7 +71,8 @@ export type RunEvent =
 /** Opaque, plain serializable state; the shape is up to the implementation. */
 export type RunState = Readonly<Record<string, unknown>>;
 
-export type RunPhase = "none" | "running" | "paused" | "completed" | "aborted" | "ended";
+export type RunPhase =
+  "none" | "starting" | "running" | "paused" | "completed" | "aborted" | "ended";
 export type RowStatus = "open" | "running" | "done";
 
 export interface RoomRow {
@@ -101,9 +104,13 @@ export interface RunView {
 /** Seconds of vacuum state `cleaning` after the run start until the prior room value counts. */
 export const PRIOR_GRACE_SECONDS = 85;
 
+/** Seconds after a successful own start call until the display falls back (AC-166). */
+export const START_GRACE_SECONDS = 90;
+
 /** Next point in time at which `reduce` needs a `clock` event, or null (V-2). */
 export function nextDeadline(state: RunState): number | null {
-  return priorDeadline(machineOf(state).run);
+  const { launch, run } = machineOf(state);
+  return launch ? launch.at + START_GRACE_SECONDS : priorDeadline(run);
 }
 
 /** Plan written at most this long before the run start. */
@@ -156,6 +163,11 @@ type Machine = {
   /** Latest helper content, kept for the next run start. */
   helper: PlanInput | null;
   run: Run | null;
+  /**
+   * Own start call without run start yet (AC-166): covers `run` (kept untouched) until the run starts
+   * or the start grace period expires. `plan` holds the rows of the written job, null without helper.
+   */
+  launch: { at: number; plan: readonly PlanRow[] | null } | null;
 };
 
 /** RunState is opaque to callers; only this module creates it, so the narrowing is safe. */
@@ -198,9 +210,14 @@ function buildPlan(
   if (age < -MAX_PLAN_LEAD_SECONDS || age > MAX_PLAN_AGE_SECONDS) return null;
   if (beforeStart !== null && beforeStart >= job.started_at - MAX_PLAN_LEAD_SECONDS) return null;
   if (cleaningStatusAt !== null && cleaningStatusAt >= job.started_at) return null;
+  return openRows(job, helper.rooms);
+}
+
+/** One open row per job segment, in room list order; null when a segment is unknown or none is given. */
+function openRows(job: Job, rooms: readonly Room[]): readonly PlanRow[] | null {
   const rows: PlanRow[] = [];
   const wanted = new Set(job.segments);
-  for (const room of helper.rooms) {
+  for (const room of rooms) {
     if (wanted.delete(room.id)) rows.push({ segment_id: room.id, name: room.name, status: "open" });
   }
   if (wanted.size > 0) return null;
@@ -244,7 +261,14 @@ function startRun(machine: Machine, at: number): Machine {
     cleaning_since: at,
     cleaning_spent: 0,
   };
-  return { ...machine, last_start: at, run };
+  return { ...machine, last_start: at, run, launch: null };
+}
+
+/** Own start call: covers the old result and shows `starting`; an active run stays as it is. */
+function onLaunch(machine: Machine, event: Extract<RunEvent, { type: "launch" }>): Machine {
+  if (isActive(machine.run)) return machine;
+  const plan = event.job ? openRows(event.job, event.rooms) : null;
+  return { ...machine, launch: { at: event.at, plan } };
 }
 
 /** End of the prior grace period, or null when no prior value is waiting or the clock is held. */
@@ -254,7 +278,11 @@ function priorDeadline(run: Run | null): number | null {
 }
 
 /** Rates the prior value at the end of its period before any later event (AC-164, AC-148). */
-function settle(machine: Machine, at: number): Machine {
+function settle(covered: Machine, at: number): Machine {
+  const machine =
+    covered.launch && at >= covered.launch.at + START_GRACE_SECONDS
+      ? { ...covered, launch: null }
+      : covered;
   const { run } = machine;
   const deadline = priorDeadline(run);
   if (!isActive(run) || deadline === null || at < deadline) return machine;
@@ -360,6 +388,7 @@ export function createRunState(): RunState {
     room_now: null,
     helper: null,
     run: null,
+    launch: null,
   };
   return machine;
 }
@@ -373,6 +402,8 @@ export function reduce(state: RunState, event: RunEvent): RunState {
       return onRoom(machine, event.at, event.room);
     case "error":
       return onError(machine, event.error);
+    case "launch":
+      return onLaunch(machine, event);
     case "status":
       return onStatus(machine, event.at, event.status);
     case "clock":
@@ -407,8 +438,20 @@ function rowsOf(run: Run): RoomRow[] {
   return [...run.plan].sort((a, b) => SORT_RANK[a.status] - SORT_RANK[b.status]);
 }
 
+/** The display between own start call and run start (AC-166): waiting, written rooms all open. */
+const startingView = (plan: readonly PlanRow[] | null): RunView => ({
+  ...EMPTY_VIEW,
+  phase: "starting",
+  has_plan: plan !== null,
+  rows: plan ?? [],
+  total: plan?.length ?? 0,
+  notice: plan ? null : "plan_unknown",
+  waiting: true,
+});
+
 export function selectRunView(state: RunState): RunView {
-  const { run, vacuum } = machineOf(state);
+  const { run, vacuum, launch } = machineOf(state);
+  if (launch) return startingView(launch.plan);
   if (run === null) return EMPTY_VIEW;
   const rows = rowsOf(run);
   const active = run.ended === null;
