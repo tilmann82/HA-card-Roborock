@@ -1314,11 +1314,12 @@ Dock-Raum-Fall).
 
 **Entscheidung: A.** Benannte Konstanten im Reducer: `PRIOR_GRACE_SECONDS = 85`,
 `START_GRACE_SECONDS = 90`. Der Controller hält **höchstens einen** Zeitgeber für `nextDeadline`
-(Serverzeit, umgerechnet über `serverNow()`, plus kleiner Sicherheitsabstand, damit AC-164 „≤ 2 s“
-hält), speist `{ type: "clock", at: deadline }` ein (nie später als das Fristende, damit `lastAt` nicht
-über Serverstempel hinaus wächst), stellt ihn nach jedem `feed`/`replay` neu und räumt ihn bei
-`reset`/`hostDisconnected` ab. Liegt das Fristende nach dem Nachspielen bereits in der Vergangenheit
-(Karte nach Fristende geöffnet, Sensor unverändert), speist er das `clock`-Ereignis sofort ein (AC-165).
+(Serverzeit, umgerechnet über `serverNow()`), speist beim Auslösen `{ type: "clock", at: deadline }`
+ein (genau das Fristende, kein Sicherheitsabstand nötig, weil der Reducer zum Fristende wertet und
+`lastAt` so nicht über Serverstempel hinaus wächst), stellt ihn nach jedem `feed`/`replay` neu und räumt
+ihn bei `reset`/`hostDisconnected` ab. Nach dem Nachspielen speist er das `clock`-Ereignis nur dann
+sofort ein, wenn `nextDeadline` ≤ jetzt (`serverNow()`) ist (Karte nach Fristende geöffnet, Sensor
+unverändert, AC-165); sonst stellt er den Zeitgeber.
 
 **Verhältnis zu `tick`/`DWELL_SECONDS` aus v0.3.1:** Dort galt eine Mindestdauer für **jeden**
 Raumwechsel, gemessen an einer Stichprobe, die das nicht hergibt (B-2). `clock` dient hier nur zwei
@@ -1367,8 +1368,11 @@ Browseruhr des startenden Geräts; ein Vorlauf bis ca. 30 s fängt der 60-s-Vorl
 ab. Neu wirkt der **unkorrigierte Browser-Vorlauf von 15 bis 80 s** (Nachtrag 13, N-4) auf die
 Vorwert-Frist: Der Zeitgeber feuert um diesen Betrag zu früh, der Vorwert kann live vor der ersten echten
 Meldung (ca. 47 s) gewertet werden, und eine danach eintreffende Meldung wird hinter das Fristende
-einsortiert. Neuladen heilt das (Verlauf trägt Serverstempel), die Live-Karte weicht dann von AC-148 ab.
-Startfrist analog bis zu 80 s zu früh. Bewertung siehe Risiken.
+einsortiert. **Auch Neuladen heilt das nicht:** Nach dem Nachspielen vergleicht der Controller
+`nextDeadline` mit `serverNow()`, und das ist bei nicht korrigiertem Vorlauf zu spät (Beispiel: Server bei
+T+30, Browser bei T+90 → das Fristende T+85 gilt als erreicht, `clock` wird sofort eingespeist; eine
+echte Meldung bei T+47 sortiert sich dahinter ein, entgegen dem AC-164-Beispiel „Gästezimmer erscheint
+zu keinem Zeitpunkt“). Startfrist analog bis zu 80 s zu früh. Bewertung siehe Risiken.
 
 ### V-4 Sortierung der Auftragsliste (AC-68, AC-140, AC-150 bis AC-152)
 
@@ -1452,9 +1456,12 @@ einmal je Laden ab `min(Planbeginn, letzte Vacuum-Änderung) − 60 s`, (4) Endz
 
 1. **Vorwert-Frist am Takt des Referenzgeräts (85 s):** Bei trägerem Kartenabruf wird ein Vorwert-Planraum
    fälschlich „läuft“ (bekannte Grenze der Spec). Gegenmittel: benannte Konstante, Abnahme am Gerät.
-2. **Unkorrigierter Browser-Vorlauf 15–80 s** lässt Vorwert- und Startfrist live zu früh ablaufen (V-3,
-   Wechselwirkung). Empfehlung: als bekannte Grenze ins README; Behebung gehört zum Backlog-Punkt
-   „Zeitversatz aufräumen“, den die Spec ausschließt.
+2. **Unkorrigierter Browser-Vorlauf 15–80 s** lässt Vorwert- und Startfrist zu früh ablaufen, live
+   **und nach Neuladen** (V-3, Wechselwirkung): Der Vorwert kann vor der ersten echten Meldung gewertet
+   werden, sodass ein alter Raum doch erscheint. Ursache ist der nicht korrigierte Versatz; im Code ohne
+   Umbau der Versatzkorrektur kaum zu vermeiden. Bewertung: bekannte Grenze (README); der
+   Zeitversatz-Code bleibt unverändert, die Behebung gehört zum Backlog-Punkt „Zeitversatz aufräumen“, den
+   die Spec ausschließt.
 3. **Datenmenge bei altem Plan:** Vier Entitäten, nur Zustandswechsel ohne Attribute; grob 50–100 Zeilen je
    Lauf, bei Standard-Aufbewahrung (10 Tage) wenige tausend Zeilen. Akzeptabel; die Recorder-Aufbewahrung
    begrenzt nach oben.

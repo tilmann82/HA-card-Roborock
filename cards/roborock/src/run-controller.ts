@@ -3,6 +3,7 @@ import { decodeJob } from "./core/job-codec";
 import { type RoomMap, selectedMap } from "./core/rooms";
 import {
   createRunState,
+  nextDeadline,
   type RunEvent,
   type RunState,
   type RunView,
@@ -116,7 +117,9 @@ interface Latest {
 /**
  * Follows the cleaning run of one vacuum for the card (ADR 0006, decision 3, N-2, F-7, F-9): reads the
  * history once per vacuum, feeds the pure run reducer with history and live events (HA server clock),
- * and adopts the plan of the job helper. The view changes only with `hass` updates; there is no timer.
+ * and adopts the plan of the job helper. The view changes with `hass` updates and with one timer set on
+ * `nextDeadline` of the reducer state (server time, converted with the clock offset below); when it
+ * fires, a `clock` event lets the deadline expire. No deadline, no timer.
  *
  * Limits:
  * - The browser/server clock offset is estimated from the age (browser now minus last_changed) of
@@ -159,6 +162,8 @@ export class RunController implements ReactiveController {
   private gapUntil = Number.NEGATIVE_INFINITY;
   /** True outside a gap and its grace period. */
   private continuous = false;
+  /** The one pending timer for the next reducer deadline. */
+  private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(host: ReactiveControllerHost) {
     this.host = host;
@@ -211,6 +216,7 @@ export class RunController implements ReactiveController {
 
   private reset(): void {
     this.generation += 1;
+    this.clearTimer();
     this.key = null;
     this.latest = null;
     this.historyState = "loading";
@@ -387,6 +393,10 @@ export class RunController implements ReactiveController {
     if (plan) events.push(plan);
     this.resetMachine();
     for (const event of sortEvents(events)) this.feed(event);
+    const deadline = nextDeadline(this.machine);
+    // An expired deadline counts on reload; the clock event is dated at the deadline itself.
+    if (deadline !== null && deadline <= this.serverNow())
+      this.feed({ type: "clock", at: deadline });
     this.refreshView();
   }
 
@@ -402,10 +412,10 @@ export class RunController implements ReactiveController {
     if (latest) {
       const { hass, sources } = latest;
       this.seen = {};
-      const events = this.changes(hass, sources);
-      for (const event of sortEvents(events.flatMap((event) => this.withRunStart(event)))) {
-        this.feed(event);
-      }
+      // The run start comes first: the present values are reports made during the run (AC-149).
+      const events = sortEvents(this.changes(hass, sources).flatMap((e) => this.withRunStart(e)));
+      for (const event of events.filter((e) => e.type === "vacuum")) this.feed(event);
+      for (const event of events.filter((e) => e.type !== "vacuum")) this.feed(event);
       this.refreshView();
     }
     this.commit();
@@ -429,8 +439,29 @@ export class RunController implements ReactiveController {
     this.runView = selectRunView(this.machine);
   }
 
+  private clearTimer(): void {
+    if (this.timer === null) return;
+    clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /** Sets the one timer on the next reducer deadline (server time to browser time), or none. */
+  private schedule(): void {
+    this.clearTimer();
+    const deadline = nextDeadline(this.machine);
+    if (!this.connected || deadline === null) return;
+    const delay = Math.max(0, (deadline + this.skew - nowSeconds()) * 1000);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.feed({ type: "clock", at: deadline });
+      this.refreshView();
+      this.commit();
+    }, delay);
+  }
+
   /** Asks the host for an update when the view, the history state or the stale flag changed. */
   private commit(): void {
+    this.schedule();
     const { latest } = this;
     const { hass, sources } = latest ?? {};
     const watched = [sources?.vacuum, sources?.current_room, sources?.job_helper];
