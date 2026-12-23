@@ -753,15 +753,16 @@ export class RoborockCard extends LitElement {
     const { hass, _config: config, selection, repeat } = this;
     if (!hass || !config || run !== this.startRun) return;
     this.starting = true;
+    const job = this.currentJob();
     const send = (helperId: string | null) =>
-      this.sendRoomsStart(run, hass, config.entity, selection, repeat, helperId);
+      this.sendRoomsStart(run, hass, config.entity, selection, repeat, helperId, job);
     const helperId = config.job_helper;
     if (helperId === undefined) {
       send(null);
       return;
     }
     const helper = hass.states[helperId];
-    const text = encodeJob(this.currentJob());
+    const text = encodeJob(job);
     if (text === null || !helper || helper.state === "unavailable" || helper.state === "unknown") {
       this.roomsHint = "job_not_shared";
       send(null);
@@ -847,10 +848,14 @@ export class RoborockCard extends LitElement {
     selection: RoomSelection,
     repeat: RepeatCount,
     helperId: string | null,
+    job: Job,
   ): void {
     callSegmentClean(hass, entityId, selection, repeat).then(
       () => {
         if (run !== this.startRun) return;
+        // Only after the successful call: the run view waits for the robot (AC-166).
+        const map = selectedMap(this.roomsLoader.load.maps ?? [], this.roomsMapState);
+        this.runController.launch(helperId === null ? null : job, map?.rooms ?? []);
         // The selection is over, the hint on the job stays.
         const hint = this.roomsHint;
         this.discardSelection();

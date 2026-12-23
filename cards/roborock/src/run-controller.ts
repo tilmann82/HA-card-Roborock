@@ -1,6 +1,6 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { decodeJob } from "./core/job-codec";
-import { type RoomMap, selectedMap } from "./core/rooms";
+import { decodeJob, type Job } from "./core/job-codec";
+import { type Room, type RoomMap, selectedMap } from "./core/rooms";
 import {
   createRunState,
   nextDeadline,
@@ -164,6 +164,8 @@ export class RunController implements ReactiveController {
   private continuous = false;
   /** The one pending timer for the next reducer deadline. */
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** The own launch of this session (not part of the history); fed again after a replay. */
+  private ownLaunch: Extract<RunEvent, { type: "launch" }> | null = null;
 
   constructor(host: ReactiveControllerHost) {
     this.host = host;
@@ -205,6 +207,20 @@ export class RunController implements ReactiveController {
     this.commit();
   }
 
+  /**
+   * Own start call returned successfully (AC-166): `job` is the written job or null, `rooms` the room
+   * list of the started map. The event is dated with the corrected server time and kept in memory,
+   * because the history does not contain it and a replay starts from a fresh reducer state.
+   */
+  launch(job: Job | null, rooms: readonly Room[]): void {
+    if (!this.connected || this.key === null) return;
+    const event: RunEvent = { type: "launch", at: this.serverNow(), job, rooms };
+    this.ownLaunch = event;
+    this.feed(event);
+    this.refreshView();
+    this.commit();
+  }
+
   hostConnected(): void {
     this.connected = true;
   }
@@ -222,6 +238,7 @@ export class RunController implements ReactiveController {
     this.historyState = "loading";
     this.seen = {};
     this.buffer = [];
+    this.ownLaunch = null;
     this.planSignature = null;
     this.helperText = null;
     this.minAge = Number.POSITIVE_INFINITY;
@@ -391,6 +408,7 @@ export class RunController implements ReactiveController {
     this.planSignature = null;
     const plan = this.latest ? this.planEvent(this.latest.hass, sources, false) : null;
     if (plan) events.push(plan);
+    if (this.ownLaunch) events.push(this.ownLaunch);
     this.resetMachine();
     for (const event of sortEvents(events)) this.feed(event);
     const deadline = nextDeadline(this.machine);
@@ -416,6 +434,7 @@ export class RunController implements ReactiveController {
       const events = sortEvents(this.changes(hass, sources).flatMap((e) => this.withRunStart(e)));
       for (const event of events.filter((e) => e.type === "vacuum")) this.feed(event);
       for (const event of events.filter((e) => e.type !== "vacuum")) this.feed(event);
+      if (this.ownLaunch) this.feed(this.ownLaunch);
       this.refreshView();
     }
     this.commit();
