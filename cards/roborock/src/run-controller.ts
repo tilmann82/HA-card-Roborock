@@ -64,6 +64,10 @@ const MAX_PLAN_LEAD_SECONDS = 120;
 const SKEW_THRESHOLD_SECONDS = 15;
 /** A browser clock ahead counts only from this age of the freshest state on (dwell time plus 20 s). */
 const SKEW_AHEAD_SECONDS = DWELL_SECONDS + 20;
+/** A sync more than this long after the previous one marks a gap in the update stream. */
+const MAX_SYNC_GAP_SECONDS = 30;
+/** After a gap, live values do not count for the clock offset for this long (browser clock). */
+const GAP_GRACE_SECONDS = 30;
 
 const nowSeconds = (): number => Date.now() / 1000;
 
@@ -121,8 +125,11 @@ interface Latest {
  * - The browser/server clock offset is estimated from the age (browser now minus last_changed) of
  *   states and subtracted from the browser clock. Behind: the smallest age over all states, corrected
  *   from -15 s. Ahead: only the smallest age at live state changes (a role's stamp changing after its
- *   first sync) counts, never first states (their age may just be an idle state), corrected from 80 s.
- *   Skews of 15 to 80 s ahead stay uncorrected. Reset on entity change and reconnect.
+ *   first sync, and not within 30 s after a gap of more than 30 s between two syncs, because
+ *   changes reported late after a gap would look like a skew) counts, never first states (their age may just be an idle state), corrected from
+ *   80 s. Skews of 15 to 80 s ahead stay uncorrected; a live plan change is dated with the newest stamp
+ *   of helper or map select (at most the corrected clock), so such a skew does not lift `lastAt`.
+ *   Reset on entity change and reconnect.
  * - The history window starts 60 s before the last vacuum change; the helper's `started_at` widens it
  *   only when at most 120 s earlier. If no run start is found, the window is widened once by 6 h.
  */
@@ -154,6 +161,12 @@ export class RunController implements ReactiveController {
   private minAge = Number.POSITIVE_INFINITY;
   /** Smallest age of a state at the moment it changed live (after the first sync of its role). */
   private minLiveAge = Number.POSITIVE_INFINITY;
+  /** Browser time of the previous `sync`; a gap in the update stream makes live ages unreliable. */
+  private lastSyncAt = Number.NEGATIVE_INFINITY;
+  /** Browser time until which live values do not count (grace period after a detected gap). */
+  private gapUntil = Number.NEGATIVE_INFINITY;
+  /** True outside a gap and its grace period. */
+  private continuous = false;
 
   constructor(host: ReactiveControllerHost) {
     this.host = host;
@@ -179,6 +192,10 @@ export class RunController implements ReactiveController {
   sync(hass: Hass | undefined, sources: RunSources): void {
     if (!this.connected || hass === undefined) return;
     this.latest = { hass, sources };
+    const now = nowSeconds();
+    const gap = Number.isFinite(this.lastSyncAt) && now - this.lastSyncAt > MAX_SYNC_GAP_SECONDS;
+    if (gap) this.gapUntil = now + GAP_GRACE_SECONDS;
+    this.continuous = now >= this.gapUntil;
     const key = Object.values(roleIds(sources)).join("|");
     if (key !== this.key) {
       this.restart(key, hass, sources);
@@ -187,6 +204,7 @@ export class RunController implements ReactiveController {
     } else {
       this.follow(hass, sources);
     }
+    this.lastSyncAt = now; // after a possible reset, so the next sync can detect a gap
     this.commit();
   }
 
@@ -212,6 +230,9 @@ export class RunController implements ReactiveController {
     this.helperText = null;
     this.minAge = Number.POSITIVE_INFINITY;
     this.minLiveAge = Number.POSITIVE_INFINITY;
+    // A new entity set or connection starts without gap history (the first sync is never a gap).
+    this.lastSyncAt = Number.NEGATIVE_INFINITY;
+    this.gapUntil = Number.NEGATIVE_INFINITY;
     this.resetMachine();
   }
 
@@ -263,7 +284,9 @@ export class RunController implements ReactiveController {
       const stamp = `${entity.state}@${at}`;
       const previous = this.seen[role];
       if (previous === stamp) continue;
-      if (previous !== undefined) this.minLiveAge = Math.min(this.minLiveAge, age);
+      if (previous !== undefined && this.continuous) {
+        this.minLiveAge = Math.min(this.minLiveAge, age);
+      }
       this.seen[role] = stamp;
       const event = eventOf(role, entity.state, at);
       if (event) events.push(event);
@@ -291,7 +314,7 @@ export class RunController implements ReactiveController {
     const signature = `${this.helperText ?? ""}|${map?.flag ?? ""}|${rooms.map((r) => `${r.id}:${r.name}`).join(",")}`;
     if (signature === this.planSignature) return null;
     this.planSignature = signature;
-    const at = live || !helper ? Math.max(this.serverNow(), this.lastAt) : changedAt(helper);
+    const at = live || !helper ? this.livePlanAt(hass, sources) : changedAt(helper);
     return {
       type: "plan",
       at,
@@ -299,6 +322,20 @@ export class RunController implements ReactiveController {
       map_flag: map?.flag ?? null,
       rooms,
     };
+  }
+
+  /**
+   * Time of a live plan change: the newest stamp of helper and map select, never after the corrected
+   * browser clock and never before the last event (an uncorrected clock lead must not reach `lastAt`).
+   */
+  private livePlanAt(hass: Hass, sources: RunSources): number {
+    const now = this.serverNow();
+    const stamps = [sources.job_helper, sources.selected_map].flatMap((id) => {
+      const entity = id === null ? undefined : hass.states[id];
+      return entity ? [changedAt(entity)] : [];
+    });
+    const stamp = stamps.length > 0 ? Math.max(...stamps) : now;
+    return Math.max(Math.min(now, stamp), this.lastAt);
   }
 
   private async load(generation: number, hass: Hass, sources: RunSources): Promise<void> {

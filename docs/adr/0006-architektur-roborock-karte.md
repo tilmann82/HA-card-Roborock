@@ -944,14 +944,18 @@ abzuwägen (neuer ADR-Nachtrag).
   er vor, wird nur aus live eintreffenden Zustandswechseln korrigiert (nicht aus Erstzuständen, sonst
   gälte deren Alter als Versatz), und erst ab 80 s (DWELL + 20 s). Bekannte Grenze: Liegt der Vorlauf des
   Browsers zwischen 15 und 80 s, bleibt er unkorrigiert. Reset bei Entitätswechsel und Trennen/Verbinden
-  der Karte (nicht beim Abbruch der HA-Verbindung). Weitere bekannte Grenzen (Review Inkrement 13,
-  Runde 3, für die Abnahme am Gerät beobachten): (a) Bricht die HA-Verbindung ab, ohne dass die Karte
-  getrennt wird (Tab im Hintergrund, Ruhezustand), zählt ein Zustand, der sich in der Lücke geändert hat,
-  als Live-Wechsel und bringt sein Alter als Versatz mit; die Anzeige korrigiert sich erst beim nächsten
-  Live-Wechsel (Abhilfe später: Live-Wert nur bei höchstens ca. 30 s Abstand zum vorigen `sync`).
-  (b) Ein live geänderter Plan bei unkorrigiertem Vorlauf von 15–80 s kann `lastAt` in die Zukunft
-  heben. (c) Geht der Browser nach und sind alle Erstzustände alt, wird erst ab dem ersten Live-Wechsel
-  korrigiert.
+  der Karte (nicht beim Abbruch der HA-Verbindung). Behoben in Inkrement 13a: Ein Live-Wert fließt nur
+  in die Versatzschätzung ein, wenn der vorige `sync` höchstens 30 s (Browseruhr) zurückliegt, sodass
+  eine Lücke im Update-Strom (Tab im Hintergrund, Ruhezustand) keinen falschen Versatz erzeugt. Schonfrist:
+  Nach einer erkannten Lücke (>30 s Abstand) zählen Live-Werte weitere 30 s (Browseruhr) nicht, weil
+  verspätet gemeldete Änderungen sonst als Versatz erschienen; `reset` setzt Lücken-Zustand zurück.
+  Bekannte Grenze: In ruhigen Installationen mit `sync`-Abständen >30 s wird ein Browser-Vorlauf >80 s nie
+  korrigiert (konservativ). Ein live
+  geänderter Plan wird mit dem neuesten Stempel von Helfer bzw. Kartenauswahl datiert (höchstens die
+  korrigierte Browseruhr, mindestens der letzte Ereigniszeitpunkt) und hebt `lastAt` nicht mehr in die
+  Zukunft. Weitere bekannte Grenze (Review Inkrement 13, Runde 3, für die Abnahme am Gerät
+  beobachten): Geht der Browser nach und sind alle Erstzustände alt, wird erst ab dem ersten
+  Live-Wechsel korrigiert.
 - **Zeitgeber:** nur bei offenem Planraum und zukünftiger Frist (F-4), keine periodische Abfrage.
 - **Ohne lesbare History:** Der Laufbeginn wird aus dem Live-Zustand gebildet, der Plan wird nicht
   zugeordnet, Hinweis `order_unknown`.

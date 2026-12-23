@@ -1114,6 +1114,168 @@ describe("RunController: browser clock differs from the server clock (review rou
       expect(controller.view).toMatchObject({ current: "Dining room", passing: "Bathroom" });
     });
   });
+
+  describe("gap in the update stream (increment 13a, limit a)", () => {
+    const KITCHEN_ONLY: History = { ...HISTORY_PASSING, room: [["Kitchen", W]] };
+    const LIVE_KITCHEN: Live = { ...LIVE_PASSING, room: ["Kitchen", W] };
+
+    it("AC-73: a room change inside a long gap of the update stream does not count as a clock offset", async () => {
+      // Same clock. The connection breaks at T + 20 (tab in the background); the room changes to
+      // Dining room at T + 20 and the card wakes up 200 s later.
+      const { controller, hass, src } = await start({
+        now: T + 19,
+        live: LIVE_KITCHEN,
+        history: KITCHEN_ONLY,
+      });
+      await elapse(200); // browser and server T + 219, no sync meanwhile
+
+      controller.sync(withLive(hass, { room: ["Dining room", T + 20] }), src);
+      await flush();
+
+      expect(controller.view).toMatchObject({ current: "Dining room", passing: null });
+    });
+
+    it("AC-73: after the gap the clock is still judged correctly (a later live change keeps its passage)", async () => {
+      const { controller, hass, src } = await start({
+        now: T + 19,
+        live: LIVE_KITCHEN,
+        history: KITCHEN_ONLY,
+      });
+      await elapse(200);
+      const woken = withLive(hass, { room: ["Dining room", T + 20] });
+      controller.sync(woken, src);
+      await flush();
+
+      await elapse(5); // T + 224
+      controller.sync(withLive(woken, { room: ["Bathroom", T + 224] }), src);
+      await flush();
+
+      expect(controller.view).toMatchObject({ current: "Dining room", passing: "Bathroom" });
+    });
+
+    it("AC-73: a room change arriving with a later sync after the gap does not count as a clock offset (grace period)", async () => {
+      // Same clock. After waking up the frontend reports in several syncs: first without news,
+      // a few seconds later with the room change that happened during the gap (age ~ 200 s).
+      const { controller, hass, src } = await start({
+        now: T + 19,
+        live: LIVE_KITCHEN,
+        history: KITCHEN_ONLY,
+      });
+      await elapse(200);
+      controller.sync(hass, src); // first sync after the gap, nothing new
+      await flush();
+      await elapse(3);
+      controller.sync(hass, src); // continuous again, still nothing new
+      await flush();
+      await elapse(2); // browser and server T + 224
+
+      controller.sync(withLive(hass, { room: ["Dining room", T + 20] }), src);
+      await flush();
+
+      expect(controller.view).toMatchObject({ current: "Dining room", passing: null });
+    });
+
+    it("AC-73: after the grace period a later live change keeps its passage on the same clock", async () => {
+      const { controller, hass, src } = await start({
+        now: T + 19,
+        live: LIVE_KITCHEN,
+        history: KITCHEN_ONLY,
+      });
+      await elapse(200);
+      controller.sync(hass, src);
+      await flush();
+      await elapse(3);
+      const woken = withLive(hass, { room: ["Dining room", T + 20] });
+      controller.sync(woken, src);
+      await flush();
+
+      await elapse(5); // T + 228
+      controller.sync(withLive(woken, { room: ["Bathroom", T + 228] }), src);
+      await flush();
+
+      expect(controller.view).toMatchObject({ current: "Dining room", passing: "Bathroom" });
+    });
+
+    it("AC-73: after the grace period a browser clock 90 s ahead is corrected again by a real live change", async () => {
+      // Browser T + 109 = server T + 19. Gap of 200 s, then syncs every 10 s for 40 s (grace over).
+      vi.setSystemTime((T + 19 + 90) * 1000);
+      const hass = hassOf(LIVE_KITCHEN, answerFor(KITCHEN_ONLY));
+      const controller = new RunController(makeHost());
+      controller.hostConnected();
+      controller.sync(hass, sourcesOf());
+      await flush();
+      await elapse(200);
+      controller.sync(hass, sourcesOf()); // after the gap
+      for (let i = 0; i < 4; i += 1) {
+        await elapse(10);
+        controller.sync(hass, sourcesOf());
+      }
+      await elapse(1); // server T + 260, browser T + 350: the change arrives with age 90 s
+      controller.sync(withLive(hass, { room: ["Dining room", T + 260] }), sourcesOf());
+      await flush();
+
+      expect(controller.view).toMatchObject({ current: "Kitchen", passing: "Dining room" });
+    });
+
+    it("AC-73: a browser clock 90 s ahead is still corrected when the update stream is continuous", async () => {
+      // Server T + 60 = browser T + 150; syncs at most 25 s apart; the room changes at server T + 100.
+      vi.setSystemTime((T + 60 + 90) * 1000);
+      const hass = hassOf(LIVE_KITCHEN, answerFor(KITCHEN_ONLY));
+      const controller = new RunController(makeHost());
+      controller.hostConnected();
+      controller.sync(hass, sourcesOf());
+      await flush();
+      await elapse(25);
+      controller.sync(hass, sourcesOf());
+      await elapse(14);
+      controller.sync(hass, sourcesOf());
+      await elapse(1); // server T + 100, browser T + 190: the change arrives with age 90 s
+      controller.sync(withLive(hass, { room: ["Dining room", T + 100] }), sourcesOf());
+      await flush();
+
+      expect(controller.view).toMatchObject({ current: "Kitchen", passing: "Dining room" });
+    });
+  });
+
+  describe("live plan with a browser clock 40 s ahead, not corrected (increment 13a, limit b)", () => {
+    /**
+     * Browser 40 s ahead of the server; no plan yet. At server T + 100 the helper gets the plan,
+     * at server T + 102 the room changes to Dining room (a passage: Hallway is next in the plan).
+     */
+    async function planThenRoomChange() {
+      const live: Live = { ...LIVE_RUNNING, room: ["Kitchen", W], helper: ["", T - 3000] };
+      vi.setSystemTime((T + 100 + 40) * 1000);
+      const hass = hassOf(live, answerFor({ ...HISTORY_RUNNING, room: [["Kitchen", W]] }));
+      const controller = new RunController(makeHost());
+      controller.hostConnected();
+      controller.sync(hass, sourcesOf());
+      await flush();
+      await elapse(1);
+      const planned = withLive(hass, { helper: [jobText(), T + 101] });
+      controller.sync(planned, sourcesOf());
+      await flush();
+      await elapse(1);
+      controller.sync(withLive(planned, { room: ["Dining room", T + 102] }), sourcesOf());
+      await flush();
+      return controller;
+    }
+
+    it("AC-73: a room change after a live plan update is dated with its own timestamp (60 s rule)", async () => {
+      const controller = await planThenRoomChange();
+
+      await elapse(30); // server T + 132, browser T + 172; own stamp T + 102 + 60 is over, not T + 141 + 60
+
+      expect(controller.view).toMatchObject({ current: "Dining room", passing: null });
+    });
+
+    it("AC-73: a room change after a live plan update is still a passage shortly after the change", async () => {
+      const controller = await planThenRoomChange();
+
+      await elapse(8); // server T + 110
+
+      expect(controller.view).toMatchObject({ current: "Kitchen", passing: "Dining room" });
+    });
+  });
 });
 
 describe("RunController: history window (AC-67, review round 1)", () => {
