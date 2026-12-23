@@ -207,7 +207,7 @@ describe("room status (AC-69 to AC-75)", () => {
   it("AC-70: marks the left room done when the next planned room is reported", () => {
     const v = view([...begin(), room(T + 10, "Kitchen"), room(T + 400, "Hallway")]);
 
-    expect([statuses(v), v.current]).toEqual([["done", "running"], "Hallway"]);
+    expect([statuses(v), v.current]).toEqual([["running", "done"], "Hallway"]);
   });
 
   it("AC-74: leaves statuses unchanged for a room outside the plan", () => {
@@ -251,7 +251,7 @@ describe("room status (AC-69 to AC-75)", () => {
       room(T + 600, "Hallway"),
     ]);
 
-    expect(statuses(v)).toEqual(["done", "running"]);
+    expect(statuses(v)).toEqual(["running", "done"]);
   });
 });
 
@@ -281,7 +281,7 @@ describe("run end, pause and error (AC-71, AC-76, F-3, F-7)", () => {
     const v = view([...midRun, vac(T + 800, "returning")]);
 
     expect(["running", "paused"]).toContain(v.phase);
-    expect(statuses(v)).toEqual(["done", "running"]);
+    expect(statuses(v)).toEqual(["running", "done"]);
   });
 
   it("AC-76: a stop (idle) aborts the run and leaves unreached rooms open", () => {
@@ -366,7 +366,7 @@ describe("run end, pause and error (AC-71, AC-76, F-3, F-7)", () => {
       room(T + 200, "Hallway"),
     ]);
 
-    expect([v.phase, statuses(v)]).toEqual(["running", ["done", "running"]]);
+    expect([v.phase, statuses(v)]).toEqual(["running", ["running", "done"]]);
   });
 
   it("F-7: remembers the error text although the sensor returns to none", () => {
@@ -423,13 +423,10 @@ describe("fallback without a plan (AC-77, F-8)", () => {
     expect([v.has_plan, v.current, v.notice]).toEqual([false, "Kitchen", "plan_unknown"]);
   });
 
-  it("AC-77: marks a room that was left as done", () => {
+  it("AC-77: a room that was left is not marked done, there are no rows", () => {
     const v = view([...noPlan, room(T + 10, "Kitchen"), room(T + 70, "Hallway")]);
 
-    expect(v.rows.map((row) => [row.name, row.status])).toEqual([
-      ["Kitchen", "done"],
-      ["Hallway", "running"],
-    ]);
+    expect([v.rows, v.done_count, v.current]).toEqual([[], 0, "Hallway"]);
   });
 
   it("AC-77: the unknown-plan notice stays after the run ended", () => {
@@ -440,7 +437,7 @@ describe("fallback without a plan (AC-77, F-8)", () => {
       vac(T + 160, "docked"),
     ]);
 
-    expect([v.phase, v.notice]).toEqual(["completed", "plan_unknown"]);
+    expect([v.phase, v.notice]).toEqual(["ended", "plan_unknown"]);
   });
 
   it("AC-77: shows nothing and no notice while no run exists", () => {
@@ -499,7 +496,7 @@ describe("replays of recorded runs (structure of 2026-12-22)", () => {
   it("replay a: a planned Hallway runs at its first report and is no passage", () => {
     const v = view([...begin(), room(T + 10, "Hallway")]);
 
-    expect([statuses(v), v.passing]).toEqual([["open", "running"], null]);
+    expect([statuses(v), v.passing]).toEqual([["running", "open"], null]);
   });
 
   it("replay a: completes after Kitchen, Hallway, returning and docked", () => {
@@ -606,7 +603,7 @@ describe("replays of recorded runs (structure of 2026-12-22)", () => {
     ];
     const v = view(events);
 
-    expect([v.phase, v.has_plan, statuses(v)]).toEqual(["running", true, ["done", "running"]]);
+    expect([v.phase, v.has_plan, statuses(v)]).toEqual(["running", true, ["running", "done"]]);
   });
 });
 

@@ -204,14 +204,11 @@ describe("job list: notices and end of a run (AC-71 to AC-77)", () => {
     expect(regionText(ctx.root)).toMatch(/Abgebrochen/);
   });
 
-  it("AC-77: without a job helper shows the visited rooms and 'Auftrag nicht bekannt'", async () => {
+  it("AC-77: without a job helper shows no rows, the active room and 'Auftrag nicht bekannt'", async () => {
     const { root } = await mountRun({ config: {} });
 
-    expect(roomAndStatus(root)).toEqual([
-      "Kitchen, erledigt",
-      "Hallway, erledigt",
-      "Dining room, läuft",
-    ]);
+    expect(roomAndStatus(root)).toEqual([]);
+    expect(regionText(root)).toContain("Dining room");
     expect(regionText(root)).toMatch(/Auftrag nicht bekannt/);
   });
 
@@ -219,11 +216,7 @@ describe("job list: notices and end of a run (AC-71 to AC-77)", () => {
     const stale: Live = { ...LIVE_RUNNING, helper: [jobText({ started_at: T - 5000 }), T - 5000] };
     const { root } = await mountRun({ live: stale });
 
-    expect(roomAndStatus(root)).toEqual([
-      "Kitchen, erledigt",
-      "Hallway, erledigt",
-      "Dining room, läuft",
-    ]);
+    expect(roomAndStatus(root)).toEqual([]);
     expect(regionText(root)).toMatch(/Auftrag nicht bekannt/);
   });
 
@@ -235,11 +228,12 @@ describe("job list: notices and end of a run (AC-71 to AC-77)", () => {
     expect(regionAlerts(root)).toEqual([]);
   });
 
-  it("AC-80: without a readable history shows the active room and says that done rooms are unknown", async () => {
+  it("AC-80: without a readable history shows the active room and 'Auftrag nicht bekannt' only", async () => {
     const { root } = await mountRun({ history: "unavailable" });
 
     expect(regionText(root)).toContain("Dining room");
-    expect(regionText(root)).toMatch(/nicht ermittelt/i);
+    expect(regionText(root)).toMatch(/Auftrag nicht bekannt/);
+    expect(regionText(root)).not.toMatch(/nicht ermittelt/i);
   });
 });
 
@@ -551,7 +545,8 @@ describe("stop dialog (AC-119)", () => {
       T + 301,
     );
 
-    expect(roomAndStatus(ctx.root)).toEqual(["Kitchen, läuft"]);
+    expect(roomAndStatus(ctx.root)).toEqual([]);
+    expect(regionText(ctx.root)).toContain("Kitchen");
     expect(regionText(ctx.root)).toMatch(/Auftrag nicht bekannt/);
   });
 

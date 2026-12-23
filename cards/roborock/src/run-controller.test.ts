@@ -236,7 +236,7 @@ describe("RunController: loading the history (ADR 0006, F-7)", () => {
   it("AC-67: replays the history to the plan statuses of the run", async () => {
     const { controller } = await runningScenario();
 
-    expect(rowsOf(controller)).toEqual(["Kitchen:done", "Hallway:done", "Dining room:running"]);
+    expect(rowsOf(controller)).toEqual(["Dining room:running", "Kitchen:done", "Hallway:done"]);
   });
 
   it("AC-146: a room held by the sensor at the run start is only the prior value, the card waits", async () => {
@@ -369,8 +369,8 @@ describe("RunController: same result on every device (AC-67)", () => {
 });
 
 describe("RunController: fallback (AC-77 to AC-80)", () => {
-  it("AC-77: without a helper every reported room is listed, the left ones are done, the active room runs", async () => {
-    // Kitchen 90 s (done), Bathroom 20 s (done, listed without minimum duration), Hallway now (running).
+  it("AC-77: without a helper no reported room is listed, only the active room is known", async () => {
+    // Kitchen, Bathroom, then Hallway now: no rows, the active room is Hallway.
     const { controller } = await start({
       now: T + 150,
       live: { ...LIVE_RUNNING, room: ["Hallway", T + 110], helper: undefined },
@@ -391,7 +391,8 @@ describe("RunController: fallback (AC-77 to AC-80)", () => {
       sources: { job_helper: null },
     });
 
-    expect(rowsOf(controller)).toEqual(["Kitchen:done", "Bathroom:done", "Hallway:running"]);
+    expect(rowsOf(controller)).toEqual([]);
+    expect(controller.view.current).toBe("Hallway");
   });
 
   it("AC-77: the fallback shows the hint that the job is unknown", async () => {
@@ -444,11 +445,12 @@ describe("RunController: fallback (AC-77 to AC-80)", () => {
     expect(controller.view.has_plan).toBe(false);
   });
 
-  it("AC-80: without a readable history only the active room is shown", async () => {
-    // The controller needs no history to show the room: it takes it from the live states.
+  it("AC-80: without a readable history there are no rows, only the active room is known", async () => {
+    // The controller needs no history to know the room: it takes it from the live states.
     const { controller } = await runningScenario({ history: "fail" });
 
-    expect(rowsOf(controller)).toEqual(["Dining room:running"]);
+    expect(rowsOf(controller)).toEqual([]);
+    expect(controller.view.current).toBe("Dining room");
   });
 
   it("AC-80: without a readable history the fallback is flagged as such", async () => {
@@ -568,9 +570,9 @@ describe("RunController: plan from the helper (AC-67, AC-140, AC-141)", () => {
     });
 
     expect(controller.view.rows.map((row) => `${row.segment_id}:${row.status}`)).toEqual([
+      "17:running",
       "16:done",
       "18:done",
-      "17:running",
     ]);
   });
 
@@ -581,7 +583,7 @@ describe("RunController: plan from the helper (AC-67, AC-140, AC-141)", () => {
     controller.sync(hass, { ...src, maps: MAPS });
     await flush();
 
-    expect(rowsOf(controller)).toEqual(["Kitchen:done", "Hallway:done", "Dining room:running"]);
+    expect(rowsOf(controller)).toEqual(["Dining room:running", "Kitchen:done", "Hallway:done"]);
   });
 
   it("AC-141: a helper written by another device during the run is adopted and replayed", async () => {
@@ -593,7 +595,7 @@ describe("RunController: plan from the helper (AC-67, AC-140, AC-141)", () => {
     controller.sync(withLive(hass, { helper: [jobText(), T + 205] }), src);
     await flush();
 
-    expect(rowsOf(controller)).toEqual(["Kitchen:done", "Hallway:done", "Dining room:running"]);
+    expect(rowsOf(controller)).toEqual(["Dining room:running", "Kitchen:done", "Hallway:done"]);
   });
 
   it("AC-141: a late plan that does not belong to the run is not adopted", async () => {
@@ -655,7 +657,7 @@ describe("RunController: live updates (AC-69 to AC-76, AC-83)", () => {
     controller.sync(withLive(hass, { room: ["Hallway", T + 100] }), src);
     await flush();
 
-    expect(rowsOf(controller)).toEqual(["Kitchen:done", "Hallway:running", "Dining room:open"]);
+    expect(rowsOf(controller)).toEqual(["Hallway:running", "Dining room:open", "Kitchen:done"]);
   });
 
   it("AC-76: a live return to the dock completes the run", async () => {
@@ -689,7 +691,7 @@ describe("RunController: live updates (AC-69 to AC-76, AC-83)", () => {
     controller.sync(withLive(hass, { room: ["unavailable", T + 240] }), src);
     await flush();
 
-    expect(rowsOf(controller)).toEqual(["Kitchen:done", "Hallway:done", "Dining room:running"]);
+    expect(rowsOf(controller)).toEqual(["Dining room:running", "Kitchen:done", "Hallway:done"]);
   });
 
   it("AC-83: an unavailable room sensor is flagged as stale", async () => {
@@ -836,7 +838,7 @@ describe("RunController: live buffer, stale flag, unavailable helper (review rou
     );
     await flush();
 
-    expect(rowsOf(controller)).toEqual(["Kitchen:open", "Hallway:done", "Dining room:running"]);
+    expect(rowsOf(controller)).toEqual(["Dining room:running", "Kitchen:open", "Hallway:done"]);
   });
 
   it("AC-83: a helper that becomes unavailable live is flagged as stale", async () => {
@@ -971,7 +973,7 @@ describe("RunController: races", () => {
     );
     await flush();
 
-    expect(rowsOf(controller)).toEqual(["Kitchen:done", "Hallway:running", "Dining room:open"]);
+    expect(rowsOf(controller)).toEqual(["Hallway:running", "Dining room:open", "Kitchen:done"]);
   });
 
   it("discards a history answer that arrives after the vacuum entity changed", async () => {

@@ -55,19 +55,17 @@ const hint = (icon: TemplateResult, text: string) =>
 function hints(state: RunListState, t: Translate) {
   const { view } = state;
   return html`${view.passing === null ? nothing : hint(arrowIcon(), fill(t("job_passing"), { room: view.passing }))}
-    ${view.notice === "plan_unknown" ? hint(infoIcon(), t("job_plan_unknown")) : nothing}
-    ${state.history === "unavailable" ? hint(infoIcon(), t("job_done_unknown")) : nothing}`;
+    ${view.notice === "plan_unknown" ? hint(infoIcon(), t("job_plan_unknown")) : nothing}`;
 }
 
 function summary(state: RunListState, t: Translate) {
   const { view } = state;
-  // Nothing to summarise: no active room, no plan, no passing hint and no notice or history hint.
+  // Nothing to summarise: no active room, no plan, no passing hint and no notice.
   const empty =
     view.current === null &&
     !view.has_plan &&
     view.passing === null &&
-    view.notice !== "plan_unknown" &&
-    state.history !== "unavailable";
+    view.notice !== "plan_unknown";
   if (empty) return nothing;
   return html`<div class="job-summary">
     ${view.current === null ? nothing : html`<p class="job-active">${circleDotIcon()}<span class="job-active-name">${view.current}</span></p>`}

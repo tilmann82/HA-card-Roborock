@@ -79,6 +79,9 @@ const play = (events: readonly RunEvent[], from: RunState = createRunState()): R
   events.reduce((state, event) => reduce(state, event), from);
 const view = (events: readonly RunEvent[]): RunView => selectRunView(play(events));
 const statuses = (v: RunView): RowStatus[] => v.rows.map((row) => row.status);
+/** Segment id and status per row in view order (AC-150): checks which room has which status. */
+const pairs = (v: RunView): [number | null, RowStatus][] =>
+  v.rows.map((row) => [row.segment_id, row.status]);
 
 describe("plan window (AC-78, F-9)", () => {
   it.each([
@@ -141,7 +144,14 @@ describe("abort keeps the running room open (AC-76, F-9)", () => {
       vac(T + 500, "idle"),
     ]);
 
-    expect([statuses(v), v.done_count]).toEqual([["done", "open", "open"], 1]);
+    expect([pairs(v), v.done_count]).toEqual([
+      [
+        [19, "open"],
+        [16, "open"],
+        [22, "done"],
+      ],
+      1,
+    ]);
   });
 
   it("AC-76: returning and docking with open rooms keeps the running room open", () => {
@@ -164,7 +174,14 @@ describe("abort keeps the running room open (AC-76, F-9)", () => {
       vac(T + 560, "docked"),
     ]);
 
-    expect([v.phase, statuses(v)]).toEqual(["aborted", ["done", "open", "open"]]);
+    expect([v.phase, pairs(v)]).toEqual([
+      "aborted",
+      [
+        [19, "open"],
+        [16, "open"],
+        [22, "done"],
+      ],
+    ]);
   });
 
   it("AC-76: returning and docking without further open rooms completes and finishes the room", () => {
@@ -313,8 +330,12 @@ describe("rooms with the same name (AC-140, F-9)", () => {
       room(T + 600, "Bedroom"),
     ]);
 
-    expect([statuses(v), v.current, v.notice]).toEqual([
-      ["done", "done", "running"],
+    expect([pairs(v), v.current, v.notice]).toEqual([
+      [
+        [3, "running"],
+        [1, "done"],
+        [2, "done"],
+      ],
       "Bedroom",
       null,
     ]);
@@ -328,13 +349,21 @@ describe("rooms with the same name (AC-140, F-9)", () => {
       room(T + 100, "Bedroom"),
     ]);
 
-    expect(statuses(v)).toEqual(["running", "open", "open"]);
+    expect(pairs(v)).toEqual([
+      [1, "running"],
+      [2, "open"],
+      [3, "open"],
+    ]);
   });
 
   it("AC-140: directly consecutive rooms of one name keep the second open (known limit)", () => {
     const v = view([...beginDuplicates([1, 3, 2], BEDROOMS_FIRST_ROOMS), room(T + 10, "Bedroom")]);
 
-    expect(statuses(v)).toEqual(["running", "open", "open"]);
+    expect(pairs(v)).toEqual([
+      [1, "running"],
+      [3, "open"],
+      [2, "open"],
+    ]);
   });
 
   it("AC-140: the report after consecutive same-name rooms runs the other room at once, without hint", () => {
@@ -344,8 +373,12 @@ describe("rooms with the same name (AC-140, F-9)", () => {
       room(T + 400, "Hallway"),
     ]);
 
-    expect([statuses(v), v.current, v.notice]).toEqual([
-      ["done", "open", "running"],
+    expect([pairs(v), v.current, v.notice]).toEqual([
+      [
+        [2, "running"],
+        [3, "open"],
+        [1, "done"],
+      ],
       "Hallway",
       null,
     ]);
@@ -361,7 +394,7 @@ describe("late plan (AC-141, F-9)", () => {
     const early = view([...begin(), ...rooms]);
 
     expect(late).toEqual(early);
-    expect([late.has_plan, statuses(late)]).toEqual([true, ["done", "running"]]);
+    expect([late.has_plan, statuses(late)]).toEqual([true, ["running", "done"]]);
   });
 
   it("AC-141: every room reported before the plan counts as visited, without hint", () => {
@@ -373,7 +406,7 @@ describe("late plan (AC-141, F-9)", () => {
     ]);
 
     expect([statuses(v), v.current, v.notice]).toEqual([
-      ["done", "open", "running"],
+      ["running", "open", "done"],
       "Dining room",
       null,
     ]);
@@ -595,17 +628,19 @@ describe("reducer properties, extended (AC-67, F-9)", () => {
     expect(after.done_count).toBe(after.rows.filter((row) => row.status === "done").length);
     expect(after.rows.filter((row) => row.status === "running").length).toBeLessThanOrEqual(1);
     if (newRun) return;
-    if (before.phase === "aborted" || before.phase === "completed") {
+    if (before.phase === "aborted" || before.phase === "completed" || before.phase === "ended") {
       expect(after.phase).toBe(before.phase);
       expect(after.rows).toEqual(before.rows);
       return;
     }
     if (!before.has_plan || !after.has_plan) return;
-    expect(after.rows.map((row) => row.segment_id)).toEqual(
-      before.rows.map((row) => row.segment_id),
+    // The view order depends on the statuses (AC-150): rows are matched by segment id.
+    expect(after.rows.map((row) => row.segment_id).sort()).toEqual(
+      before.rows.map((row) => row.segment_id).sort(),
     );
-    after.rows.forEach((row, index) => {
-      const previous = before.rows[index]?.status ?? "open";
+    after.rows.forEach((row) => {
+      const previous =
+        before.rows.find((candidate) => candidate.segment_id === row.segment_id)?.status ?? "open";
       if (after.phase === "aborted" && previous === "running" && row.status === "open") return;
       if (previous !== "open") expect(row.status).not.toBe("open");
     });
@@ -679,7 +714,7 @@ describe("reducer properties, extended (AC-67, F-9)", () => {
     it("AC-70: leaving the dock room for the next room marks the dock room done", () => {
       const v = view([...dockedIn("Kitchen"), ...start(), room(T + 300, "Hallway")]);
 
-      expect([statuses(v), v.current]).toEqual([["done", "running"], "Hallway"]);
+      expect([statuses(v), v.current]).toEqual([["running", "done"], "Hallway"]);
     });
 
     it("AC-71: replay of a dock in the first planned room completes the run after returning", () => {
@@ -718,7 +753,7 @@ describe("reducer properties, extended (AC-67, F-9)", () => {
       expect([statuses(v), v.passing]).toEqual([["open", "open"], "Bathroom"]);
     });
 
-    it("AC-77: without plan the room held by the sensor at the start is the running room after the prior grace period (AC-164)", () => {
+    it("AC-77: without plan the room held by the sensor at the start is the active room after the prior grace period, without a row (AC-164)", () => {
       const v = view([
         ...dockedIn("Kitchen"),
         plan(null),
@@ -730,7 +765,7 @@ describe("reducer properties, extended (AC-67, F-9)", () => {
       expect([v.has_plan, v.current, v.rows.map((row) => row.name)]).toEqual([
         false,
         "Kitchen",
-        ["Kitchen"],
+        [],
       ]);
     });
   });

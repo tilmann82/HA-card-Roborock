@@ -90,14 +90,14 @@ describe("job list is a list without numbers (AC-68, AC-84)", () => {
     expect(stylesSource).not.toMatch(/counter-increment|counter-reset|counter\(/);
   });
 
-  it("AC-68: the rows keep the order of the room list while the state changes", async () => {
+  it("AC-68: the rows are sorted running, open, done (AC-150) while the state changes", async () => {
     const ctx = await mountRun({ live: LIVE_HALLWAY, history: HISTORY_HALLWAY, now: T + 110 });
     const before = inRegion(ctx.root, "li").map((li) => li.getAttribute("aria-label"));
 
     await pushLive(ctx, { room: ["Dining room", T + 120] }, T + 120);
 
     const after = inRegion(ctx.root, "li").map((li) => li.getAttribute("aria-label"));
-    expect(before).toEqual(["Dining room, offen", "Hallway, läuft", "Kitchen, erledigt"]);
+    expect(before).toEqual(["Hallway, läuft", "Dining room, offen", "Kitchen, erledigt"]);
     expect(after.map((name) => name?.split(", ")[0])).toEqual([
       "Dining room",
       "Hallway",

@@ -124,7 +124,7 @@ describe("job list without order (AC-68, AC-72 entfallen, AC-73)", () => {
     const { root } = await mountRun({ live, history, now: T + 160 });
 
     expect(regionText(root)).toMatch(/unterwegs: Bathroom/);
-    expect(itemNames(root)).toEqual(["Dining room, offen", "Hallway, läuft", "Kitchen, erledigt"]);
+    expect(itemNames(root)).toEqual(["Hallway, läuft", "Dining room, offen", "Kitchen, erledigt"]);
   });
 
   it("AC-75: a done room that is reported again is 'läuft' again", async () => {
@@ -139,7 +139,7 @@ describe("job list without order (AC-68, AC-72 entfallen, AC-73)", () => {
     const live: Live = { ...LIVE_RUNNING, room: ["Kitchen", T + 200] };
     const { root } = await mountRun({ live, history, now: T + 230 });
 
-    expect(itemNames(root)).toEqual(["Dining room, offen", "Hallway, erledigt", "Kitchen, läuft"]);
+    expect(itemNames(root)).toEqual(["Kitchen, läuft", "Dining room, offen", "Hallway, erledigt"]);
     expect(regionText(root)).toMatch(/1 von 3 erledigt/);
   });
 });
@@ -205,7 +205,7 @@ describe("job list: unknown plan hint (AC-77, AC-78, AC-79, AC-80)", () => {
     expect(regionText(root)).not.toMatch(/Reihenfolge nicht bekannt/);
   });
 
-  it("AC-77: lists a room that was reported for 20 s in the fallback", async () => {
+  it("AC-77: lists no room in the fallback but shows the active room", async () => {
     const history: History = {
       ...HISTORY_RUNNING,
       room: [
@@ -217,7 +217,8 @@ describe("job list: unknown plan hint (AC-77, AC-78, AC-79, AC-80)", () => {
     const live: Live = { ...LIVE_RUNNING, room: ["Hallway", T + 110] };
     const { root } = await mountRun({ live, history, config: {}, now: T + 150 });
 
-    expect(itemNames(root)).toEqual(["Kitchen, erledigt", "Bathroom, erledigt", "Hallway, läuft"]);
+    expect(itemNames(root)).toEqual([]);
+    expect(regionText(root)).toMatch(/Hallway/);
   });
 
   it("AC-78: a helper plan that belongs to an earlier run shows 'Auftrag nicht bekannt'", async () => {
@@ -230,10 +231,10 @@ describe("job list: unknown plan hint (AC-77, AC-78, AC-79, AC-80)", () => {
     expect(regionText(root)).toMatch(/Auftrag nicht bekannt/);
   });
 
-  it("AC-80: without a readable history shows both hints", async () => {
+  it("AC-80: without a readable history shows only the hint 'Auftrag nicht bekannt'", async () => {
     const { root } = await mountRun({ history: "unavailable" });
 
     expect(regionText(root)).toMatch(/Auftrag nicht bekannt/);
-    expect(regionText(root)).toMatch(/nicht ermittelt/i);
+    expect(regionText(root)).not.toMatch(/nicht ermittelt/i);
   });
 });

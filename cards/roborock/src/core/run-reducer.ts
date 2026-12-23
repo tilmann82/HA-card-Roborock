@@ -35,8 +35,11 @@
  *   "never visited"; only `finish` reopens the running room of an aborted run, after the evaluation.
  * - Error text (AC-120): visible only in vacuum state `error` or `paused`; cleared when the vacuum
  *   leaves them, replaced by a newer error, never visible after the run ended.
- * - Fallback: rows are the reported rooms in the order of their first report; the reported room runs,
- *   the others are done.
+ * - Fallback (V-1, AC-77): without plan there are no rows, `total` and `done_count` are 0 and
+ *   `current` is the last really reported room. A regular end (`returning` -> `docked`) gives phase
+ *   `ended`, every other end `aborted` (AC-153).
+ * - View order (AC-150): rows are sorted running, open, done, stable in room list order; the state
+ *   itself keeps the room list order (AC-140). `started_at` is the run start (AC-159).
  */
 import type { Job } from "./job-codec";
 import type { Room } from "./rooms";
@@ -66,7 +69,7 @@ export type RunEvent =
 /** Opaque, plain serializable state; the shape is up to the implementation. */
 export type RunState = Readonly<Record<string, unknown>>;
 
-export type RunPhase = "none" | "running" | "paused" | "completed" | "aborted";
+export type RunPhase = "none" | "running" | "paused" | "completed" | "aborted" | "ended";
 export type RowStatus = "open" | "running" | "done";
 
 export interface RoomRow {
@@ -91,6 +94,8 @@ export interface RunView {
   error: string | null;
   /** Run active, no real room report yet (AC-147). */
   waiting: boolean;
+  /** Server time of the run start, or null (AC-159). */
+  started_at: number | null;
 }
 
 /** Seconds of vacuum state `cleaning` after the run start until the prior room value counts. */
@@ -123,11 +128,9 @@ type Run = {
   /** Room changes seen without plan, replayed when a late plan is adopted. */
   log: readonly RoomReport[];
   paused: boolean;
-  ended: "completed" | "aborted" | null;
+  ended: "completed" | "ended" | "aborted" | null;
   /** Planned rows; null in the fallback. */
   plan: readonly PlanRow[] | null;
-  /** Fallback: names of all reported rooms in the order of their first report. */
-  visits: readonly string[];
   error: string | null;
   /** Name of the room reported now; null = no room. */
   reported: string | null;
@@ -217,7 +220,7 @@ function finish(run: Run, completes: boolean): Run {
     plan: plan ?? null,
     reported: null,
     error: null,
-    ended: completes ? "completed" : "aborted",
+    ended: completes ? (run.plan ? "completed" : "ended") : "aborted",
   };
 }
 
@@ -233,7 +236,6 @@ function startRun(machine: Machine, at: number): Machine {
     paused: false,
     ended: null,
     plan: buildPlan(machine.helper, at, machine.last_start, machine.cleaning_status_at),
-    visits: [],
     error: null,
     reported: null,
     prior: machine.room_now,
@@ -312,8 +314,7 @@ function report(tracked: Machine, at: number, name: string | null): Machine {
   if (run.reported === name && run.real) return tracked;
   if (!run.plan) {
     const log = [...run.log, { at, room: name }];
-    const visits = name === null || run.visits.includes(name) ? run.visits : [...run.visits, name];
-    return withRun(tracked, { ...run, reported: name, log, visits, real: true });
+    return withRun(tracked, { ...run, reported: name, log, real: true });
   }
   const index = resolveIndex(run.plan, name);
   return withRun(tracked, {
@@ -329,7 +330,7 @@ function onStatus(machine: Machine, at: number, status: string): Machine {
   const next: Machine = { ...machine, cleaning_status_at: at };
   const { run } = next;
   if (!isActive(run) || !run.plan) return next;
-  return withRun(next, { ...run, plan: null, visits: run.reported === null ? [] : [run.reported] });
+  return withRun(next, { ...run, plan: null });
 }
 
 function onError(machine: Machine, error: string): Machine {
@@ -344,7 +345,7 @@ function adoptLatePlan(machine: Machine): Machine {
   if (!isActive(run) || run.plan) return machine;
   const plan = buildPlan(machine.helper, run.started, run.before_start, machine.cleaning_status_at);
   if (!plan) return machine;
-  let next = withRun(machine, { ...run, plan, visits: [], reported: null });
+  let next = withRun(machine, { ...run, plan, reported: null });
   for (const entry of run.log) {
     next = report(next, entry.at, entry.room);
   }
@@ -395,15 +396,15 @@ const EMPTY_VIEW: RunView = {
   notice: null,
   error: null,
   waiting: false,
+  started_at: null,
 };
 
+const SORT_RANK: Readonly<Record<RowStatus, number>> = { running: 0, open: 1, done: 2 };
+
+/** View order (AC-150): running, open, done; stable, so each group keeps the room list order. */
 function rowsOf(run: Run): RoomRow[] {
-  if (run.plan) return [...run.plan];
-  return run.visits.map((name) => ({
-    segment_id: null,
-    name,
-    status: name === run.reported ? "running" : "done",
-  }));
+  if (!run.plan) return [];
+  return [...run.plan].sort((a, b) => SORT_RANK[a.status] - SORT_RANK[b.status]);
 }
 
 export function selectRunView(state: RunState): RunView {
@@ -419,10 +420,11 @@ export function selectRunView(state: RunState): RunView {
     rows,
     done_count: rows.filter((row) => row.status === "done").length,
     total: rows.length,
-    current: running?.name ?? null,
+    current: run.plan ? (running?.name ?? null) : run.reported,
     passing,
     notice: run.plan ? null : "plan_unknown",
     error: active && vacuum !== null && keepsError(vacuum) ? run.error : null,
     waiting: active && !run.real,
+    started_at: run.started,
   };
 }

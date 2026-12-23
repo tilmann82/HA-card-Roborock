@@ -91,7 +91,7 @@ describe("RunController: no dwell timer (N-2)", () => {
     });
 
     expect(controller.view).toMatchObject({ current: "Dining room", passing: null });
-    expect(rowsOf(controller)).toEqual(["Kitchen:done", "Hallway:open", "Dining room:running"]);
+    expect(rowsOf(controller)).toEqual(["Dining room:running", "Hallway:open", "Kitchen:done"]);
   });
 
   it("AC-73: no timer is pending after the history was loaded", async () => {
@@ -209,7 +209,7 @@ describe("RunController: visited rooms and the end of a run (AC-71, AC-76)", () 
     });
 
     expect(controller.view.phase).toBe("aborted");
-    expect(rowsOf(controller)).toEqual(["Kitchen:done", "Hallway:open", "Dining room:open"]);
+    expect(rowsOf(controller)).toEqual(["Hallway:open", "Dining room:open", "Kitchen:done"]);
   });
 
   it("AC-75: a done room that is reported again runs again", async () => {
@@ -227,14 +227,14 @@ describe("RunController: visited rooms and the end of a run (AC-71, AC-76)", () 
     });
 
     expect(controller.view).toMatchObject({ current: "Kitchen", passing: null });
-    expect(rowsOf(controller)).toEqual(["Kitchen:running", "Hallway:done", "Dining room:open"]);
+    expect(rowsOf(controller)).toEqual(["Kitchen:running", "Dining room:open", "Hallway:done"]);
   });
 });
 
 describe("RunController: fallback without minimum duration (AC-77, AC-80)", () => {
   const NO_HELPER = { job_helper: null } as const;
 
-  it("AC-77: a room that was reported for 20 s is listed and done once left", async () => {
+  it("AC-77: rooms that were reported are not listed, only the active room is known", async () => {
     vi.setSystemTime((T + 150) * 1000);
     const history: History = {
       vacuum: [
@@ -258,7 +258,8 @@ describe("RunController: fallback without minimum duration (AC-77, AC-80)", () =
     controller.sync(hass, sourcesOf(NO_HELPER));
     await flush();
 
-    expect(rowsOf(controller)).toEqual(["Kitchen:done", "Bathroom:done", "Hallway:running"]);
+    expect(rowsOf(controller)).toEqual([]);
+    expect(controller.view.current).toBe("Hallway");
   });
 
   it("AC-77: the fallback notice is `plan_unknown`", async () => {
@@ -272,7 +273,7 @@ describe("RunController: fallback without minimum duration (AC-77, AC-80)", () =
     expect(controller.view).toMatchObject({ has_plan: false, notice: "plan_unknown" });
   });
 
-  it("AC-80: without a readable history the notice is `plan_unknown` and only the active room is shown", async () => {
+  it("AC-80: without a readable history the notice is `plan_unknown`, there are no rows and the active room is known", async () => {
     vi.setSystemTime((T + 230) * 1000);
     const hass = hassOf(LIVE_RUNNING, () => Promise.reject(new Error("history not available")));
     const controller = new RunController(makeHost());
@@ -282,7 +283,8 @@ describe("RunController: fallback without minimum duration (AC-77, AC-80)", () =
 
     expect(controller.history).toBe("unavailable");
     expect(controller.view.notice).toBe("plan_unknown");
-    expect(rowsOf(controller)).toEqual(["Dining room:running"]);
+    expect(rowsOf(controller)).toEqual([]);
+    expect(controller.view.current).toBe("Dining room");
   });
 });
 
@@ -306,6 +308,6 @@ describe("RunController: late plan (AC-141)", () => {
     controller.sync(withLive(hass, { helper: [jobText(), T + 205] }), src);
     await flush();
 
-    expect(rowsOf(controller)).toEqual(["Kitchen:done", "Hallway:running", "Dining room:done"]);
+    expect(rowsOf(controller)).toEqual(["Hallway:running", "Kitchen:done", "Dining room:done"]);
   });
 });
