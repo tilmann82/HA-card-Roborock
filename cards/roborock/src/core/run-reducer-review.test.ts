@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Job } from "./job-codec";
 import {
   createRunState,
+  PRIOR_GRACE_SECONDS,
   type RowStatus,
   type RunEvent,
   type RunState,
@@ -36,6 +37,7 @@ const BEDROOMS_FIRST_ROOMS = [
 
 const vac = (at: number, state: VacuumState): RunEvent => ({ type: "vacuum", at, state });
 const room = (at: number, name: string | null): RunEvent => ({ type: "room", at, room: name });
+const clock = (at: number): RunEvent => ({ type: "clock", at });
 const err = (at: number, error: string): RunEvent => ({ type: "error", at, error });
 const status = (at: number, value: string): RunEvent => ({ type: "status", at, status: value });
 const job = (overrides: Partial<Job> = {}): Job => ({
@@ -668,8 +670,8 @@ describe("reducer properties, extended (AC-67, F-9)", () => {
       status(T + 1, "segment_cleaning"),
     ];
 
-    it("AC-69: the last room reported before the start is running at once when it is next", () => {
-      const v = view([...dockedIn("Kitchen"), ...start()]);
+    it("AC-69: the room held by the sensor at the start is running when the prior grace period expires (AC-164)", () => {
+      const v = view([...dockedIn("Kitchen"), ...start(), clock(T + PRIOR_GRACE_SECONDS)]);
 
       expect([statuses(v), v.current]).toEqual([["running", "open"], "Kitchen"]);
     });
@@ -692,8 +694,8 @@ describe("reducer properties, extended (AC-67, F-9)", () => {
       expect([v.phase, statuses(v)]).toEqual(["completed", ["done", "done"]]);
     });
 
-    it("AC-74: a room outside the plan reported before the start is a passage", () => {
-      const v = view([...dockedIn("Bathroom"), ...start()]);
+    it("AC-74: a room outside the plan held by the sensor at the start is a passage after the prior grace period (AC-164)", () => {
+      const v = view([...dockedIn("Bathroom"), ...start(), clock(T + PRIOR_GRACE_SECONDS)]);
 
       expect([statuses(v), v.passing, v.current]).toEqual([["open", "open"], "Bathroom", null]);
     });
@@ -710,17 +712,19 @@ describe("reducer properties, extended (AC-67, F-9)", () => {
         room(T - 200, "Kitchen"),
         room(T - 50, "Bathroom"),
         ...start(),
+        clock(T + PRIOR_GRACE_SECONDS),
       ]);
 
       expect([statuses(v), v.passing]).toEqual([["open", "open"], "Bathroom"]);
     });
 
-    it("AC-69: without plan the room reported before the start is the running room", () => {
+    it("AC-77: without plan the room held by the sensor at the start is the running room after the prior grace period (AC-164)", () => {
       const v = view([
         ...dockedIn("Kitchen"),
         plan(null),
         vac(T, "cleaning"),
         status(T + 1, "segment_cleaning"),
+        clock(T + PRIOR_GRACE_SECONDS),
       ]);
 
       expect([v.has_plan, v.current, v.rows.map((row) => row.name)]).toEqual([

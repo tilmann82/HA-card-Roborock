@@ -239,28 +239,28 @@ describe("RunController: loading the history (ADR 0006, F-7)", () => {
     expect(rowsOf(controller)).toEqual(["Kitchen:done", "Hallway:done", "Dining room:running"]);
   });
 
-  it("AC-69: a room reported before the run start counts as reported at the start (next planned room runs at once)", async () => {
+  it("AC-146: a room held by the sensor at the run start is only the prior value, the card waits", async () => {
     const { controller } = await runningScenario({
       now: T + 10,
       live: { ...LIVE_RUNNING, room: ["Kitchen", W] },
       history: { ...HISTORY_RUNNING, room: [["Kitchen", W]] },
     });
 
-    expect(controller.view.current).toBe("Kitchen");
+    expect(controller.view).toMatchObject({ current: null, waiting: true });
   });
 
-  it("AC-69: the start-time room state of the window comes from the history (no room change in the window)", async () => {
+  it("AC-146: the prior value of the window comes from the history (no room change in the window)", async () => {
     const { controller } = await runningScenario({
       now: T + 10,
       live: { ...LIVE_RUNNING, room: ["Kitchen", T - 5000] },
       history: { ...HISTORY_RUNNING, room: [["Kitchen", W, W]] },
     });
 
-    expect(controller.view.current).toBe("Kitchen");
+    expect(controller.view).toMatchObject({ current: null, waiting: true });
   });
 
-  it("AC-69: feeds history events of all entities in time order (a room change before the start counts at the start)", async () => {
-    // Hallway is reported since T - 20, before the run start T: it runs from the start, no passage.
+  it("AC-146: feeds history events of all entities in time order (a room change before the start is the prior value)", async () => {
+    // Hallway is reported since T - 20, before the run start T: only the prior value, no passage.
     const { controller } = await runningScenario({
       now: T + 50,
       live: { ...LIVE_RUNNING, room: ["Hallway", T - 20] },
@@ -273,7 +273,7 @@ describe("RunController: loading the history (ADR 0006, F-7)", () => {
       },
     });
 
-    expect(controller.view).toMatchObject({ current: "Hallway", passing: null });
+    expect(controller.view).toMatchObject({ current: null, passing: null, waiting: true });
   });
 
   it("AC-73: time base is last_changed, not last_updated, of a history row", async () => {
@@ -517,7 +517,8 @@ describe("RunController: plan from the helper (AC-67, AC-140, AC-141)", () => {
       sources: { maps: TWO_MAPS },
     });
 
-    expect(rowsOf(controller)).toEqual(["Attic:running", "Landing:open"]);
+    expect(rowsOf(controller)).toEqual(["Attic:open", "Landing:open"]);
+    expect(controller.view.waiting).toBe(true);
   });
 
   it("AC-78: a plan for map 1 is not assigned while the select shows map 0", async () => {
@@ -623,7 +624,7 @@ describe("RunController: live updates (AC-69 to AC-76, AC-83)", () => {
     error: [["none", T - 560]],
   };
 
-  it("AC-69: a run that starts live gets the plan and runs the room reported before the start", async () => {
+  it("AC-146: a run that starts live gets the plan and waits with the room held at the start", async () => {
     const { controller, hass, src } = await start({
       now: T - 1,
       live: dockedLive,
@@ -635,7 +636,12 @@ describe("RunController: live updates (AC-69 to AC-76, AC-83)", () => {
     controller.sync(withLive(hass, { vacuum: ["cleaning", T] }), src);
     await flush();
 
-    expect(controller.view).toMatchObject({ phase: "running", has_plan: true, current: "Kitchen" });
+    expect(controller.view).toMatchObject({
+      phase: "running",
+      has_plan: true,
+      current: null,
+      waiting: true,
+    });
   });
 
   it("AC-70: a live room change to the next planned room completes the room before", async () => {
@@ -830,7 +836,7 @@ describe("RunController: live buffer, stale flag, unavailable helper (review rou
     );
     await flush();
 
-    expect(rowsOf(controller)).toEqual(["Kitchen:done", "Hallway:done", "Dining room:running"]);
+    expect(rowsOf(controller)).toEqual(["Kitchen:open", "Hallway:done", "Dining room:running"]);
   });
 
   it("AC-83: a helper that becomes unavailable live is flagged as stale", async () => {

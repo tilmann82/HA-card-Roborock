@@ -1216,6 +1216,283 @@ Empfohlene Reihenfolge: 14a → 14b → 14c → 14d → 14e. Review mit `opus` b
 Integration, eine Spec-Änderung und das explizite `visited`-Merkmal. Eine echte Ende-Erkennung (B-3)
 ebenso nur über eine neue Entität bzw. einen Service der Integration.
 
+## Nachtrag: v0.3.2 – Lauf-Anzeige: Verwerfen, Wartezustand, Sortierung, Ergebnis nach Neuladen, Endzeit (2026-12-23)
+
+- **Status:** angenommen (Grundlage: vom Nutzer freigegebener Entwurf
+  `docs/specs/roborock-card-v0.3.2-entwurf.md`, OE-1 bis OE-4 entschieden am 2026-12-23). Normativ sind
+  die AC in `docs/specs/roborock-card.md` nach Einarbeitung des Entwurfs (AC-145 bis AC-166, geänderte
+  AC-67 bis AC-85 und AC-140).
+- **Warum ein Nachtrag:** Grundentscheidungen bleiben (Reducer als reine Funktion, ein `RunController`,
+  Helfer Format 1, Rollen über das Gerät). Es ändern sich die Vorwert-Regel aus N-2, die Darstellung des
+  Rückfalls, die Zeilenreihenfolge aus N-5 (nur in der Anzeige), das Verlaufsfenster aus Nachtrag 13,
+  und es kommt eine Rolle hinzu.
+- **Plattformfakt geprüft (HA Core `roborock/sensor.py`, Zweig `dev`, 2026-12-23):** Die Integration
+  liefert zwei Zeitstempel-Sensoren je Gerät, `last_clean_start` und `last_clean_end` (beide
+  `device_class: timestamp`, `translation_key` gleich dem Schlüssel, Quelle `last_clean_record`). Die
+  Gerätklasse allein ist also **nicht eindeutig**; das Merkmal ist `translation_key: last_clean_end`.
+  Am Referenzgerät in der Abnahme zu bestätigen.
+
+### Überholte Aussagen in diesem ADR
+
+Text bleibt stehen, gilt ab v0.3.2 als ersetzt:
+
+- **N-2, „Bleibt“:** „Raum vor Laufbeginn (AC-69, jetzt ohne Sonderregel: gilt als Meldung zum
+  Laufbeginn)“ → V-2. **N-2, „Entfällt“:** „das Ereignis `tick` … Der Reducer ist rein
+  ereignisgetrieben“ → V-2 (neues Ereignis `clock`, eng begrenzt). **N-2, Rückfall ohne Plan (OE-3 A):**
+  Zeilen aus `visits` → V-1 (keine Raumliste).
+- **N-5** gilt nur noch für die Ordnung der Planzeilen **im Zustand** (Grundlage von AC-140); die
+  Anzeigereihenfolge regelt V-4.
+- **Nachtrag v0.3.1, Datenfluss:** „Es entfällt nur der Zeitgeber; Updates kommen ausschließlich über
+  `hass`-Änderungen“ und Kommentar im `RunController` „there is no timer“ → V-2.
+- **Nachtrag Inkrement 13, Fenster** (Plan zählt nur, wenn ≤ 120 s vor `last_changed` des Vacuum) und
+  **Offene Punkte nach Inkrement 14, AC-71/81/67** → V-3 (gelöst). **AC-82** (kein Platzhalter bei
+  `docked`) ist durch die Spec-Annahme zu AC-155 als gewollt festgehalten.
+
+### V-1 Laufwechsel, Wartezustand und Startfrist (AC-145, AC-147, AC-153, AC-161, AC-166)
+
+Der Laufwechsel auf anderen Geräten (AC-145) ist schon heute erfüllt: `startRun` ersetzt den alten `run`
+vollständig. Offen sind der Wartezustand, das Verwerfen auf dem startenden Gerät **vor** dem Laufbeginn
+und das Zurückfallen nach der Startfrist.
+
+- **A: Absicht als Reducer-Ereignis `launch`.** Die Karte meldet nach erfolgreicher Rückkehr des
+  Start-Aufrufs (AC-41) über den Controller `{ type: "launch", at, job, rooms }` (`job` = geschriebener
+  Auftrag oder `null`, wenn der Helfer nicht geschrieben wurde; `at` = korrigierte Serverzeit). Der
+  Reducer merkt sich `launch` mit Frist `at + START_GRACE_SECONDS` (90 s). Solange `launch` gesetzt und
+  kein Lauf aktiv ist, liefert `selectRunView` den Wartezustand mit den Zeilen aus `job`/`rooms` (alle
+  „offen“, Aufbau über dieselbe Hilfsfunktion wie `buildPlan`, ohne Alters- und Statusprüfung) bzw. ohne
+  Liste mit `plan_unknown`. `startRun` löscht `launch` (danach gilt AC-78 unverändert); ein `clock`-
+  Ereignis nach Fristende löscht es ebenfalls, dann erscheint wieder der alte Zustand (das alte `run` wird
+  bis zum Laufbeginn **nicht** überschrieben, nur verdeckt). Vorteile: eine Wahrheit für die Ansicht,
+  Startfrist und Vorwert-Frist teilen sich einen Zeitmechanismus (V-2), alles als Ereignisfolge
+  testbar. Nachteile: Der Reducer bekommt ein nicht aus HA beobachtetes Ereignis; der Controller muss
+  `launch` beim Nachspielen des Verlaufs erneut einspeisen. Aufwand klein bis mittel.
+- **B: Überlagerung im `RunController`.** Der Controller hält `pendingLaunch` samt Zeitgeber und setzt
+  über eine reine Funktion eine Warteansicht über `selectRunView`. Vorteile: Reducer bleibt rein „HA-
+  beobachtet“. Nachteile: zwei Zeitmechanismen (Startfrist im Controller, Vorwert-Frist über den
+  Reducer), Ende der Überlagerung muss den Laufbeginn aus der Ansicht erraten; Regeln liegen verteilt.
+- **C: Überlagerung in der Karte** (`roborock-card.ts` tauscht `view` vor `renderRunList`). Verworfen:
+  Logik in der Komponente, schwer testbar, kollidiert mit Ansage und Stopp-Dialog, die `view` lesen.
+
+**Entscheidung: A.** Ein gescheiterter Start-Aufruf meldet kein `launch` (altes Ergebnis bleibt). Neue
+Phasen in `RunPhase`: `"starting"` (nur `launch`, Roboter noch nicht im Lauf; der Stopp-Dialog und andere
+Leser von `phase` werten ihn nicht als Lauf) und `"ended"` (Ende ohne Plan über `returning` → `docked`,
+AC-153; jedes andere Ende ohne Plan bleibt `"aborted"`). Neues Feld `RunView.waiting: boolean` (Phase
+`starting`, oder Lauf aktiv ohne echte Raummeldung). Die Endzeit hängt an `phase ∈ {completed, aborted,
+ended}`; `starting` und aktive Phasen zeigen keine (AC-161).
+
+**Rückfall ohne Plan (AC-77, AC-80):** `rowsOf` liefert ohne Plan **keine** Zeilen; `current` ist ohne Plan
+der zuletzt echt gemeldete Raum (`reported`), nicht mehr eine „läuft“-Zeile. `visits` entfällt als
+Anzeigequelle; `log` bleibt für das Nachziehen des Plans (AC-141, AC-163). Der Hinweis
+`job_done_unknown` entfällt.
+
+### V-2 Vorwert und Vorwert-Frist im reinen Reducer (AC-69, AC-74, AC-76, AC-146, AC-148, AC-149, AC-163 bis AC-165)
+
+Zustand je Lauf: `prior` (Vorwert oder `null`), `prior_open` (Vorwert noch nicht entschieden),
+`cleaning_since` (Beginn des aktuellen `cleaning`-Abschnitts oder `null`) und `cleaning_spent`
+(angesammelte Sekunden). Die Frist endet bei `cleaning_since + PRIOR_GRACE_SECONDS − cleaning_spent`
+(nur solange `cleaning_since` gesetzt ist). Pause, Fehler und `returning` schließen den Abschnitt
+(AC-165). Ein Raumwert `≠ prior` und `≠ null` vor Fristende ist die erste echte Meldung und schließt den
+Vorwert endgültig aus; `null`/`unknown`/`unavailable` und der unveränderte Vorwert ändern nichts.
+Wichtig: Der Vorwert kommt aus einem neuen Feld „Raumwert jetzt“ (letzter normalisierter Sensorwert,
+unabhängig vom Lauf); das heutige `last_room` wird beim Laufende auf `null` gesetzt und verlöre so den
+Wert, den der Sensor nach dem Andocken behält (Ursache von Problem 2 und Voraussetzung für den
+Dock-Raum-Fall).
+
+- **A: Zeit als Ereignis.** Neues Ereignis `{ type: "clock", at }` und eine reine Funktion
+  `nextDeadline(state): number | null` (früheste von Vorwert-Frist und Startfrist). Vor jedem Ereignis
+  mit `at ≥ Fristende` wertet der Reducer den Vorwert **zum Fristende** als Meldung (eine einzige,
+  einmalige Prüfung je Lauf, kein allgemeines `settle`). Dadurch liefern Live-Verfolgung, Neuladen und
+  zweites Gerät dieselbe Folge (AC-148, AC-165): Beim Nachspielen genügt das nächste Verlaufsereignis
+  nach dem Fristende, live das `clock`-Ereignis des Controllers. Vorteile: Reducer bleibt rein und
+  deterministisch, Prüfbeispiele aus AC-164/AC-165 sind reine Ereignisfolgen. Nachteile: ein Zeitgeber
+  im Controller kehrt zurück. Aufwand mittel.
+- **B: Controller erzeugt bei Fristablauf ein künstliches `room`-Ereignis mit dem Vorwert.** Verworfen:
+  Der Reducer würde den unveränderten Vorwert als „keine Änderung“ verwerfen (Sonderkennzeichen nötig);
+  Pause-Anrechnung und Wartezustand müsste der Controller nachbauen, auch beim Nachspielen des Verlaufs.
+- **C: `now` als Parameter von `selectRunView`.** Verworfen: Der gewertete Vorwert hat Folgen im Zustand
+  (er wird später „erledigt“, zählt für „Abgeschlossen“); eine reine Projektion kann das nicht abbilden.
+
+**Entscheidung: A.** Benannte Konstanten im Reducer: `PRIOR_GRACE_SECONDS = 85`,
+`START_GRACE_SECONDS = 90`. Der Controller hält **höchstens einen** Zeitgeber für `nextDeadline`
+(Serverzeit, umgerechnet über `serverNow()`, plus kleiner Sicherheitsabstand, damit AC-164 „≤ 2 s“
+hält), speist `{ type: "clock", at: deadline }` ein (nie später als das Fristende, damit `lastAt` nicht
+über Serverstempel hinaus wächst), stellt ihn nach jedem `feed`/`replay` neu und räumt ihn bei
+`reset`/`hostDisconnected` ab. Liegt das Fristende nach dem Nachspielen bereits in der Vergangenheit
+(Karte nach Fristende geöffnet, Sensor unverändert), speist er das `clock`-Ereignis sofort ein (AC-165).
+
+**Verhältnis zu `tick`/`DWELL_SECONDS` aus v0.3.1:** Dort galt eine Mindestdauer für **jeden**
+Raumwechsel, gemessen an einer Stichprobe, die das nicht hergibt (B-2). `clock` dient hier nur zwei
+festen Fristen (Vorwert einmal je Lauf, Startfrist einmal je Start); Raumwechsel bleiben ohne
+Mindestdauer (AC-73). Bewusst ein neuer Name statt `tick` und keine Wiederverwendung der alten
+Konstante, damit niemand die 60-s-Regel „wiederherstellt“.
+
+**Ohne Verlauf (AC-149):** `fallBack` synthetisiert den Laufbeginn heute aus `last_changed` des Vacuum;
+ein Raumwert mit älterem Stempel würde dann zum Vorwert. Der Controller speist den Raumwert deshalb mit
+`at = max(Raumstempel, synthetischer Laufbeginn)` **nach** dem Laufbeginn ein, damit er als echte
+Meldung gilt. Hat die Karte den Laufbeginn live gesehen, gilt V-2 unverändert ab dort.
+
+### V-3 Ergebnis nach Neuladen: Verlaufsfenster ab Planbeginn (AC-67, AC-71, AC-81, AC-154, AC-155)
+
+- **A: Ein Abruf, Fenster ab `started_at` des Helfers ohne Obergrenze.** `windowStart` =
+  `min(planAt, vacuumAt) − WINDOW_LEAD_SECONDS` (60 s), sobald der Helfer einen lesbaren Auftrag hält;
+  die 120-s-Plausibilitätsgrenze für das Fenster entfällt (die Zuordnung prüft AC-78 im Reducer
+  unverändert). 60 s Vorlauf decken die AC-78-Toleranz (Laufbeginn bis 30 s vor `started_at`) und
+  liefern über `include_start_time_state` den Sensorwert zum Laufbeginn (Vorwert). Abfrage weiter mit
+  `minimal_response` und `no_attributes`. Vorteile: kein zusätzlicher Abruf, kleinste Änderung
+  (`windowStart` und Kommentar), dieselbe Nachspiel-Logik für aktiv und beendet. Nachteile: Datenmenge
+  wächst mit dem Planalter.
+- **B: Zweiter, gezielter Abruf nur im Ruhezustand** (erst Normalfenster; zeigt es keinen Lauf und hält
+  der Helfer einen Plan, ein zweiter Abruf ab Planbeginn). Vorteile: im aktiven Fall unverändert.
+  Nachteile: zwei Ladeschritte, zusätzlicher Zustand im Controller, gleiche Datenmenge im Ruhefall.
+- **C: Feste Obergrenze (z. B. 7 Tage).** Verworfen: Die Spec verlangt ausdrücklich keine feste Grenze.
+  **D: Ergebnis speichern** (Helfer, Browser): von der Spec ausgeschlossen.
+
+**Entscheidung: A.** Dazu zwei Regeln im Controller:
+
+1. **Ergebnis ohne Plan nur live (AC-154, AC-155):** Liefert das Nachspielen des Verlaufs einen beendeten
+   Lauf ohne Plan (Fremdstart, Plan gehört nicht zum letzten Lauf, später Plan nach Laufende), blendet der
+   Controller ihn aus (Ansicht `none`, bis ein neuer Lauf beginnt). Ein live beobachtetes Ende bleibt
+   sichtbar. Ohne diese Regel zeigte das breitere Fenster nach dem Neuladen fremde Läufe als „Lauf
+   beendet“.
+2. **Recorder kürzer als das Planalter:** Fehlt der Laufbeginn im Verlauf, findet der Reducer keinen Lauf
+   und die Ansicht bleibt `none` (AC-81); ist der Verlauf gar nicht lesbar, gilt `fallBack` (AC-80). Eine
+   eigene Erkennung „unvollständig“ ist nicht nötig.
+
+`WIDEN_SECONDS` (6 h) bleibt nur für den aktiven Fall ohne sichtbaren Laufbeginn (Fremdstart ohne Plan,
+Plan nicht lesbar); im Ruhezustand wird nicht erweitert. Neues Feld `RunView.started_at` (Serverzeit des
+Laufbeginns oder `null`) für AC-159.
+
+**Wechselwirkung mit dem Zeitversatz-Code (nicht aufräumen, Spec):** `started_at` stammt aus der
+Browseruhr des startenden Geräts; ein Vorlauf bis ca. 30 s fängt der 60-s-Vorlauf des Fensters wie bisher
+ab. Neu wirkt der **unkorrigierte Browser-Vorlauf von 15 bis 80 s** (Nachtrag 13, N-4) auf die
+Vorwert-Frist: Der Zeitgeber feuert um diesen Betrag zu früh, der Vorwert kann live vor der ersten echten
+Meldung (ca. 47 s) gewertet werden, und eine danach eintreffende Meldung wird hinter das Fristende
+einsortiert. Neuladen heilt das (Verlauf trägt Serverstempel), die Live-Karte weicht dann von AC-148 ab.
+Startfrist analog bis zu 80 s zu früh. Bewertung siehe Risiken.
+
+### V-4 Sortierung der Auftragsliste (AC-68, AC-140, AC-150 bis AC-152)
+
+- **A: In `selectRunView`.** Stabile Sortierung der Zeilen nach Rang (`running` 0, `open` 1, `done` 2);
+  der Zustand behält die Planzeilen in Raumlisten-Reihenfolge (N-5), daher ist die Sortierung innerhalb
+  der Gruppen automatisch nach Raumliste. `resolveIndex` arbeitet weiter auf dem Zustand und hängt damit
+  nicht von der Sortierung ab (AC-140). Vorteile: Liste, kleinste Größe, zugängliche Namen und alle
+  Geräte sehen dieselbe Ordnung (AC-151); reine Funktion, einfach testbar.
+- **B: In `run-list-view.ts`.** Verworfen aus demselben Grund wie N-5 B (jede Ansicht sortiert selbst).
+- **C: Zeilen im Zustand umordnen.** Verworfen: verfälscht AC-140 (Gleichnamige je nach Status) und das
+  Nachziehen des Plans.
+
+**Entscheidung: A.** A11y: Die Liste bleibt ein `repeat` mit Schlüssel `segment_id ?? name`, sodass Lit
+Knoten verschiebt statt neu erzeugt; DOM-Reihenfolge = sichtbare Reihenfolge (keine CSS-`order`,
+kein Grid-Platzieren). Die Zeilen sind nicht fokussierbar, Fokus geht also nicht verloren. Die
+Live-Region bleibt ein Knoten und sagt nur den Wechsel des aktiven Raums an (AC-87), nicht die Umordnung
+und nicht den Wartezustand (AC-147). Eine Umordnungs-Animation ist optional: falls der `ui-designer` sie
+will, per Web Animations API (FLIP, ≤ 300 ms, keine neue Abhängigkeit) und abgeschaltet bei
+`prefers-reduced-motion: reduce`; sonst sofort.
+
+### V-5 Rolle `last_clean_end` und Anzeige der Endzeit (AC-156 bis AC-162)
+
+- **A: Neue Rolle nach bestehendem Muster.** `ROLES` erhält `last_clean_end`; Regel in `core/roles.ts`
+  `{ domain: "sensor", translation_key: "last_clean_end" }` auf dem Vacuum-Gerät (nie ein anderes Gerät,
+  AC-156); Editorfeld über `ROLE_DOMAIN`/`ROLE_LABEL` („Letztes Reinigungsende“, Auswahl auf `sensor` und
+  Integration `roborock`, wie die anderen Rollen); YAML-Validierung über das generische
+  `validateEntities` (nennt `entities.last_clean_end` und den erwarteten Wert, AC-157). Vorteile: kein
+  neuer Mechanismus, Überschreibung und „geleertes Feld = nicht gesetzt“ gelten automatisch.
+- **B: Erkennung über `device_class: timestamp`.** Verworfen: `last_clean_start` hat dieselbe Gerätklasse
+  (Plattformfakt oben), Treffer wäre zufällig.
+- **C: Endzeit aus dem Verlauf (Zeitpunkt `returning`).** Verworfen: Die Spec verlangt den Gerätesensor;
+  der Verlauf kennt nur die HA-Sicht.
+
+**Entscheidung: A.** Anzeige-Logik getrennt in zwei reine Teile:
+
+- `core/end-time.ts`: `endTimeOf(state, startedAt): number | null` – nur ISO-Zeitstempel **mit**
+  Zeitzonenangabe (`Z` oder `±hh:mm`), sonst `null` (AC-160); `null`, wenn `startedAt` fehlt oder
+  `E < B` (AC-159). Keine Toleranz (Spec-Annahme). Die Phase prüft der Aufrufer (AC-161).
+- Formatierung (`ui/` oder `i18n.ts`): `Intl.DateTimeFormat` mit `hass.locale.language`,
+  `hass.locale.time_format` (`12`/`24`/Sprache/System) und Zeitzone nach `hass.locale.time_zone`
+  (`server` → `hass.config.time_zone`, sonst Browser); Jahr nur, wenn es in dieser Zeitzone vom aktuellen
+  abweicht (AC-158). Der `Hass`-Typ in `types.ts` wird um `locale` und `config.time_zone` ergänzt (beide
+  optional, Rückfall: Sprache der Karte, Browserzeitzone). Keine neue Abhängigkeit.
+
+Der Endzeit-Sensor ist **nicht** Teil der Verlaufsabfrage und nicht von `roleIds` (sonst startete der
+Controller bei seiner Zuordnung neu); er wird live aus `hass.states` gelesen. Das reicht auch nach dem
+Neuladen, weil nur der letzte Wert zählt und B aus dem Verlauf kommt.
+
+### Modulzuschnitt (Änderungen)
+
+| Ort | Änderung |
+|---|---|
+| `src/core/run-reducer.ts` | Ereignisse `clock`, `launch`; `nextDeadline`; Vorwert und Frist (V-2); Phasen `starting`, `ended`; `RunView.waiting`, `RunView.started_at`; Rückfall ohne Zeilen; Sortierung in `selectRunView` (V-4); Konstanten `PRIOR_GRACE_SECONDS`, `START_GRACE_SECONDS`; Vertragskommentar neu. |
+| `src/run-controller.ts` | ein Zeitgeber für `nextDeadline`; `launch(job, rooms)`, Wiedereinspeisen beim Nachspielen; `windowStart` ab Planbeginn; Ausblenden nachgespielter Ergebnisse ohne Plan; Raumwert in `fallBack` nach dem Laufbeginn. Zeitversatz-Code unverändert. |
+| `src/roborock-card.ts` | ruft nach erfolgreichem Start-Aufruf `runController.launch(...)`; reicht Endzeit und Locale an die Auftragsanzeige. |
+| `src/core/roles.ts`, `src/types.ts`, `src/editor-schema.ts` | Rolle `last_clean_end`; `Hass.locale`, `Hass.config`. |
+| `src/core/end-time.ts` (neu) | Endzeit-Regel (V-5). |
+| `src/ui/run-list-view.ts`, `src/ui/styles.ts`, `src/ui/icons.ts`, `src/i18n.ts` | Wartehinweis, Pille „Lauf beendet“ mit neutralem Symbol, Endzeitzeile, kleinste Größe; Schlüssel laut Spec (`job_done_unknown` entfällt). |
+
+`packages/` bleibt unberührt (nichts wird zweimal gebraucht).
+
+### Datenfluss und Zustand (Änderungen)
+
+`hass`-Updates → `RunController.sync` → Ereignisse (Vacuum, Raum, Status, Fehler, Plan) → Reducer.
+Neu: (1) `clock` aus dem einen Zeitgeber, (2) `launch` aus der Karte nach dem Start-Aufruf, (3) Verlauf
+einmal je Laden ab `min(Planbeginn, letzte Vacuum-Änderung) − 60 s`, (4) Endzeit-Sensor live aus
+`hass.states` außerhalb des Reducers. Die Ansicht entsteht weiter nur aus `selectRunView` plus
+`endTimeOf`.
+
+### Teststrategie (Änderungen)
+
+| Schicht | Inhalt |
+|---|---|
+| Unit (Reducer) | Prüfbeispiele AC-164 (Dock-Raum zuerst, Wechsel vor Fristablauf, kurzer Lauf), AC-165 (30 s + Pause + 55 s; Ende über `returning` vor Fristende), AC-146 (X → Y → X, X → `unavailable` → X, Vorwert „kein Raum“), Vorwert nach Laufende des Vorlaufs erhalten, Frist beim Nachspielen ohne `clock` (Ereignis nach Fristende), AC-163 (Spätplan im Wartezustand, Frist nicht neu), AC-153 („Lauf beendet“ nur über `returning` → `docked`), AC-77 ohne Zeilen, AC-150/AC-151 (Beispiel aus der Spec, unterschiedliche Helferreihenfolge), AC-140 unabhängig von der Sortierung, `launch` (Wartezustand, `startRun` löscht, Fristende stellt alten Zustand her), `nextDeadline`. Bestehende Tests der alten Vorwert-Regel und „erledigt“ im Rückfall werden mit AC-Verweis angepasst. |
+| Unit (sonst) | `endTimeOf` (ohne Zeitzone, leer, `unavailable`, E < B, E = B, B unbekannt); Formatierung (de/en, 12/24 h, Zeitzone Server/lokal, Jahreswechsel); Rollenauflösung `last_clean_end` (nicht `last_clean_start`, nicht anderes Gerät, Überschreibung); Config-Fehlertext. |
+| Komponente/Controller | Fake-Timer: Zeitgeber feuert zum Fristende und genau einmal, wird bei Trennen abgeräumt; Neuladen nach Fristende wertet sofort; Fenster ab Planbeginn (Abfrageparameter), Ergebnis nach Neuladen gleich live (AC-155-Beispiel inkl. Fremdstart), Ergebnis ohne Plan nur live; `fallBack`-Reihenfolge (AC-149); `launch` mit Startfrist 90 s und gescheitertem Start. Ansicht: Wartehinweis ohne Live-Ansage, Pille „Lauf beendet“ mit Text und Symbol, Endzeit nur bei Ergebnis, DOM-Reihenfolge nach Statuswechsel (Knoten bleibt erhalten), de/en. |
+| E2E (HA-Layer) | Wartezustand nach Start, Endzeit beim Ergebnis, Ergebnis nach Neuladen der Seite (Template-Entitäten mit Verlauf). |
+| Bewusst nicht | Tatsächlicher Abruftakt des Sensors und Verzögerung der Endzeit am Gerät (Abnahme am Gerät); Recorder-Aufbewahrung; Umordnungs-Animation über Zeitverlauf hinaus (nur: aus bei reduzierter Bewegung). |
+
+### Risiken
+
+1. **Vorwert-Frist am Takt des Referenzgeräts (85 s):** Bei trägerem Kartenabruf wird ein Vorwert-Planraum
+   fälschlich „läuft“ (bekannte Grenze der Spec). Gegenmittel: benannte Konstante, Abnahme am Gerät.
+2. **Unkorrigierter Browser-Vorlauf 15–80 s** lässt Vorwert- und Startfrist live zu früh ablaufen (V-3,
+   Wechselwirkung). Empfehlung: als bekannte Grenze ins README; Behebung gehört zum Backlog-Punkt
+   „Zeitversatz aufräumen“, den die Spec ausschließt.
+3. **Datenmenge bei altem Plan:** Vier Entitäten, nur Zustandswechsel ohne Attribute; grob 50–100 Zeilen je
+   Lauf, bei Standard-Aufbewahrung (10 Tage) wenige tausend Zeilen. Akzeptabel; die Recorder-Aufbewahrung
+   begrenzt nach oben.
+4. **Neues Nicht-HA-Ereignis `launch` im Reducer:** muss beim Nachspielen erhalten bleiben. Gegenmittel:
+   Controller-Test „Start während des Verlaufsabrufs“.
+5. **Ausblenden nachgespielter Ergebnisse ohne Plan** ist eine zweite Regel neben dem Reducer. Gegenmittel:
+   eine benannte Methode im Controller, Test mit dem Fremdstart-Beispiel aus AC-155.
+6. **Rolle per `translation_key`:** Benennt die Integration den Schlüssel um, entfällt die Endzeit still
+   (AC-160); YAML-Überschreibung bleibt als Rückweg.
+
+### Inkremente v0.3.2
+
+Die Nummern 14f bis 14n bezeichnen v0.3.2. Sie setzen die v0.3.1-Reihe 14a–14e fort, damit sie nicht mit
+dem v0.4-Inkrement 15 (Selects) kollidieren (Entscheidung des Hauptgesprächs im Sinne der v0.3.1-Umbenennung;
+ursprünglich als 15a–15i geplant). Jede Änderung am `RunView`-Vertrag passt
+die betroffene Ansicht im selben Inkrement mechanisch an, damit `pnpm check` grün bleibt.
+
+| Nr. | Inhalt | AC | Abhängig von | ui-designer |
+|---|---|---|---|---|
+| 14f | Reducer: „Raumwert jetzt“, Vorwert, Vorwert-Frist mit Pausen, `clock`, `nextDeadline`, `waiting` (V-2) | AC-69, AC-74, AC-76 (besucht), AC-146, AC-164, AC-165 (Reducer), AC-163 | – | nein |
+| 14g | Reducer: Rückfall ohne Zeilen, `current` aus Meldung, Phase `ended`, `started_at`, Sortierung in `selectRunView`; mechanische Anpassung `run-list-view.ts` (Rückfallzeilen, `job_done_unknown` weg) | AC-68, AC-77, AC-80, AC-140, AC-150, AC-151, AC-153 (Reducer) | 14f | nein |
+| 14h | Reducer: `launch`, Phase `starting`, Startfrist (V-1) | AC-145, AC-166 (Reducer) | 14f | nein |
+| 14i | Controller: ein Zeitgeber für `nextDeadline`, sofortiges `clock` nach Nachspielen, `fallBack`-Reihenfolge | AC-148, AC-149, AC-164/AC-165 (live und Neuladen) | 14f | nein |
+| 14j | Controller und Karte: `launch` nach erfolgreichem Start-Aufruf, Wiedereinspeisen beim Nachspielen, gescheiterter Start ohne Wirkung | AC-166, AC-161 (Wartezustand) | 14h, 14i | nein |
+| 14k | Controller: Fenster ab Planbeginn, Ausblenden nachgespielter Ergebnisse ohne Plan, `WIDEN_SECONDS` nur aktiv | AC-67, AC-71, AC-81, AC-154, AC-155 | 14g, 14i | nein |
+| 14l | Rolle `last_clean_end` (Rollen, Editor, Config, `Hass`-Typ), `endTimeOf`, Formatierung | AC-156, AC-157, AC-159, AC-160 | – (parallel möglich) | nein |
+| 14m | Auftragsanzeige: Wartehinweis, Pille „Lauf beendet“, Endzeitzeile, kleinste Größe, DOM-Reihenfolge, optionale Animation, i18n | AC-85, AC-147, AC-152, AC-153 (UI), AC-158, AC-161, AC-162 | 14g, 14j, 14l | ja (Vorgabe vor Rot, Sichtprüfung Hell/Dunkel) |
+| 14n | E2E (Wartezustand, Endzeit, Neuladen), README „Bekannte Grenzen“ (inkl. Risiko 2), Gestaltungsvorgabe-Nachtrag, Version 0.3.2 | alle obigen | 14f bis 14m | nein |
+
+Empfohlene Reihenfolge: 14f → 14g → 14h → 14i → 14j → 14k → 14l → 14m → 14n (14l kann jederzeit vor 14m
+laufen). Review mit `opus` bei 14n (Abnahme des vollständigen Features); 14i/14k wegen Zeitgeber und
+Verlaufslogik aufmerksam prüfen.
+
+**Teuer später:** Eine echte Abschluss-/Abbruch-Erkennung (`complete`/`finish_reason`) braucht weiterhin
+eine neue Entität der Integration. Weitere Fristen sollten über `nextDeadline` laufen, nicht über
+zusätzliche Zeitgeber. Eine Speicherung von Ergebnissen ohne Plan erforderte einen neuen Helfer und eine
+Spec-Änderung.
+
 ## Quellen
 
 - HA Core: `roborock/vacuum.py`, `roborock/services.py`, `roborock/sensor.py`, `roborock/select.py`,

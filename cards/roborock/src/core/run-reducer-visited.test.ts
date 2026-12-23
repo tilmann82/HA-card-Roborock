@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Job } from "./job-codec";
 import {
   createRunState,
+  PRIOR_GRACE_SECONDS,
   type RowStatus,
   type RunEvent,
   type RunState,
@@ -43,6 +44,7 @@ const HALLWAY_FIRST_ROOMS = [
 
 const vac = (at: number, state: VacuumState): RunEvent => ({ type: "vacuum", at, state });
 const room = (at: number, name: string | null): RunEvent => ({ type: "room", at, room: name });
+const clock = (at: number): RunEvent => ({ type: "clock", at });
 const status = (at: number, value: string): RunEvent => ({ type: "status", at, status: value });
 const job = (overrides: Partial<Job> = {}): Job => ({
   map_flag: 0,
@@ -164,8 +166,12 @@ describe("room reported before the run start (AC-69)", () => {
     status(T + 1, "segment_cleaning"),
   ];
 
-  it("AC-69: an open planned room that is not the first row and was reported before the start runs at the start", () => {
-    const v = view([...dockedIn("Dining room", T - 80), ...start()]);
+  it("AC-69: an open planned room that is not the first row and was held by the sensor at the start runs when the prior grace period expires (AC-164)", () => {
+    const v = view([
+      ...dockedIn("Dining room", T - 80),
+      ...start(),
+      clock(T + PRIOR_GRACE_SECONDS),
+    ]);
 
     expect([statuses(v), v.current, v.passing]).toEqual([
       ["open", "open", "running"],
@@ -191,8 +197,8 @@ describe("room reported before the run start (AC-69)", () => {
     expect([statuses(v), v.current]).toEqual([["running", "done"], "Kitchen"]);
   });
 
-  it("AC-74: a room outside the plan reported before the start is a passage and changes no status", () => {
-    const v = view([...dockedIn("Bathroom"), ...start([22, 19])]);
+  it("AC-74: a room outside the plan held by the sensor at the start is a passage after the prior grace period and changes no status (AC-164)", () => {
+    const v = view([...dockedIn("Bathroom"), ...start([22, 19]), clock(T + PRIOR_GRACE_SECONDS)]);
 
     expect([statuses(v), v.passing, v.current]).toEqual([["open", "open"], "Bathroom", null]);
   });
@@ -473,13 +479,26 @@ describe("fallback without a plan (AC-77, AC-78, AC-80, AC-141)", () => {
     expect(v.current).toBe("Kitchen");
   });
 
-  it("AC-77: the room reported before the start is the first row and done", () => {
+  it("AC-77: the room held by the sensor at the start is only a prior value: a change before the grace period leaves it out (AC-146)", () => {
     const v = view([
       vac(T - 300, "docked"),
       room(T - 50, "Kitchen"),
       plan(null),
       vac(T, "cleaning"),
       room(T + 10, "Hallway"),
+    ]);
+
+    expect(v.rows.map((row) => [row.name, row.status])).toEqual([["Hallway", "running"]]);
+  });
+
+  it("AC-77: the prior room rated at the deadline is the first row and done after a change (AC-164)", () => {
+    const v = view([
+      vac(T - 300, "docked"),
+      room(T - 50, "Kitchen"),
+      plan(null),
+      vac(T, "cleaning"),
+      clock(T + PRIOR_GRACE_SECONDS),
+      room(T + 100, "Hallway"),
     ]);
 
     expect(v.rows.map((row) => [row.name, row.status])).toEqual([

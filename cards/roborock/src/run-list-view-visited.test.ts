@@ -148,7 +148,8 @@ describe("job list: end of a run with a briefly reported room (AC-71, AC-76)", (
   const brief: History = {
     ...HISTORY_RUNNING,
     room: [
-      ["Kitchen", W],
+      ["unknown", W],
+      ["Kitchen", T + 5],
       ["Dining room", T + 20],
       ["Hallway", T + 55],
     ],
@@ -173,7 +174,8 @@ describe("job list: end of a run with a briefly reported room (AC-71, AC-76)", (
     const withoutDining: History = {
       ...brief,
       room: [
-        ["Kitchen", W],
+        ["unknown", W],
+        ["Kitchen", T + 5],
         ["Hallway", T + 55],
       ],
     };

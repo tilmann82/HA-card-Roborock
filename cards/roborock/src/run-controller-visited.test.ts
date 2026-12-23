@@ -70,12 +70,13 @@ async function start({ now, live, history }: Setup) {
 const rowsOf = (controller: RunController): string[] =>
   controller.view.rows.map((row) => `${row.name}:${row.status}`);
 
-/** Plan Kitchen, Hallway, Dining room; Kitchen runs from the start, Dining room is reported since T + 20. */
+/** Plan Kitchen, Hallway, Dining room; Kitchen is reported at T + 5 (no prior value), Dining room since T + 20. */
 const LIVE_SHORT: Live = { ...LIVE_RUNNING, room: ["Dining room", T + 20] };
 const HISTORY_SHORT: History = {
   ...HISTORY_RUNNING,
   room: [
-    ["Kitchen", W],
+    ["unknown", W],
+    ["Kitchen", T + 5],
     ["Dining room", T + 20],
   ],
 };
@@ -185,7 +186,8 @@ describe("RunController: visited rooms and the end of a run (AC-71, AC-76)", () 
       now: T + 340,
       live: ENDED_LIVE,
       history: ENDED_HISTORY([
-        ["Kitchen", W],
+        ["unknown", W],
+        ["Kitchen", T + 5],
         ["Dining room", T + 20],
         ["Hallway", T + 55],
       ]),
@@ -200,7 +202,8 @@ describe("RunController: visited rooms and the end of a run (AC-71, AC-76)", () 
       now: T + 340,
       live: ENDED_LIVE,
       history: ENDED_HISTORY([
-        ["Kitchen", W],
+        ["unknown", W],
+        ["Kitchen", T + 5],
         ["Hallway", T + 55],
       ]),
     });
@@ -291,7 +294,8 @@ describe("RunController: late plan (AC-141)", () => {
       history: {
         ...HISTORY_RUNNING,
         room: [
-          ["Kitchen", W],
+          ["unknown", W],
+          ["Kitchen", T + 5],
           ["Dining room", T + 20],
           ["Hallway", T + 55],
         ],

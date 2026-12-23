@@ -4,7 +4,8 @@
  *
  * Contract (tests in run-reducer-visited.test.ts):
  * - `reduce(state, event)` is pure and deterministic. Time only enters through `event.at` (whole or
- *   fractional seconds since the epoch, same unit as `Job.started_at`); there is no clock or timer.
+ *   fractional seconds since the epoch, same unit as `Job.started_at`); there is no timer in the
+ *   reducer. Time passes through `clock` events; `nextDeadline(state)` names when one is needed.
  *   Events must arrive in non-decreasing `at` order. `reduce` never mutates `state`, never throws, and
  *   `RunState` is plain serializable data (structuredClone-able).
  * - `unavailable` and `unknown` vacuum states are skipped: the last known state counts as predecessor
@@ -12,8 +13,12 @@
  * - Run start: only vacuum `docked`/`idle` -> `cleaning`. Every abort (`idle`, `docked` without a
  *   preceding `returning`, `docked` with other open rooms) keeps the running room open (phase
  *   `aborted`); only `returning` -> `docked` without further open rooms completes the run and closes
- *   the running room as done (AC-76). The last room reported before the run start counts as reported
- *   at the run start (AC-69); older reports change nothing. `paused` ends with `returning`.
+ *   the running room as done (AC-76). `paused` ends with `returning`.
+ * - Prior value (AC-146, AC-164, AC-165): the room value at the run start is only a prior value. It
+ *   counts as a real report when the sensor changes (the new value counts, the prior never) or when
+ *   the grace period `PRIOR_GRACE_SECONDS` (85 s of vacuum state `cleaning` since the run start;
+ *   pause, error and `returning` hold it) expires: then the prior counts, rated at the deadline by
+ *   the next event of any type, also a `clock` event. Until then the run is `waiting` (AC-147).
  * - Plan: accepted when `job` is valid, `job.map_flag === map_flag`, every segment is in `rooms`,
  *   `-30 <= run start - job.started_at <= 120`, no other run began in
  *   `[job.started_at - 30, run start)`, and the status sensor did not report `cleaning` (whole
@@ -45,6 +50,8 @@ export type RunEvent =
   | { type: "room"; at: number; room: string | null }
   /** Error sensor; "none" means no error, any other value is remembered during a run (F-7). */
   | { type: "error"; at: number; error: string }
+  /** Time passes (v0.3.2, ADR 0006 V-2): lets a deadline from `nextDeadline` expire. */
+  | { type: "clock"; at: number }
   /** Status sensor, e.g. "segment_cleaning", "cleaning", "washing_the_mop". */
   | { type: "status"; at: number; status: string }
   /** Helper content: decoded job (null = empty or invalid), selected map flag, rooms of that map. */
@@ -82,6 +89,16 @@ export interface RunView {
   notice: "plan_unknown" | null;
   /** Remembered error text (F-7), or null. */
   error: string | null;
+  /** Run active, no real room report yet (AC-147). */
+  waiting: boolean;
+}
+
+/** Seconds of vacuum state `cleaning` after the run start until the prior room value counts. */
+export const PRIOR_GRACE_SECONDS = 85;
+
+/** Next point in time at which `reduce` needs a `clock` event, or null (V-2). */
+export function nextDeadline(state: RunState): number | null {
+  return priorDeadline(machineOf(state).run);
 }
 
 /** Plan written at most this long before the run start. */
@@ -114,6 +131,16 @@ type Run = {
   error: string | null;
   /** Name of the room reported now; null = no room. */
   reported: string | null;
+  /** Room value at the run start (V-2); only counts as report after a change or the grace period. */
+  prior: string | null;
+  /** The prior value is still undecided: no other room reported, grace period not expired. */
+  prior_open: boolean;
+  /** A real room report happened (AC-146); until then the run is in the waiting state. */
+  real: boolean;
+  /** Start of the current `cleaning` section, null while not cleaning. */
+  cleaning_since: number | null;
+  /** Seconds of `cleaning` collected in closed sections. */
+  cleaning_spent: number;
 };
 
 type Machine = {
@@ -121,8 +148,8 @@ type Machine = {
   /** Time of the last whole-cleaning status report. */
   cleaning_status_at: number | null;
   last_start: number | null;
-  /** Last room reported while no run was active (reset by a run start and a run end); null = none. */
-  last_room: string | null;
+  /** Latest normalized room sensor value, independent of any run (the prior value of the next run). */
+  room_now: string | null;
   /** Latest helper content, kept for the next run start. */
   helper: PlanInput | null;
   run: Run | null;
@@ -197,7 +224,7 @@ function finish(run: Run, completes: boolean): Run {
 const hasOtherOpenRoom = (run: Run): boolean =>
   run.plan?.some((row) => row.status === "open") ?? false;
 
-/** The last room reported before the start counts as reported at the run start (AC-69). */
+/** The room value at the run start is only the prior value (AC-146); it does not count yet. */
 function startRun(machine: Machine, at: number): Machine {
   const run: Run = {
     started: at,
@@ -209,9 +236,40 @@ function startRun(machine: Machine, at: number): Machine {
     visits: [],
     error: null,
     reported: null,
+    prior: machine.room_now,
+    prior_open: machine.room_now !== null,
+    real: false,
+    cleaning_since: at,
+    cleaning_spent: 0,
   };
-  const started: Machine = { ...machine, last_start: at, last_room: null, run };
-  return machine.last_room === null ? started : onRoom(started, at, machine.last_room);
+  return { ...machine, last_start: at, run };
+}
+
+/** End of the prior grace period, or null when no prior value is waiting or the clock is held. */
+function priorDeadline(run: Run | null): number | null {
+  if (!isActive(run) || !run.prior_open || run.cleaning_since === null) return null;
+  return run.cleaning_since + PRIOR_GRACE_SECONDS - run.cleaning_spent;
+}
+
+/** Rates the prior value at the end of its period before any later event (AC-164, AC-148). */
+function settle(machine: Machine, at: number): Machine {
+  const { run } = machine;
+  const deadline = priorDeadline(run);
+  if (!isActive(run) || deadline === null || at < deadline) return machine;
+  return report(withRun(machine, { ...run, prior_open: false }), deadline, run.prior);
+}
+
+/** Pause, error and `returning` close the `cleaning` section, `cleaning` opens one (AC-165). */
+function trackCleaning(run: Run, at: number, state: VacuumState): Run {
+  if (state === "cleaning") {
+    return run.cleaning_since === null ? { ...run, cleaning_since: at } : run;
+  }
+  if (run.cleaning_since === null) return run;
+  return {
+    ...run,
+    cleaning_since: null,
+    cleaning_spent: run.cleaning_spent + (at - run.cleaning_since),
+  };
 }
 
 /** The error text lives only in the vacuum states `error` and `paused`. */
@@ -228,30 +286,39 @@ function onVacuum(machine: Machine, at: number, state: VacuumState): Machine {
   if (!isActive(run)) return next;
   if (state === "docked" || state === "idle") {
     const returned = state === "docked" && previous === "returning";
-    return {
-      ...withRun(next, finish(run, returned && !hasOtherOpenRoom(run))),
-      last_room: null,
-    };
+    return withRun(next, finish(run, returned && !hasOtherOpenRoom(run)));
   }
   const error = state === previous || keepsError(state) ? run.error : null;
   const paused =
     state === "paused" || (state !== "cleaning" && state !== "returning" && run.paused);
-  return withRun(next, { ...run, error, paused });
+  return withRun(next, { ...trackCleaning(run, at, state), error, paused });
 }
 
-function onRoom(tracked: Machine, at: number, room: string | null): Machine {
+/** A room value from the sensor: the prior value and "no room" are no reports (AC-146). */
+function onRoom(machine: Machine, at: number, room: string | null): Machine {
   const name = normalizeRoom(room);
+  const tracked: Machine = { ...machine, room_now: name };
   const { run } = tracked;
-  if (!isActive(run)) return { ...tracked, last_room: name };
-  if (run.reported === name) return tracked;
+  if (!isActive(run)) return tracked;
+  if (!run.real && name === null) return tracked;
+  if (run.prior_open && name === run.prior) return tracked;
+  return report(withRun(tracked, { ...run, prior_open: false }), at, name);
+}
+
+/** A real room report (AC-146) applied to the active run. */
+function report(tracked: Machine, at: number, name: string | null): Machine {
+  const { run } = tracked;
+  if (!isActive(run)) return tracked;
+  if (run.reported === name && run.real) return tracked;
   if (!run.plan) {
     const log = [...run.log, { at, room: name }];
     const visits = name === null || run.visits.includes(name) ? run.visits : [...run.visits, name];
-    return withRun(tracked, { ...run, reported: name, log, visits });
+    return withRun(tracked, { ...run, reported: name, log, visits, real: true });
   }
   const index = resolveIndex(run.plan, name);
   return withRun(tracked, {
     ...run,
+    real: true,
     reported: name,
     plan: index >= 0 ? promote(run.plan, index) : run.plan,
   });
@@ -278,8 +345,8 @@ function adoptLatePlan(machine: Machine): Machine {
   const plan = buildPlan(machine.helper, run.started, run.before_start, machine.cleaning_status_at);
   if (!plan) return machine;
   let next = withRun(machine, { ...run, plan, visits: [], reported: null });
-  for (const report of run.log) {
-    next = onRoom(next, report.at, report.room);
+  for (const entry of run.log) {
+    next = report(next, entry.at, entry.room);
   }
   return next;
 }
@@ -289,7 +356,7 @@ export function createRunState(): RunState {
     vacuum: null,
     cleaning_status_at: null,
     last_start: null,
-    last_room: null,
+    room_now: null,
     helper: null,
     run: null,
   };
@@ -297,7 +364,7 @@ export function createRunState(): RunState {
 }
 
 export function reduce(state: RunState, event: RunEvent): RunState {
-  const machine = machineOf(state);
+  const machine = settle(machineOf(state), event.at);
   switch (event.type) {
     case "vacuum":
       return onVacuum(machine, event.at, event.state);
@@ -307,6 +374,8 @@ export function reduce(state: RunState, event: RunEvent): RunState {
       return onError(machine, event.error);
     case "status":
       return onStatus(machine, event.at, event.status);
+    case "clock":
+      return machine; // settle above already rated an expired prior value
     case "plan":
       return adoptLatePlan({
         ...machine,
@@ -325,6 +394,7 @@ const EMPTY_VIEW: RunView = {
   passing: null,
   notice: null,
   error: null,
+  waiting: false,
 };
 
 function rowsOf(run: Run): RoomRow[] {
@@ -353,5 +423,6 @@ export function selectRunView(state: RunState): RunView {
     passing,
     notice: run.plan ? null : "plan_unknown",
     error: active && vacuum !== null && keepsError(vacuum) ? run.error : null,
+    waiting: active && !run.real,
   };
 }

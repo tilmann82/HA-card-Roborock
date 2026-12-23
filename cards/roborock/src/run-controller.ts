@@ -51,6 +51,7 @@ const RANK: Record<RunEvent["type"], number> = {
   room: 2,
   status: 3,
   error: 4,
+  clock: 5,
 };
 
 const WINDOW_LEAD_SECONDS = 60;
