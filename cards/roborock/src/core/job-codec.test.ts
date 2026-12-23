@@ -16,8 +16,8 @@ describe("encodeJob (format 1)", () => {
     expect(encodeJob(JOB)).toBe("1|0|1766230000|2|16,17,18,19");
   });
 
-  it("AC-65: keeps the order in which the rooms were chosen", () => {
-    expect(encodeJob({ ...JOB, segments: [22, 16, 19] })).toBe("1|0|1766230000|2|22,16,19");
+  it("AC-65: writes the rooms in ascending order", () => {
+    expect(encodeJob({ ...JOB, segments: [22, 16, 19] })).toBe("1|0|1766230000|2|16,19,22");
   });
 
   it("AC-65: encodes a single room without separator", () => {
@@ -40,9 +40,9 @@ describe("decodeJob", () => {
     expect(decodeJob(encodeJob({ ...JOB, repeat }))?.repeat).toBe(repeat);
   });
 
-  it("AC-65: round trip keeps the room 0 and the order", () => {
+  it("AC-65: round trip keeps the room 0 and yields ascending order", () => {
     const job: Job = { ...JOB, segments: [5, 0, 3] };
-    expect(decodeJob(encodeJob(job))?.segments).toEqual([5, 0, 3]);
+    expect(decodeJob(encodeJob(job))?.segments).toEqual([0, 3, 5]);
   });
 
   it.each([

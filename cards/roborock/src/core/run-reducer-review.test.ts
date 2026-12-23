@@ -26,6 +26,20 @@ const DUPLICATE_ROOMS = [
   { id: 3, name: "Bedroom" },
   { id: 4, name: "Office" },
 ];
+/** Same rooms, Hallway listed first: plan Hallway, Bedroom, Bedroom (plan rows follow the room list). */
+const HALLWAY_FIRST_ROOMS = [
+  { id: 2, name: "Hallway" },
+  { id: 1, name: "Bedroom" },
+  { id: 3, name: "Bedroom" },
+  { id: 4, name: "Office" },
+];
+/** Same rooms, both bedrooms listed first: plan Bedroom, Bedroom, Hallway. */
+const BEDROOMS_FIRST_ROOMS = [
+  { id: 1, name: "Bedroom" },
+  { id: 3, name: "Bedroom" },
+  { id: 2, name: "Hallway" },
+  { id: 4, name: "Office" },
+];
 
 const vac = (at: number, state: VacuumState): RunEvent => ({ type: "vacuum", at, state });
 const room = (at: number, name: string | null): RunEvent => ({ type: "room", at, room: name });
@@ -57,9 +71,12 @@ const begin = (jobOverrides: Partial<Job> | null = {}): RunEvent[] => [
   status(T + 1, "segment_cleaning"),
 ];
 /** Same as `begin`, but with duplicate room names in the plan (AC-140). */
-const beginDuplicates = (segments: number[]): RunEvent[] => [
+const beginDuplicates = (
+  segments: number[],
+  rooms: readonly { id: number; name: string }[] = DUPLICATE_ROOMS,
+): RunEvent[] => [
   vac(T - 100, "docked"),
-  plan({ segments }, { rooms: DUPLICATE_ROOMS }),
+  plan({ segments }, { rooms }),
   vac(T, "cleaning"),
   status(T + 1, "segment_cleaning"),
 ];
@@ -340,26 +357,38 @@ describe("rooms with the same name (AC-140, F-9)", () => {
   });
 
   it("AC-140: a name whose first open room is not next follows the 60 s rule (59 s: passage)", () => {
-    const v = view([...beginDuplicates([2, 1, 3]), room(T + 10, "Bedroom"), tick(T + 69)]);
+    const v = view([
+      ...beginDuplicates([2, 1, 3], HALLWAY_FIRST_ROOMS),
+      room(T + 10, "Bedroom"),
+      tick(T + 69),
+    ]);
 
     expect([statuses(v), v.passing, v.notice]).toEqual([["open", "open", "open"], "Bedroom", null]);
   });
 
   it("AC-140: a name whose first open room is not next runs that room after 60 s with a notice", () => {
-    const v = view([...beginDuplicates([2, 1, 3]), room(T + 10, "Bedroom"), tick(T + 70)]);
+    const v = view([
+      ...beginDuplicates([2, 1, 3], HALLWAY_FIRST_ROOMS),
+      room(T + 10, "Bedroom"),
+      tick(T + 70),
+    ]);
 
     expect([statuses(v), v.notice]).toEqual([["open", "running", "open"], "out_of_order"]);
   });
 
   it("AC-140: directly consecutive rooms of one name keep the second open (known limit)", () => {
-    const v = view([...beginDuplicates([1, 3, 2]), room(T + 10, "Bedroom"), tick(T + 400)]);
+    const v = view([
+      ...beginDuplicates([1, 3, 2], BEDROOMS_FIRST_ROOMS),
+      room(T + 10, "Bedroom"),
+      tick(T + 400),
+    ]);
 
     expect([statuses(v), v.next]).toEqual([["running", "open", "open"], "Bedroom"]);
   });
 
   it("AC-140: the report after consecutive same-name rooms is a deviation after 59 s (passage)", () => {
     const v = view([
-      ...beginDuplicates([1, 3, 2]),
+      ...beginDuplicates([1, 3, 2], BEDROOMS_FIRST_ROOMS),
       room(T + 10, "Bedroom"),
       room(T + 400, "Hallway"),
       tick(T + 459),
@@ -374,7 +403,7 @@ describe("rooms with the same name (AC-140, F-9)", () => {
 
   it("AC-140: the report after consecutive same-name rooms is a deviation after 60 s (notice)", () => {
     const v = view([
-      ...beginDuplicates([1, 3, 2]),
+      ...beginDuplicates([1, 3, 2], BEDROOMS_FIRST_ROOMS),
       room(T + 10, "Bedroom"),
       room(T + 400, "Hallway"),
       tick(T + 460),

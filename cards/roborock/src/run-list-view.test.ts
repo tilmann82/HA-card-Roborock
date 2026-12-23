@@ -140,13 +140,13 @@ const nameOf = (el: Element): string =>
   el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
 
 describe("job list: plan rows (AC-67, AC-68, AC-84, AC-86)", () => {
-  it("AC-68: lists all planned rooms in plan order with status and position as accessible name", async () => {
+  it("AC-68: lists all planned rooms in room list order with status and position as accessible name", async () => {
     const { root } = await mountRun();
 
     expect(itemNames(root)).toEqual([
-      "Kitchen, erledigt, 1 von 3",
+      "Dining room, läuft, 1 von 3",
       "Hallway, erledigt, 2 von 3",
-      "Dining room, läuft, 3 von 3",
+      "Kitchen, erledigt, 3 von 3",
     ]);
   });
 
@@ -218,9 +218,9 @@ describe("job list: next room, notices and end of a run (AC-71 to AC-77)", () =>
 
     expect(regionText(ctx.root)).toMatch(/Abgeschlossen/);
     expect(roomAndStatus(ctx.root)).toEqual([
-      "Kitchen, erledigt",
-      "Hallway, erledigt",
       "Dining room, erledigt",
+      "Hallway, erledigt",
+      "Kitchen, erledigt",
     ]);
   });
 
@@ -354,7 +354,15 @@ describe("job list: empty, loading and stale states (AC-81 to AC-83)", () => {
 
 describe("job list: small card and announcements (AC-85, AC-87)", () => {
   it("AC-85: keeps active room, 'x von n erledigt' and next room outside the list so the list can be hidden", async () => {
-    const { root } = await mountRun({ live: LIVE_HALLWAY, history: HISTORY_HALLWAY, now: T + 110 });
+    // Plan rows follow the room list (Dining room, Hallway, Kitchen): Dining room done, Hallway running.
+    const history: History = {
+      ...HISTORY_HALLWAY,
+      room: [
+        ["Dining room", T - 62],
+        ["Hallway", T + 100],
+      ],
+    };
+    const { root } = await mountRun({ live: LIVE_HALLWAY, history, now: T + 110 });
     const list = inRegion(root, "ol")[0];
     expect(list).toBeDefined();
 
@@ -365,7 +373,7 @@ describe("job list: small card and announcements (AC-85, AC-87)", () => {
 
     expect(outside).toContain("Hallway");
     expect(outside).toMatch(/1 von 3 erledigt/);
-    expect(outside).toMatch(/Nächster:?\s*Dining room/);
+    expect(outside).toMatch(/Nächster:?\s*Kitchen/);
   });
 
   const liveRegions = (root: ParentNode): Element[] =>

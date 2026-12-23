@@ -291,13 +291,13 @@ describe("changing the order (AC-37)", () => {
     ]).not.toContain(undefined);
   });
 
-  it("AC-37: uses the changed order when cleaning starts", async () => {
+  it("AC-37: sends the segments ascending when cleaning starts, even after the order was changed", async () => {
     const hass = hassForRooms();
     const { root, card } = await mountCard(hass);
     await select(card, root, "Küche", "Flur", "Esszimmer");
     await click(card, moveButton(root, "Esszimmer", EARLIER));
     await click(card, startButton(root));
-    expect(lastParams(hass).segments).toEqual([ID.Küche, ID.Esszimmer, ID.Flur]);
+    expect(lastParams(hass).segments).toEqual([ID.Esszimmer, ID.Flur, ID.Küche]);
   });
 });
 
@@ -372,13 +372,13 @@ describe("start button (AC-38, AC-39)", () => {
     expect([data.entity_id, data.command]).toEqual(["vacuum.robert", "app_segment_clean"]);
   });
 
-  it("AC-38: sends the segment ids as numbers in selection order with repeat 1 by default", async () => {
+  it("AC-38: sends the segment ids as numbers in ascending order with repeat 1 by default", async () => {
     const hass = hassForRooms();
     const { root, card } = await mountCard(hass);
     await select(card, root, "Küche", "Esszimmer", "Flur");
     await click(card, startButton(root));
     expect(lastParams(hass)).toEqual({
-      segments: [ID.Küche, ID.Esszimmer, ID.Flur],
+      segments: [ID.Esszimmer, ID.Flur, ID.Küche],
       repeat: 1,
     });
   });

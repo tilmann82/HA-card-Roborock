@@ -427,7 +427,7 @@ describe("lock while the start call is pending (AC-125)", () => {
     await click(card, chip(root, "Esszimmer"));
     const data = sendCommandCalls(hass)[0]?.[2] as { params: { segments: number[] }[] };
     expect([data.params[0]?.segments, pressed(root).sort()]).toEqual([
-      [22, 19],
+      [19, 22],
       ["Flur", "Küche"],
     ]);
   });

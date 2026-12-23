@@ -116,9 +116,9 @@ describe("buildSegmentCleanCall (AC-38)", () => {
     ]);
   });
 
-  it("AC-38: sends the segment ids as numbers in the chosen order with the repeat count", () => {
+  it("AC-38: sends the segment ids as numbers in ascending order with the repeat count", () => {
     expect(buildSegmentCleanCall("vacuum.robert", [18, 16], 2).data.params).toEqual([
-      { segments: [18, 16], repeat: 2 },
+      { segments: [16, 18], repeat: 2 },
     ]);
   });
 

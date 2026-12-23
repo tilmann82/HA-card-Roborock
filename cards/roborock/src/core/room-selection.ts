@@ -1,3 +1,4 @@
+import { canonicalSegments } from "./job-codec";
 import type { Room } from "./rooms";
 
 /** Segment ids in the order the user chose them (AC-36, AC-37). */
@@ -85,7 +86,7 @@ export function buildSegmentCleanCall(
     data: {
       entity_id: entityId,
       command: "app_segment_clean",
-      params: [{ segments: [...selection], repeat }],
+      params: [{ segments: canonicalSegments(selection), repeat }],
     },
   };
 }

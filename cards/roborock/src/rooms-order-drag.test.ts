@@ -551,7 +551,7 @@ describe("dropping (AC-136)", () => {
     ]);
   });
 
-  it("AC-136: the next start uses the dragged order", async () => {
+  it("AC-136: the next start sends the segments ascending, regardless of the dragged order", async () => {
     const pending = deferred();
     const hass = hassForRooms({ sendCommand: () => pending.promise });
     const { root, card } = await mountCard(hass);
@@ -559,7 +559,7 @@ describe("dropping (AC-136)", () => {
     const handle = await dragThrough(card, root, "Küche", [240]);
     await drop(card, handle, 240);
     await click(card, startButton(root));
-    expect(lastParams(hass).segments).toEqual([ID.Flur, ID.Esszimmer, ID.Küche]);
+    expect(lastParams(hass).segments).toEqual([ID.Esszimmer, ID.Flur, ID.Küche]);
   });
 
   it("AC-136: never calls Home Assistant while dragging and dropping", async () => {
@@ -1204,11 +1204,11 @@ describe("locked while the start runs (AC-138, AC-124)", () => {
     expect([draggingRows(root).length, markers(root)]).toEqual([0, []]);
   });
 
-  it("AC-138: starts with the order from before the drag", async () => {
+  it("AC-138: starts with the selection from before the drag, segments ascending", async () => {
     const { hass, root, card } = await starting();
     await dragThrough(card, root, "Küche", [240]);
     await click(card, startButton(root));
-    expect(lastParams(hass).segments).toEqual([ID.Küche, ID.Flur, ID.Esszimmer]);
+    expect(lastParams(hass).segments).toEqual([ID.Esszimmer, ID.Flur, ID.Küche]);
   });
 
   it("AC-138: a release after the start began does not change the order", async () => {

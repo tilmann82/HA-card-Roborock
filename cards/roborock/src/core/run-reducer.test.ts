@@ -59,13 +59,13 @@ const view = (events: readonly RunEvent[]): RunView => selectRunView(play(events
 const statuses = (v: RunView): RowStatus[] => v.rows.map((row) => row.status);
 
 describe("run start and plan assignment (F-3, AC-78, AC-79)", () => {
-  it("AC-68: lists planned rooms in plan order with positions and open status", () => {
+  it("AC-68: lists planned rooms in room list order with positions and open status", () => {
     const v = view(begin({ segments: [19, 22, 16] }));
 
     expect(v.has_plan).toBe(true);
     expect(v.rows).toEqual([
-      { position: 1, segment_id: 19, name: "Hallway", status: "open" },
-      { position: 2, segment_id: 22, name: "Kitchen", status: "open" },
+      { position: 1, segment_id: 22, name: "Kitchen", status: "open" },
+      { position: 2, segment_id: 19, name: "Hallway", status: "open" },
       { position: 3, segment_id: 16, name: "Dining room", status: "open" },
     ]);
   });

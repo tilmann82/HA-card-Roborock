@@ -5,8 +5,13 @@ export interface Job {
   /** Start time in whole seconds since the epoch. */
   started_at: number;
   repeat: 1 | 2 | 3;
-  /** Segment ids in cleaning order. */
+  /** Segment ids as a set, canonically ascending (ADR 0006 addendum N-3). */
   segments: readonly number[];
+}
+
+/** The canonical form of a room set: ascending, without duplicates; the input stays untouched. */
+export function canonicalSegments(ids: readonly number[]): number[] {
+  return [...new Set(ids)].sort((a, b) => a - b);
 }
 
 export type LengthCheck =
@@ -36,7 +41,8 @@ export function encodeJob(job: Job): string | null {
     job.segments.length > 0 &&
     job.segments.every(isCount);
   if (!valid) return null;
-  return [VERSION, job.map_flag, job.started_at, job.repeat, job.segments.join(",")].join("|");
+  const ids = canonicalSegments(job.segments).join(",");
+  return [VERSION, job.map_flag, job.started_at, job.repeat, ids].join("|");
 }
 
 /** Strict parser: null for anything that is not a valid format 1 text; never throws. */
@@ -53,7 +59,12 @@ export function decodeJob(text: unknown): Job | null {
   const count = Number(repeat);
   const numbers = segments.map(Number);
   if (!isRepeat(count) || ![Number(flag), Number(time), ...numbers].every(isCount)) return null;
-  return { map_flag: Number(flag), started_at: Number(time), repeat: count, segments: numbers };
+  return {
+    map_flag: Number(flag),
+    started_at: Number(time),
+    repeat: count,
+    segments: canonicalSegments(numbers),
+  };
 }
 
 /** `min(max ?? 100, 255)`; a missing or unusable `max` counts as 100. */

@@ -180,11 +180,11 @@ function buildPlan(
   if (beforeStart !== null && beforeStart >= job.started_at - MAX_PLAN_LEAD_SECONDS) return null;
   if (cleaningStatusAt !== null && cleaningStatusAt >= job.started_at) return null;
   const rows: PlanRow[] = [];
-  for (const segment_id of job.segments) {
-    const room = helper.rooms.find((candidate) => candidate.id === segment_id);
-    if (!room) return null;
-    rows.push({ segment_id, name: room.name, status: "open" });
+  const wanted = new Set(job.segments);
+  for (const room of helper.rooms) {
+    if (wanted.delete(room.id)) rows.push({ segment_id: room.id, name: room.name, status: "open" });
   }
+  if (wanted.size > 0) return null;
   return rows.length > 0 ? rows : null;
 }
 
