@@ -26,9 +26,55 @@ entities: # optional: Rollen von Hand zuordnen
 - `entities`: optionale Überschreibungen je Rolle (`status`, `battery`, `error`, `progress`, `current_room`,
   `selected_map`, `map_image`, `cleaning_mode`, `mop_mode`, `mop_intensity`, `dock_error`, `dnd`). Ohne Angabe
   ordnet die Karte die Entitäten des Geräts automatisch zu (Hilfetext „automatisch“ im Editor).
-- `job_helper`: optionale `input_text.*`-Entität als Auftrags-Speicher.
+- `cleaning_mode_helper`: optionale `input_select.*`-Entität mit dem Standard-Reinigungsmodus (siehe v0.3).
+- `job_helper`: optionale `input_text.*`-Entität als Auftrags-Speicher (siehe v0.3).
 
 Der visuelle Editor bietet dieselben Felder; die Überschreibungen liegen im Aufklapper „Entitäten überschreiben“.
+
+## Funktionsumfang v0.3
+
+Zusätzlich zu v0.2: **Raumreinigung**.
+
+- Räume wählen und die Reihenfolge festlegen, per Tasten (nach oben/unten) oder per Drag & Drop mit
+  Einfügemarke. Pro Raum lassen sich Wiederholungen einstellen.
+- Auftragsliste mit Zuständen je Raum (offen / läuft / erledigt) und Gesamtstatus „Abgeschlossen“ oder
+  „Abgebrochen“.
+- Stopp-Dialog: Er erscheint nicht vor dem Abbruch, sondern wenn nach einem gestoppten Raumlauf (Zustand
+  `idle`, Plan vorhanden) „Start“ gedrückt wird. Auswahl: „Ganze Reinigung starten“ oder „Zum Dock“.
+- Zusammenklappbarer Einstellungsbereich für Modus und Wiederholungen.
+- Standardmodus über den Helfer `cleaning_mode_helper`: Die Karte liest und setzt ihn.
+- Geräteübergreifendes Teilen des Plans über den Helfer `job_helper`: Der Plan liegt als Text im Helfer,
+  sodass jedes Gerät denselben Auftrag zeigt.
+
+### Helfer einrichten
+
+Beide Helfer sind optional und werden unter _Einstellungen → Geräte & Dienste → Helfer_ angelegt.
+
+```yaml
+type: custom:roborock-card
+entity: vacuum.robert
+cleaning_mode_helper: input_select.roborock_modus
+job_helper: input_text.roborock_auftrag
+```
+
+1. `input_select` (`cleaning_mode_helper`) mit den Optionen des Selects „Reinigungsmodus“ deines Geräts,
+   beim Referenzgerät z. B. `vacuum`, `vac_and_mop`, `mop`, `custom`, `smart_mode`.
+2. `input_text` (`job_helper`) mit der maximalen Länge **255** Zeichen (Höchstwert in Home Assistant).
+3. Beim Referenzgerät wurde beobachtet, dass Nutzer ohne Administratorrechte die Helfer beschreiben können
+   (Dienste `input_select.select_option` und `input_text.set_value`); das ist keine allgemeine Zusicherung.
+   Sind die Dienste gesperrt, lässt sich der Plan dort nicht speichern.
+
+### Bekannte Grenzen
+
+- Den Fortschritt je Raum rekonstruiert die Karte aus dem Verlauf (History) und Live-Ereignissen. Dabei kann
+  ein Zeitversatz entstehen, etwa bei Lücken im Update-Strom; Zustände erscheinen dann etwas verzögert.
+- Lässt sich die Reihenfolge aus dem Verlauf nicht ermitteln, fällt die Karte auf „Reihenfolge nicht
+  bekannt“ zurück und zeigt die Räume ohne Reihenfolge.
+- Das Gerät springt am Laufende immer auf `vac_and_mop` zurück; die Karte setzt den Standardmodus vor
+  jedem Start.
+- Eine nach Laufende neu geladene Karte zeigt den abgeschlossenen Lauf nicht mehr.
+- Ein Start, während der Verlauf noch lädt (direkt nach dem Öffnen), startet nach einem gestoppten
+  Raumlauf ohne Dialog als Ganzreinigung.
 
 ## Funktionsumfang v0.2
 

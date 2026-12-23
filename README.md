@@ -14,6 +14,9 @@ Stop, Zum Dock).
 
 ## Funktionsumfang
 
+- **v0.3:** Raumreinigung: Räume wählen, Reihenfolge per Tasten und Drag & Drop, Wiederholungen,
+  Standardmodus- und Auftrags-Helfer (Plan geräteübergreifend teilen), Auftragsliste mit Zuständen,
+  Stopp-Dialog, zusammenklappbarer Einstellungsbereich.
 - **v0.2:** Kartenbild des Roboters mit Lade-, Leer- und Fehlerzustand, Kartenwahl bei mehreren Karten
   (während der Reinigung gesperrt), Anzeige des aktuellen Raums.
 - **v0.1:** Status mit Akku, Reinigungsfortschritt und Roboterfehler; Steuerung mit Start/Fortsetzen,

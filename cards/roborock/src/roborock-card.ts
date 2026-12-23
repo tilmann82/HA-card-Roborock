@@ -188,6 +188,8 @@ export class RoborockCard extends LitElement {
   private selection: RoomSelection = [];
   private repeat: RepeatCount = 1;
   private starting = false;
+  /** The service call of the control start is in flight (locks the room start, AC-127). */
+  private controlStartCalling = false;
   private startFailed = false;
   private startRun = 0;
   /** The start that wrote the job helper last; only it may empty the helper again. */
@@ -486,7 +488,12 @@ export class RoborockCard extends LitElement {
 
   /** A start waits for the cleaning mode or the job helper: both start buttons are locked (AC-113). */
   private get startLocked(): boolean {
-    return this.modeStart.pending !== null || this.jobWriting;
+    return (
+      this.modeStart.pending !== null ||
+      this.jobWriting ||
+      this.starting ||
+      (this.controlStartCalling && this.actionRunner.pending !== null)
+    );
   }
 
   private readonly onModeChange = (option: string): void => {
@@ -648,9 +655,7 @@ export class RoborockCard extends LitElement {
 
   /** No start waits for the mode, the job helper or an answer of the robot. */
   private idleForStart(): boolean {
-    return (
-      this.modeStart.pending === null && this.actionRunner.pending === null && !this.jobWriting
-    );
+    return !this.startLocked && this.actionRunner.pending === null;
   }
 
   /** Start with the default mode (AC-113, AC-116). */
@@ -658,9 +663,15 @@ export class RoborockCard extends LitElement {
     const { hass, _config: config } = this;
     if (!hass || !config || !this.idleForStart()) return;
     this.startWithDefaultMode("controls", () =>
-      this.actionRunner.trigger("start", this.vacuumState, () =>
-        callVacuumAction(hass, config.entity, "start"),
-      ),
+      this.actionRunner.trigger("start", this.vacuumState, async () => {
+        this.controlStartCalling = true;
+        try {
+          await callVacuumAction(hass, config.entity, "start");
+        } finally {
+          this.controlStartCalling = false;
+          this.requestUpdate();
+        }
+      }),
     );
   }
 
@@ -763,7 +774,7 @@ export class RoborockCard extends LitElement {
       !this.hass ||
       !this._config ||
       this.startingRooms ||
-      this.modeStart.pending !== null ||
+      this.startLocked ||
       this.selection.length === 0 ||
       startBlockReason(this.vacuumState) !== null
     ) {
