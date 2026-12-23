@@ -2,31 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deferred, withVacuumState } from "./controls-fixtures";
 import "./index";
 import { withSelectedMap } from "./map-select-fixtures";
-import {
-  hassForRooms,
-  keyedResponse,
-  SPIKE_MAPS,
-  SPIKE_ROOMS,
-  sendCommandCalls,
-} from "./rooms-fixtures";
+import { hassForRooms, keyedResponse, SPIKE_MAPS, sendCommandCalls } from "./rooms-fixtures";
 import { byRole, deepText, mountCard, openSettings, queryAllDeep, settle } from "./test-dom";
 
 /*
- * Review findings of increment 10 (AC-37 focus, AC-124, AC-125, AC-126, AC-36, AC-41, AC-117).
+ * Review findings of increment 10 (AC-124, AC-125, AC-126, AC-36, AC-41, AC-117).
  * DOM contract on top of rooms-selection-view.test.ts:
- * - Focus (Vorgabe 7.2): the focused element is read via the (nested) shadowRoot.activeElement. After a
- *   move the focus stays on the same move button of the same room, also when it becomes aria-disabled
- *   at the border. Deselecting a room while one of its move buttons has focus moves the focus to the
- *   chip of that room.
+ * - Focus: the focused element is read via the (nested) shadowRoot.activeElement; a tapped chip keeps it.
  * - Start lock (AC-124): the start button is aria-disabled="true" (not `disabled`) for cleaning,
  *   paused, returning, error, unavailable, unknown; free in docked and idle. Its aria-describedby
  *   points to an element whose text is the reason:
  *     de: running "Läuft bereits", unreachable "Roboter nicht erreichbar", error "Roboter meldet einen Fehler"
  *     en: running "Already running", unreachable "Robot unreachable", error "Robot reports an error"
  *   Without a reason the hint text is absent (no aria-describedby, or it points to an empty element).
- * - Pending start (AC-125): chips, move buttons, repeat radios and start are aria-disabled="true".
- * - Announcement (Vorgabe 7.2): `.room-order-group [role="status"]` reads "<Raum> ist jetzt Position n
- *   von m" / "<room> is now position n of m" after a move and is empty after any selection change.
+ * - Pending start (AC-125): chips, repeat radios and start are aria-disabled="true".
  */
 
 beforeEach(() => {
@@ -46,7 +35,6 @@ async function flush(card: CardRef): Promise<void> {
   await settle(card);
 }
 
-const SPIKE_NAMES = Object.values(SPIKE_ROOMS);
 const FAILURE_DE = /Raumreinigung konnte nicht gestartet werden/;
 
 const nameOf = (el: Element): string =>
@@ -63,18 +51,6 @@ const pressed = (root: ParentNode): string[] =>
   chipEls(root)
     .filter((c) => c.getAttribute("aria-pressed") === "true")
     .map((c) => (c.querySelector(".room-chip-name")?.textContent ?? "").trim());
-
-const orderItems = (root: ParentNode): Element[] => queryAllDeep(root, ".room-order li");
-const orderNames = (root: ParentNode): (string | undefined)[] =>
-  orderItems(root).map((li) => SPIKE_NAMES.find((n) => (li.textContent ?? "").includes(n)));
-const EARLIER = /nach vorn|earlier/i;
-const LATER = /nach hinten|later/i;
-const moveButton = (root: ParentNode, room: string, dir: RegExp): HTMLElement | undefined => {
-  const li = orderItems(root).find((item) => (item.textContent ?? "").includes(room));
-  return li && (byRole(li, "button").find((b) => dir.test(nameOf(b))) as HTMLElement | undefined);
-};
-const allMoveButtons = (root: ParentNode): Element[] =>
-  orderItems(root).flatMap((li) => byRole(li, "button"));
 
 const repeatGroup = (root: ParentNode) =>
   queryAllDeep(root, '[role="radiogroup"]').find((g) =>
@@ -138,62 +114,12 @@ async function focusAndClick(card: CardRef, el: HTMLElement | undefined): Promis
   await click(card, el);
 }
 
-describe("focus after reordering (AC-37, Vorgabe 7.2)", () => {
-  it("AC-37: keeps the focus on the move-later button of the moved room", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur", "Esszimmer");
-    await focusAndClick(card, moveButton(root, "Küche", LATER));
-    expect(activeElement(root)).toBe(moveButton(root, "Küche", LATER));
-  });
-
-  it("AC-37: keeps the focus on the move-earlier button of the moved room", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur", "Esszimmer");
-    await focusAndClick(card, moveButton(root, "Esszimmer", EARLIER));
-    expect(activeElement(root)).toBe(moveButton(root, "Esszimmer", EARLIER));
-  });
-
-  it("AC-37: keeps the focus on move-later when the room reaches the end and it becomes aria-disabled", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    await focusAndClick(card, moveButton(root, "Küche", LATER));
-    expect([
-      activeElement(root) === moveButton(root, "Küche", LATER),
-      ariaDisabled(moveButton(root, "Küche", LATER)),
-    ]).toEqual([true, "true"]);
-  });
-
-  it("AC-37: keeps the focus on move-earlier when the room reaches the start and it becomes aria-disabled", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    await focusAndClick(card, moveButton(root, "Flur", EARLIER));
-    expect([
-      activeElement(root) === moveButton(root, "Flur", EARLIER),
-      ariaDisabled(moveButton(root, "Flur", EARLIER)),
-    ]).toEqual([true, "true"]);
-  });
-
+describe("focus on the chip (AC-36)", () => {
   it("AC-36: keeps the focus on the chip when it is tapped to deselect the room", async () => {
     const { root, card } = await mountCard(hassForRooms());
     await select(card, root, "Küche");
     await focusAndClick(card, chip(root, "Küche"));
     expect(activeElement(root)).toBe(chip(root, "Küche"));
-  });
-
-  it("AC-37: moves the focus to the chip of a room that is deselected while its move button has focus", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    moveButton(root, "Flur", LATER)?.focus();
-    await click(card, chip(root, "Flur"));
-    expect(activeElement(root)).toBe(chip(root, "Flur"));
-  });
-
-  it("AC-37: leaves the focus alone when another room than the focused one is deselected", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    moveButton(root, "Flur", EARLIER)?.focus();
-    await click(card, chip(root, "Küche"));
-    expect(activeElement(root)).toBe(moveButton(root, "Flur", EARLIER));
   });
 });
 
@@ -221,12 +147,6 @@ describe("selection after a failed reload (AC-126)", () => {
     await click(card, reloadButton(root));
   }
 
-  it("AC-126: keeps the selection order when the reload ends with an error", async () => {
-    const mounted = await failedStartThenReload(() => Promise.reject(new Error("offline")));
-    await reloadAgain(mounted);
-    expect(orderNames(mounted.root)).toEqual(["Küche", "Esszimmer", "Flur"]);
-  });
-
   it("AC-126: keeps the pressed chips when the reload ends with an error", async () => {
     const mounted = await failedStartThenReload(() => Promise.reject(new Error("offline")));
     await reloadAgain(mounted);
@@ -237,14 +157,6 @@ describe("selection after a failed reload (AC-126)", () => {
     const mounted = await failedStartThenReload(() => Promise.reject(new Error("offline")));
     await reloadAgain(mounted);
     expect(checkedRepeat(mounted.root)).toEqual(["2"]);
-  });
-
-  it("AC-126: keeps the selection order when the reload runs into the 20 s limit", async () => {
-    const mounted = await failedStartThenReload(() => new Promise(() => {}));
-    await vi.advanceTimersByTimeAsync(20_000);
-    await settle(mounted.card);
-    await reloadAgain(mounted);
-    expect(orderNames(mounted.root)).toEqual(["Küche", "Esszimmer", "Flur"]);
   });
 
   it("AC-126: keeps the pressed chips when the reload runs into the 20 s limit", async () => {
@@ -297,14 +209,11 @@ describe("start lock by robot state (AC-124)", () => {
     expect(sendCommandCalls(hass)).toHaveLength(0);
   });
 
-  it.each(LOCKED)(
-    "AC-124: keeps selection, order and repeats when starting in %s",
-    async (state) => {
-      const { root, card } = await inState(state);
-      await click(card, startButton(root));
-      expect([orderNames(root), checkedRepeat(root)]).toEqual([["Küche", "Flur"], ["2"]]);
-    },
-  );
+  it.each(LOCKED)("AC-124: keeps selection and repeats when starting in %s", async (state) => {
+    const { root, card } = await inState(state);
+    await click(card, startButton(root));
+    expect([pressed(root).sort(), checkedRepeat(root)]).toEqual([["Flur", "Küche"], ["2"]]);
+  });
 
   it.each(LOCKED)("AC-124: names the German reason in %s", async (state, de) => {
     const { root } = await inState(state);
@@ -368,16 +277,6 @@ describe("lock while the start call is pending (AC-125)", () => {
     expect(chipEls(root).map((c) => ariaDisabled(c))).toEqual(chipEls(root).map(() => "true"));
   });
 
-  it("AC-125: marks every move button aria-disabled while the call is pending", async () => {
-    const { root } = await pendingStart();
-    expect(allMoveButtons(root).map((b) => ariaDisabled(b))).toEqual([
-      "true",
-      "true",
-      "true",
-      "true",
-    ]);
-  });
-
   it("AC-125: marks every repeat radio aria-disabled while the call is pending", async () => {
     const { root, card } = await pendingStart();
     await openSettings(card);
@@ -388,13 +287,7 @@ describe("lock while the start call is pending (AC-125)", () => {
     const { root, card } = await pendingStart();
     await click(card, chip(root, "Flur"));
     await click(card, chip(root, "Esszimmer"));
-    expect(orderNames(root)).toEqual(["Küche", "Flur"]);
-  });
-
-  it("AC-125: ignores move buttons while the call is pending", async () => {
-    const { root, card } = await pendingStart();
-    await click(card, moveButton(root, "Flur", EARLIER));
-    expect(orderNames(root)).toEqual(["Küche", "Flur"]);
+    expect(pressed(root).sort()).toEqual(["Flur", "Küche"]);
   });
 
   it("AC-125: ignores repeat changes while the call is pending", async () => {
@@ -438,14 +331,6 @@ describe("lock while the start call is pending (AC-125)", () => {
     await flush(card);
     await click(card, chip(root, "Esszimmer"));
     expect(pressed(root).sort()).toEqual(["Esszimmer", "Flur", "Küche"]);
-  });
-
-  it("AC-125: makes the move buttons operable again after the call failed", async () => {
-    const { root, card, pending } = await pendingStart();
-    pending.reject(new Error("invalid segment"));
-    await flush(card);
-    await click(card, moveButton(root, "Flur", EARLIER));
-    expect(orderNames(root)).toEqual(["Flur", "Küche"]);
   });
 
   it("AC-125: makes the repeats operable again after the call failed", async () => {
@@ -580,12 +465,6 @@ describe("failure message lifetime (AC-117, Vorgabe 7.5)", () => {
     expect(roomsText(root)).not.toMatch(FAILURE_DE);
   });
 
-  it("AC-117: removes the message when a room is moved", async () => {
-    const { root, card } = await failed();
-    await click(card, moveButton(root, "Esszimmer", EARLIER));
-    expect(roomsText(root)).not.toMatch(FAILURE_DE);
-  });
-
   it("AC-117: removes the message when the start is triggered again", async () => {
     const { root, card } = await failed();
     await click(card, startButton(root));
@@ -643,47 +522,5 @@ describe("repeat keyboard handling (AC-38, Vorgabe 7.3)", () => {
     const { root, card } = await focusedOn(2);
     await press(card, radio(root, 2), "a");
     expect(checkedRepeat(root)).toEqual(["2"]);
-  });
-});
-
-describe("position announcement (Vorgabe 7.2)", () => {
-  const statusOnly = (root: ParentNode): string => {
-    const region = queryAllDeep(root, '.room-order-group [role="status"]')[0];
-    return region ? deepText(region) : "<missing>";
-  };
-
-  it("AC-37: announces the new position in German after a move", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur", "Esszimmer");
-    await click(card, moveButton(root, "Küche", LATER));
-    expect(statusOnly(root)).toBe("Küche ist jetzt Position 2 von 3");
-  });
-
-  it("AC-37: announces the new position in English after a move", async () => {
-    const { root, card } = await mountCard(hassForRooms({ language: "en" }));
-    await select(card, root, "Küche", "Flur", "Esszimmer");
-    await click(card, moveButton(root, "Esszimmer", EARLIER));
-    expect(statusOnly(root)).toBe("Esszimmer is now position 2 of 3");
-  });
-
-  it("AC-37: announces nothing before the first move", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    expect(statusOnly(root)).toBe("");
-  });
-
-  it("AC-37: clears the announcement when the selection changes", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur", "Esszimmer");
-    await click(card, moveButton(root, "Küche", LATER));
-    await click(card, chip(root, "Esszimmer"));
-    expect(statusOnly(root)).toBe("");
-  });
-
-  it("AC-37: does not announce when a border button is activated without effect", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    await click(card, moveButton(root, "Küche", EARLIER));
-    expect(statusOnly(root)).toBe("");
   });
 });

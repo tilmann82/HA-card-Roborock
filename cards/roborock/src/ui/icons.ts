@@ -3,10 +3,6 @@ import { svg } from "lit";
 const icon = (path: string) =>
   svg`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d=${path} /></svg>`;
 
-/** Grid of 2 x 3 dots for the drag handle of the order list; own drawing, 20 px box. */
-export const dragHandleIcon = () =>
-  svg`<svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><g fill="currentColor"><circle cx="7" cy="4" r="1.6" /><circle cx="13" cy="4" r="1.6" /><circle cx="7" cy="10" r="1.6" /><circle cx="13" cy="10" r="1.6" /><circle cx="7" cy="16" r="1.6" /><circle cx="13" cy="16" r="1.6" /></g></svg>`;
-
 /** Material Design Icons "alert" (triangle with exclamation mark). */
 export const alertIcon = () => icon("M13 14h-2V9h2m0 9h-2v-2h2M1 21h22L12 2 1 21Z");
 
@@ -50,11 +46,7 @@ export const placeIcon = () =>
 export const spinnerIcon = () =>
   svg`<svg class="icon spinner" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3a9 9 0 1 0 9 9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg>`;
 
-/** Chevron pointing up ("move earlier"). */
-export const chevronUpIcon = () =>
-  svg`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
-
-/** Chevron pointing down ("move later"). */
+/** Chevron pointing down (settings disclosure, select field). */
 export const chevronDownIcon = () =>
   svg`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
 

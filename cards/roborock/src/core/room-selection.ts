@@ -1,12 +1,10 @@
 import { canonicalSegments } from "./job-codec";
 import type { Room } from "./rooms";
 
-/** Segment ids in the order the user chose them (AC-36, AC-37). */
+/** Chosen segment ids; the start sends them canonically (AC-36, AC-38). */
 export type RoomSelection = readonly number[];
 
 export type RepeatCount = 1 | 2 | 3;
-
-export type MoveDirection = "earlier" | "later";
 
 export interface SegmentCleanCall {
   domain: "vacuum";
@@ -42,31 +40,6 @@ export function startBlockReason(state: string | null | undefined): StartBlockRe
 /** Adds a room at the end, or removes it when it is already selected. */
 export function toggleRoom(selection: RoomSelection, id: number): number[] {
   return selection.includes(id) ? selection.filter((s) => s !== id) : [...selection, id];
-}
-
-/** Swaps a selected room with its neighbour; stays unchanged at the border or for an unselected room. */
-export function moveRoom(selection: RoomSelection, id: number, direction: MoveDirection): number[] {
-  const next = [...selection];
-  const from = next.indexOf(id);
-  const to = direction === "earlier" ? from - 1 : from + 1;
-  if (from < 0 || to < 0 || to >= next.length) return next;
-  [next[from], next[to]] = [next[to] as number, next[from] as number];
-  return next;
-}
-
-/** Moves a selected room so that it ends at `index` (clamped); an unselected id leaves a copy (AC-136). */
-export function moveRoomTo(selection: RoomSelection, id: number, index: number): number[] {
-  const next = [...selection];
-  const from = next.indexOf(id);
-  if (from < 0) return next;
-  next.splice(from, 1);
-  next.splice(Math.min(Math.max(index, 0), next.length), 0, id);
-  return next;
-}
-
-/** End index of the dragged entry `from`: the other entries whose centre lies above `y` (AC-135). */
-export function dropIndex(midpoints: readonly number[], from: number, y: number): number {
-  return midpoints.filter((centre, index) => index !== from && centre < y).length;
 }
 
 /** Drops segment ids that the room list no longer contains. */

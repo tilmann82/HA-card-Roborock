@@ -23,14 +23,7 @@ import {
 /*
  * DOM contract assumed by these tests (increment 10; the ui-designer may refine the look, not the
  * contract). Existing: `.rooms`, `.room-chip` (button, aria-pressed, `.room-chip-name`).
- * - Chip: a selected chip has aria-pressed="true", shows its 1-based position in `.room-chip-badge`
- *   (empty/absent when not selected) and its accessible name (aria-label, else text) contains it.
- * - Order list: below the chips `.room-order` (ol) with one li per selected room in selection order;
- *   the li text contains the room name. Each li has two buttons whose aria-label contains the room
- *   name: de "<Raum> nach vorn" / "<Raum> nach hinten", en "Move <room> earlier" / "Move <room>
- *   later" (matched by /nach vorn|earlier/i and /nach hinten|later/i). The first entry's "earlier" and
- *   the last entry's "later" button are disabled or aria-disabled="true". The list is absent or has
- *   no li without a selection.
+ * - Chip: a selected chip has aria-pressed="true" (check mark and set behaviour: rooms-set-selection.test.ts).
  * - Repeats: an element with role="radiogroup" named /Wiederholungen|Repetitions/i holds three
  *   role="radio" elements with the texts "1", "2", "3" and aria-checked; "1" is checked by default.
  * - Start: a button named /Räume reinigen|Clean rooms/i; disabled or aria-disabled="true" without
@@ -40,7 +33,7 @@ import {
  *   be started") appears inside `.rooms` in a live region (role alert/status or aria-live); there are
  *   no more than one additional role="alert" and the selection stays. The "Neu laden"/"Reload" button
  *   is offered next to the chips.
- * - After a reload of the rooms, selected ids that no longer exist are removed (order of the rest kept).
+ * - After a reload of the rooms, selected ids that no longer exist are removed.
  */
 
 beforeEach(() => {
@@ -79,18 +72,6 @@ const pressed = (root: ParentNode): string[] =>
   chipEls(root)
     .filter((c) => c.getAttribute("aria-pressed") === "true")
     .map((c) => (c.querySelector(".room-chip-name")?.textContent ?? "").trim());
-const badge = (root: ParentNode, name: string): string =>
-  (chip(root, name)?.querySelector(".room-chip-badge")?.textContent ?? "").trim();
-
-const orderItems = (root: ParentNode): Element[] => queryAllDeep(root, ".room-order li");
-const orderNames = (root: ParentNode): (string | undefined)[] =>
-  orderItems(root).map((li) => SPIKE_NAMES.find((n) => (li.textContent ?? "").includes(n)));
-const moveButton = (root: ParentNode, room: string, dir: RegExp): HTMLElement | undefined => {
-  const li = orderItems(root).find((item) => (item.textContent ?? "").includes(room));
-  return li && (byRole(li, "button").find((b) => dir.test(nameOf(b))) as HTMLElement | undefined);
-};
-const EARLIER = /nach vorn|earlier/i;
-const LATER = /nach hinten|later/i;
 
 const repeatGroup = (root: ParentNode) =>
   queryAllDeep(root, '[role="radiogroup"]').find((g) =>
@@ -162,38 +143,6 @@ describe("selecting rooms (AC-36)", () => {
     expect(pressed(root).sort()).toEqual(["Esszimmer", "Flur"]);
   });
 
-  it("AC-36: shows the selection position as a number on each selected chip", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur", "Esszimmer");
-    expect([badge(root, "Küche"), badge(root, "Flur"), badge(root, "Esszimmer")]).toEqual([
-      "1",
-      "2",
-      "3",
-    ]);
-  });
-
-  it("AC-36: shows no number on a chip that is not selected", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche");
-    expect(badge(root, "Flur")).toBe("");
-  });
-
-  it("AC-36: renumbers the remaining chips when a room is deselected", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur", "Esszimmer", "Flur");
-    expect([badge(root, "Küche"), badge(root, "Esszimmer")]).toEqual(["1", "2"]);
-  });
-
-  it("AC-36: exposes the position to screen readers in the accessible name of the chip", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    const element = chip(root, "Flur");
-    expect([
-      nameOf(element as Element).includes("Flur"),
-      /2/.test(nameOf(element as Element)),
-    ]).toEqual([true, true]);
-  });
-
   it("AC-36: keeps the chips operable as buttons for keyboard users", async () => {
     const { root } = await mountCard(hassForRooms());
     const first = chip(root, "Esszimmer");
@@ -211,93 +160,6 @@ describe("selecting rooms (AC-36)", () => {
     img?.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 10, clientY: 10 }));
     await flush(card);
     expect(pressed(root)).toEqual(["Küche"]);
-  });
-});
-
-describe("changing the order (AC-37)", () => {
-  it("AC-37: lists the selected rooms in selection order", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur", "Esszimmer");
-    expect(orderNames(root)).toEqual(["Küche", "Flur", "Esszimmer"]);
-  });
-
-  it("AC-37: shows no order entries without a selection", async () => {
-    const { root } = await mountCard(hassForRooms());
-    expect(orderItems(root)).toHaveLength(0);
-  });
-
-  it("AC-37: moves a room earlier with its move-earlier button", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur", "Esszimmer");
-    await click(card, moveButton(root, "Esszimmer", EARLIER));
-    expect(orderNames(root)).toEqual(["Küche", "Esszimmer", "Flur"]);
-  });
-
-  it("AC-37: moves a room later with its move-later button", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur", "Esszimmer");
-    await click(card, moveButton(root, "Küche", LATER));
-    expect(orderNames(root)).toEqual(["Flur", "Küche", "Esszimmer"]);
-  });
-
-  it("AC-37: shows the new order in the numbers of the chips", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    await click(card, moveButton(root, "Flur", EARLIER));
-    expect([badge(root, "Flur"), badge(root, "Küche")]).toEqual(["1", "2"]);
-  });
-
-  it("AC-37: disables move-earlier for the first entry", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    expect(isDisabled(moveButton(root, "Küche", EARLIER))).toBe(true);
-  });
-
-  it("AC-37: disables move-later for the last entry", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    expect(isDisabled(moveButton(root, "Flur", LATER))).toBe(true);
-  });
-
-  it("AC-37: keeps the order when the disabled move-earlier button of the first entry is activated", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    await click(card, moveButton(root, "Küche", EARLIER));
-    expect(orderNames(root)).toEqual(["Küche", "Flur"]);
-  });
-
-  it("AC-37: names each move button after its room for screen readers", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    const names = [moveButton(root, "Flur", EARLIER), moveButton(root, "Flur", LATER)].map((b) =>
-      nameOf(b as Element),
-    );
-    expect(names.map((n) => n.includes("Flur"))).toEqual([true, true]);
-  });
-
-  it("AC-37: offers the move buttons as native buttons reachable by keyboard", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Flur");
-    const button = moveButton(root, "Flur", EARLIER);
-    expect([button?.tagName, button?.getAttribute("tabindex")]).toEqual(["BUTTON", null]);
-  });
-
-  it("AC-37: names the move buttons in English", async () => {
-    const { root, card } = await mountCard(hassForRooms({ language: "en" }));
-    await select(card, root, "Küche", "Flur");
-    expect([
-      moveButton(root, "Flur", /earlier/i),
-      moveButton(root, "Flur", /later/i),
-    ]).not.toContain(undefined);
-  });
-
-  it("AC-37: sends the segments ascending when cleaning starts, even after the order was changed", async () => {
-    const hass = hassForRooms();
-    const { root, card } = await mountCard(hass);
-    await select(card, root, "Küche", "Flur", "Esszimmer");
-    await click(card, moveButton(root, "Esszimmer", EARLIER));
-    await click(card, startButton(root));
-    expect(lastParams(hass).segments).toEqual([ID.Esszimmer, ID.Flur, ID.Küche]);
   });
 });
 
@@ -435,11 +297,6 @@ describe("after a successful start (AC-41)", () => {
     expect(pressed(root)).toEqual([]);
   });
 
-  it("AC-41: removes the order entries after the reset", async () => {
-    const { root } = await started();
-    expect(orderItems(root)).toHaveLength(0);
-  });
-
   it("AC-41: disables the start button again after the reset", async () => {
     const { root } = await started();
     expect(isDisabled(startButton(root))).toBe(true);
@@ -483,11 +340,6 @@ describe("failed start (AC-41, AC-117)", () => {
   it("AC-117: keeps the selection when the call fails", async () => {
     const { root } = await failedStart();
     expect(pressed(root).sort()).toEqual(["Esszimmer", "Küche"]);
-  });
-
-  it("AC-117: keeps the selection order when the call fails", async () => {
-    const { root } = await failedStart();
-    expect(orderNames(root)).toEqual(["Küche", "Esszimmer"]);
   });
 
   it("AC-117: keeps the chosen repeats when the call fails", async () => {
@@ -579,14 +431,9 @@ describe("selection after reloading the rooms (AC-40)", () => {
     expect(pressed(root).sort()).toEqual(["Esszimmer", "Flur"]);
   });
 
-  it("AC-40: keeps the order of the remaining rooms after a reload", async () => {
-    const { root } = await reloadedWith({ "16": "Esszimmer", "19": "Flur" });
-    expect(orderNames(root)).toEqual(["Esszimmer", "Flur"]);
-  });
-
   it("AC-40: keeps the whole selection when all rooms still exist after a reload", async () => {
     const { root } = await reloadedWith(SPIKE_ROOMS);
-    expect(orderNames(root)).toEqual(["Küche", "Esszimmer", "Flur"]);
+    expect(pressed(root).sort()).toEqual(["Esszimmer", "Flur", "Küche"]);
   });
 
   it("AC-40: starts with the remaining segment ids only after a reload", async () => {
@@ -614,7 +461,7 @@ describe("map change (AC-40)", () => {
     await select(card, root, "Küche");
     await update(withSelectedMap(hass, "Map 1"));
     await flush(card);
-    expect(orderItems(root)).toHaveLength(0);
+    expect(pressed(root)).toEqual([]);
   });
 
   it("AC-40: does not bring the old selection back when returning to the first map", async () => {

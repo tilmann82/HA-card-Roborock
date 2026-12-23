@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSegmentCleanCall,
-  moveRoom,
   retainExisting,
   startBlockReason,
   toggleRoom,
@@ -55,34 +54,6 @@ describe("toggleRoom (AC-36)", () => {
 
   it("AC-36: treats segment id 0 as a regular room", () => {
     expect(toggleRoom([], 0)).toEqual([0]);
-  });
-});
-
-describe("moveRoom (AC-37)", () => {
-  it("AC-37: moves a room one position earlier", () => {
-    expect(moveRoom([16, 17, 18], 18, "earlier")).toEqual([16, 18, 17]);
-  });
-
-  it("AC-37: moves a room one position later", () => {
-    expect(moveRoom([16, 17, 18], 16, "later")).toEqual([17, 16, 18]);
-  });
-
-  it("AC-37: leaves the first room in place when it is moved earlier", () => {
-    expect(moveRoom([16, 17, 18], 16, "earlier")).toEqual([16, 17, 18]);
-  });
-
-  it("AC-37: leaves the last room in place when it is moved later", () => {
-    expect(moveRoom([16, 17, 18], 18, "later")).toEqual([16, 17, 18]);
-  });
-
-  it("AC-37: ignores a room that is not selected", () => {
-    expect(moveRoom([16, 17], 22, "earlier")).toEqual([16, 17]);
-  });
-
-  it("AC-37: does not change the selection it was given", () => {
-    const selection = [16, 17, 18];
-    moveRoom(selection, 18, "earlier");
-    expect(selection).toEqual([16, 17, 18]);
   });
 });
 

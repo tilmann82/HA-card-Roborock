@@ -702,24 +702,23 @@ export const statusViewStyles = css`
     }
   }
 
-  .room-chip-badge {
+  .room-chip-check {
     display: inline-flex;
     flex: none;
     align-items: center;
+    align-self: center;
     justify-content: center;
-    box-sizing: border-box;
-    inline-size: 22px;
-    block-size: 22px;
-    border-radius: 50%;
-    background: var(--rc-accent);
-    color: var(--rc-on-accent);
-    font-size: 13px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    animation: badge-in 150ms ease-out;
+    inline-size: 18px;
+    block-size: 18px;
+    animation: check-in 150ms ease-out;
   }
 
-  @keyframes badge-in {
+  .room-chip-check .icon {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+
+  @keyframes check-in {
     from {
       opacity: 0;
       transform: scale(0.6);
@@ -729,169 +728,6 @@ export const statusViewStyles = css`
   .rooms-count {
     color: var(--secondary-text-color, #5c5c60);
     font-size: 15px;
-  }
-
-  .room-order-title {
-    margin: 4px 0 8px;
-    color: var(--secondary-text-color, #5c5c60);
-    font-size: 13px;
-    font-weight: 600;
-  }
-
-  .room-order {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    counter-reset: room-position;
-    border-radius: 14px;
-    background: var(--rc-track);
-  }
-
-  .room-order li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    box-sizing: border-box;
-    min-block-size: 52px;
-    padding-inline: 16px 4px;
-    counter-increment: room-position;
-  }
-
-  .room-order li + li {
-    border-block-start: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
-  }
-
-  .room-order li::before {
-    content: counter(room-position) / "";
-    inline-size: 22px;
-    /* The plain secondary color reaches only 4.3:1 on the tinted list in the HA light theme. */
-    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
-    font-size: 15px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .room-order-name {
-    flex: 1;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-    font-size: 16px;
-    font-weight: 500;
-  }
-
-  .room-order button {
-    flex: none;
-    box-sizing: border-box;
-    inline-size: 44px;
-    min-block-size: 44px;
-    padding: 0;
-    border-radius: 22px;
-    background: transparent;
-    color: var(--rc-accent);
-  }
-
-  .room-order button[aria-disabled="true"] {
-    color: var(--secondary-text-color, #5c5c60);
-    opacity: 0.4;
-    cursor: default;
-  }
-
-  .room-order-wrap {
-    position: relative;
-  }
-
-  /* Drag handle: the only element that blocks touch scrolling; it sits in front of the position number. */
-  .room-order [data-drag-handle] {
-    order: -1;
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    width: 44px;
-    min-height: 44px;
-    margin-inline-start: -12px;
-    border-radius: 50%;
-    color: color-mix(in srgb, var(--secondary-text-color, currentcolor) 60%, var(--primary-text-color, currentcolor));
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-  }
-
-  .room-order [data-drag-handle]:active,
-  .room-order li[data-dragging] [data-drag-handle] {
-    cursor: grabbing;
-  }
-
-  .room-order [data-drag-handle] .icon {
-    inline-size: 20px;
-    block-size: 20px;
-  }
-
-  @media (hover: hover) {
-    .room-order [data-drag-handle]:hover:not([data-disabled="true"]) {
-      background: var(--rc-track);
-    }
-  }
-
-  .room-order [data-drag-handle][data-disabled="true"] {
-    opacity: 0.4;
-    cursor: default;
-    touch-action: auto;
-  }
-
-  /* The lifted row follows the pointer through an inline transform that is never animated. */
-  .room-order li[data-dragging] {
-    position: relative;
-    z-index: 1;
-    border-radius: 12px;
-    border-block-start-color: transparent;
-    background: color-mix(in srgb, var(--primary-text-color, currentcolor) 6%, var(--card-background-color, Canvas));
-    box-shadow:
-      0 4px 14px color-mix(in srgb, var(--primary-text-color, currentcolor) 20%, transparent),
-      0 0 0 1px var(--divider-color, currentcolor);
-    transition: box-shadow 150ms ease, background-color 150ms ease;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-
-  /* The divider below the lifted row goes away as well (spec 33.2). */
-  .room-order li[data-dragging] + li {
-    border-block-start-color: transparent;
-  }
-
-  /* The row glides back from where it was released (FLIP); the card removes the attribute after ~220 ms. */
-  .room-order li[data-settling] {
-    position: relative;
-    z-index: 1;
-    transition: transform 180ms cubic-bezier(0.32, 0.72, 0, 1);
-  }
-
-  .room-order-wrap [data-drop-marker] {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline: 8px;
-    block-size: 3px;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--primary-color, currentcolor) 65%, var(--primary-text-color, currentcolor));
-    pointer-events: none;
-    /* Above the lifted row (z-index 1), so the marker stays visible when the row hovers over its target. */
-    z-index: 2;
-    transform: translateY(var(--rc-drop-y, 0px));
-    transition: transform 120ms cubic-bezier(0.32, 0.72, 0, 1);
-  }
-
-  .room-order-wrap [data-drop-marker]::before {
-    content: "";
-    position: absolute;
-    inset-block-start: -2.5px;
-    inset-inline-start: 0;
-    inline-size: 8px;
-    block-size: 8px;
-    border-radius: 50%;
-    background: inherit;
   }
 
   /* Groups sit 16 px apart: the grid gap is 12 px, plus 4 px here. */
@@ -1870,7 +1706,7 @@ export const statusViewStyles = css`
       transform: none;
     }
 
-    .room-chip-badge {
+    .room-chip-check {
       animation: none;
     }
 
@@ -1894,12 +1730,6 @@ export const statusViewStyles = css`
 
     .job-row,
     .job-row-status .icon {
-      transition: none;
-    }
-
-    .room-order li[data-dragging],
-    .room-order li[data-settling],
-    .room-order-wrap [data-drop-marker] {
       transition: none;
     }
 
@@ -1958,26 +1788,9 @@ export const statusViewStyles = css`
       border: 1px solid var(--primary-text-color, #1c1c1e);
     }
 
-    .room-order,
     .rooms-settings {
       border: 1px solid var(--primary-text-color, #1c1c1e);
       background: none;
-    }
-
-    .room-order-wrap [data-drop-marker] {
-      block-size: 4px;
-    }
-
-    .room-order-wrap [data-drop-marker]::before {
-      inset-block-start: -2px;
-    }
-
-    .room-order [data-drag-handle] {
-      color: var(--primary-text-color, currentcolor);
-    }
-
-    .room-order li[data-dragging] {
-      box-shadow: 0 0 0 2px var(--primary-text-color, currentcolor);
     }
 
     .rooms-settings-body {
@@ -2097,7 +1910,6 @@ export const statusViewStyles = css`
 
     button.room-chip,
     .rooms-empty,
-    .room-order,
     .rooms-settings,
     .room-repeat-group {
       border: 1px solid CanvasText;
@@ -2123,40 +1935,19 @@ export const statusViewStyles = css`
       border: 3px solid Highlight;
     }
 
+    .room-chip-check {
+      color: Highlight;
+    }
+
     /* System color pairs only; without the opt-out the browser paints a Canvas backplate behind the digit. */
-    .room-chip-badge,
     .room-repeat-group button[aria-checked="true"] {
       forced-color-adjust: none;
       background: Highlight;
       color: HighlightText;
     }
 
-    .room-order li + li {
-      border-color: GrayText;
-    }
-
-    .room-order-wrap [data-drop-marker] {
-      forced-color-adjust: none;
-      background: Highlight;
-    }
-
-    .room-order li[data-dragging] {
-      background: Canvas;
-      outline: 2px solid Highlight;
-      box-shadow: none;
-    }
-
-    .room-order [data-drag-handle] {
-      color: ButtonText;
-    }
-
-    .room-order [data-drag-handle][data-disabled="true"] {
-      color: GrayText;
-    }
-
     /* The unavailable look (muted tint) is dropped in forced colors: GrayText keeps it recognizable. */
-    button.room-start[aria-disabled="true"]:not([aria-busy="true"]),
-    .room-order button[aria-disabled="true"] {
+    button.room-start[aria-disabled="true"]:not([aria-busy="true"]) {
       color: GrayText;
       border-color: GrayText;
     }

@@ -1,27 +1,13 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { live } from "lit/directives/live.js";
-import { repeat } from "lit/directives/repeat.js";
 import type { ModePicker } from "../core/default-mode";
-import type {
-  MoveDirection,
-  RepeatCount,
-  RoomSelection,
-  StartBlockReason,
-} from "../core/room-selection";
+import type { RepeatCount, RoomSelection, StartBlockReason } from "../core/room-selection";
 import type { Room, RoomListModel } from "../core/rooms";
 import { buildSettingsSummary } from "../core/settings-summary";
 import { fill, type Translate } from "../i18n";
 import type { SettingsDisclosureView } from "../settings-disclosure";
-import {
-  alertIcon,
-  chevronDownIcon,
-  chevronUpIcon,
-  dragHandleIcon,
-  infoIcon,
-  spinnerIcon,
-} from "./icons";
-import type { OrderDragView } from "./order-drag";
+import { alertIcon, checkIcon, chevronDownIcon, infoIcon, spinnerIcon } from "./icons";
 
 /** The default mode picker (AC-121). */
 export interface ModePickerView {
@@ -44,7 +30,7 @@ export interface RoomsViewState {
   announceError: boolean;
   /** Unique per card instance; links the region to its heading. */
   idBase: string;
-  /** Chosen segment ids in cleaning order (AC-36, AC-37). */
+  /** Chosen segment ids, a set (AC-36). */
   selection: RoomSelection;
   repeat: RepeatCount;
   /** Why the robot state locks the start (AC-124); null = the robot can take the command. */
@@ -55,10 +41,6 @@ export interface RoomsViewState {
   startLocked: boolean;
   /** The last start call failed (AC-117). */
   startFailed: boolean;
-  /** Hidden status text, e.g. the new position after a move. */
-  announcement: string;
-  /** The running or just ended drag of an entry of the order list. */
-  drag: OrderDragView;
   /** The default mode picker; its picker kind is `hidden` without a configured helper. */
   mode: ModePickerView;
   /** A hint on the last start (default mode AC-114, sharing the job AC-64/AC-66), already translated. */
@@ -70,9 +52,6 @@ export interface RoomsViewState {
 export interface RoomsViewHandlers {
   onReload: () => void;
   onToggle: (id: number) => void;
-  onMove: (id: number, direction: MoveDirection) => void;
-  /** Pointer down on the drag handle of a room (AC-134, AC-135). */
-  onDragStart: (event: PointerEvent, id: number) => void;
   onRepeat: (repeat: RepeatCount) => void;
   onStart: () => void;
   onModeChange: (option: string) => void;
@@ -82,21 +61,17 @@ export interface RoomsViewHandlers {
 const SKELETON_WIDTHS = ["w72", "w96", "w84"] as const;
 const REPEATS: readonly RepeatCount[] = [1, 2, 3];
 
-const chips = (state: RoomsViewState, t: Translate, onToggle: (id: number) => void) =>
+const chips = (state: RoomsViewState, onToggle: (id: number) => void) =>
   state.rooms.map((room) => {
-    const position = state.selection.indexOf(room.id) + 1;
-    const selected = position > 0;
+    const selected = state.selection.includes(room.id);
     return html`<button
       type="button"
       class="room-chip"
       data-room=${room.id}
       aria-pressed=${selected ? "true" : "false"}
       aria-disabled=${ifDefined(state.starting ? "true" : undefined)}
-      aria-label=${ifDefined(
-        selected ? fill(t("rooms_chip_position"), { name: room.name, n: position }) : undefined,
-      )}
       @click=${() => onToggle(room.id)}
-    >${selected ? html`<span class="room-chip-badge" aria-hidden="true">${position}</span>` : nothing}<span class="room-chip-name">${room.name}</span></button>`;
+    >${selected ? html`<span class="room-chip-check" aria-hidden="true">${checkIcon()}</span>` : nothing}<span class="room-chip-name">${room.name}</span></button>`;
   });
 
 const skeletons = () =>
@@ -125,64 +100,6 @@ function emptyBlock(
     <p class="rooms-empty-title">${infoIcon()}<span>${t(`rooms_${kind}_title`)}</span></p>
     <p class="rooms-empty-hint">${t(`rooms_${kind}_hint`)}</p>
     ${reloadButton(reloading, t, onReload)}
-  </div>`;
-}
-
-function orderList(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {
-  const { onMove, onDragStart } = handlers;
-  const { drag } = state;
-  const entries = state.selection.flatMap((id) => {
-    const room = state.rooms.find((candidate) => candidate.id === id);
-    return room ? [room] : [];
-  });
-  const draggable = entries.length >= 2;
-  const handle = (room: Room) =>
-    draggable
-      ? html`<span
-          data-drag-handle
-          aria-hidden="true"
-          data-disabled=${ifDefined(state.starting ? "true" : undefined)}
-          @pointerdown=${(event: PointerEvent) => onDragStart(event, room.id)}
-        >${dragHandleIcon()}</span>`
-      : nothing;
-  const moveButton = (room: Room, direction: MoveDirection, atBorder: boolean) => html`<button
-    type="button"
-    aria-label=${fill(t(direction === "earlier" ? "rooms_move_earlier" : "rooms_move_later"), { name: room.name })}
-    data-room=${room.id}
-    data-move=${direction}
-    aria-disabled=${ifDefined(atBorder || state.starting ? "true" : undefined)}
-    @click=${() => onMove(room.id, direction)}
-  >${direction === "earlier" ? chevronUpIcon() : chevronDownIcon()}</button>`;
-  return html`<div class="room-order-group">
-    <p class="room-order-title">${t("rooms_order_title")}</p>
-    <div class="room-order-wrap">
-      <ol class="room-order" role="list" aria-label=${t("rooms_order_title")}>
-        ${repeat(
-          entries,
-          (room) => room.id,
-          (room, index) => html`<li
-            data-dragging=${ifDefined(drag.draggingId === room.id ? "true" : undefined)}
-            data-settling=${ifDefined(drag.settlingId === room.id && drag.draggingId === null ? "true" : undefined)}
-            style=${ifDefined(drag.draggingId === room.id ? `transform: translateY(${drag.offset}px)` : undefined)}
-          >
-            ${handle(room)}
-            <span class="room-order-name">${room.name}</span>
-            ${moveButton(room, "earlier", index === 0)}
-            ${moveButton(room, "later", index === entries.length - 1)}
-          </li>`,
-        )}
-      </ol>
-      ${
-        drag.marker
-          ? html`<div
-              data-drop-marker=${drag.marker.index}
-              aria-hidden="true"
-              style="--rc-drop-y: ${drag.marker.y}px"
-            ></div>`
-          : nothing
-      }
-    </div>
-    <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">${state.announcement}</div>
   </div>`;
 }
 
@@ -358,8 +275,7 @@ function settingsArea(state: RoomsViewState, t: Translate, handlers: RoomsViewHa
 }
 
 function selectionPanel(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {
-  return html`${state.selection.length > 0 ? orderList(state, t, handlers) : nothing}
-    ${settingsArea(state, t, handlers)}
+  return html`${settingsArea(state, t, handlers)}
     ${startButton(state, t, handlers.onStart)}
     ${startError(state, t, handlers.onReload)}
     ${modeNotice(state, t)}`;
@@ -371,7 +287,7 @@ function body(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) 
     case "error":
       return emptyBlock(state.shown, state.reloading, t, handlers.onReload);
     case "rooms":
-      return html`<div class="rooms-chips" role="group" aria-label=${t("rooms_title")}>${chips(state, t, handlers.onToggle)}</div>
+      return html`<div class="rooms-chips" role="group" aria-label=${t("rooms_title")}>${chips(state, handlers.onToggle)}</div>
         ${selectionPanel(state, t, handlers)}`;
     case "loading":
       return html`<div class="rooms-chips" role="group" aria-label=${t("rooms_title")}>${skeletons()}</div>`;

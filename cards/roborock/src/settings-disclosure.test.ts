@@ -15,7 +15,7 @@ import { deepText, filledAlerts, mountCard, openSettings, queryAllDeep, settle }
  * DOM contract assumed by these tests (increment 10c; AC-128 to AC-133; the ui-designer may refine
  * the look, not the contract). Everything lives inside the room area `.rooms`:
  * - `.rooms-settings`: the disclosure; exists only while rooms are shown (AC-34: not in the empty or
- *   error state). Between the order list and the start button `.room-start` in document order.
+ *   error state). Between the chips and the start button `.room-start` in document order.
  * - `.rooms-settings-toggle`: native `<button type="button">` with aria-expanded="true|false" and
  *   aria-controls = id of `.rooms-settings-panel`. Its text (and accessible name, no aria-label that
  *   hides it) holds "Einstellungen"/"Settings" plus the summary; the summary is also wrapped in
@@ -24,7 +24,7 @@ import { deepText, filledAlerts, mountCard, openSettings, queryAllDeep, settle }
  * - `.rooms-settings-panel`: closed = `hidden` AND `inert` attributes, open = neither. Holds the
  *   repeat radiogroup (`.room-repeats`) and the mode picker (`.rooms-mode` with its select,
  *   `.rooms-mode-warning`, `.rooms-mode-empty`, `.rooms-mode-error`). It stays in the DOM when closed.
- * - OUTSIDE the panel (visible while closed, AC-128): chips, `.room-order`, `.room-start`, the
+ * - OUTSIDE the panel (visible while closed, AC-128): chips, `.room-start`, the
  *   `.room-error` alert (AC-114/117), `.room-start-hint` (AC-124) and `.rooms-mode-notice` (AC-115).
  * - Storage (AC-133): `localStorage["roborock-card:settings-open:<entity_id>"]` is "1" (open) or "0";
  *   read when the card is shown, written only when the user toggles, never while rendering.
@@ -213,25 +213,16 @@ describe("area is closed by default (AC-128)", () => {
     expect([insidePanel(m.root, el), isConcealed(el)]).toEqual([false, false]);
   });
 
-  it("AC-128: keeps the order list outside the panel and visible", async () => {
+  it("AC-128: places the area between the chips and the start button", async () => {
     installStorage();
     const m = await mountMode();
     await press(m, chip(m.root, "Küche"));
-    const list = queryAllDeep(m.root, ".rooms .room-order")[0];
-    expect([insidePanel(m.root, list), isConcealed(list)]).toEqual([false, false]);
-  });
-
-  it("AC-128: places the area between the order list and the start button", async () => {
-    installStorage();
-    const m = await mountMode();
-    await press(m, chip(m.root, "Küche"));
-    const order = ["room-order", "rooms-settings-toggle", "room-start"].map(
-      (cls) => queryAllDeep(m.root, `.rooms .${cls}`)[0],
-    );
     const all = queryAllDeep(m.root, ".rooms *");
-    const positions = order.map((el) => (el ? all.indexOf(el) : -1));
-    const [list = -1, header = -1, start = -1] = positions;
-    expect([list >= 0, list < header, header < start]).toEqual([true, true, true]);
+    const at = (el: Element | undefined) => (el ? all.indexOf(el) : -1);
+    const lastChip = at(queryAllDeep(m.root, ".rooms .room-chip").at(-1));
+    const header = at(queryAllDeep(m.root, ".rooms .rooms-settings-toggle")[0]);
+    const start = at(queryAllDeep(m.root, ".rooms .room-start")[0]);
+    expect([lastChip >= 0, lastChip < header, header < start]).toEqual([true, true, true]);
   });
 
   it("AC-128: shows the area without a picker when no helper is configured", async () => {

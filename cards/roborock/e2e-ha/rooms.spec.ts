@@ -181,7 +181,6 @@ async function open(
 const chip = (card: Card, name: string) => card.locator(".room-chip", { hasText: name });
 const settingsToggle = (card: Card) => card.locator(".rooms-settings-toggle");
 const startRooms = (card: Card) => card.locator(".room-start");
-const orderNames = (card: Card) => card.locator(".room-order .room-order-name");
 
 async function lastCommand(ha: Ha): Promise<Record<string, unknown> | null> {
   return (await stateOf(ha, VACUUM)).attributes.last_command as Record<string, unknown> | null;
@@ -224,7 +223,7 @@ test("AC-133 settings: a closed settings area stays closed after reloading the p
   await expect(settingsToggle(reloaded)).toHaveAttribute("aria-expanded", "false");
 });
 
-// AC-33, AC-36, AC-37: rooms from get_maps, choosing, order by keys.
+// AC-33, AC-36: rooms from get_maps, choosing as a set.
 
 test("AC-33 rooms: the rooms of the selected map are loaded from get_maps and shown as chips", async ({
   haPage,
@@ -236,7 +235,7 @@ test("AC-33 rooms: the rooms of the selected map are loaded from get_maps and sh
   await expect(card.locator(".room-chip-name")).toHaveText(["Küche", "Wohnzimmer", "Flur"]);
 });
 
-test("AC-36 choose: chosen rooms get their position as a number in the order of choosing", async ({
+test("AC-36 choose: chosen rooms get a check mark and the chips keep the order of the room list", async ({
   haPage,
   openView,
   cardConfig,
@@ -246,31 +245,15 @@ test("AC-36 choose: chosen rooms get their position as a number in the order of 
   await chip(card, "Wohnzimmer").click();
   await chip(card, "Küche").click();
 
-  await expect(chip(card, "Wohnzimmer").locator(".room-chip-badge")).toHaveText("1");
-  await expect(chip(card, "Küche").locator(".room-chip-badge")).toHaveText("2");
-  await expect(chip(card, "Flur").locator(".room-chip-badge")).toHaveCount(0);
-});
-
-test("AC-37 order: the keyboard moves a chosen room forward and the numbers follow", async ({
-  haPage,
-  openView,
-  cardConfig,
-}) => {
-  const card = await open(haPage, openView, cardConfig.element);
-  for (const name of ["Küche", "Wohnzimmer", "Flur"]) await chip(card, name).click();
-  await expect(orderNames(card)).toHaveText(["Küche", "Wohnzimmer", "Flur"]);
-
-  await card.getByRole("button", { name: "Flur nach vorn" }).focus();
-  await haPage.keyboard.press("Enter");
-
-  await expect(orderNames(card)).toHaveText(["Küche", "Flur", "Wohnzimmer"]);
-  await expect(chip(card, "Flur").locator(".room-chip-badge")).toHaveText("2");
-  await expect(chip(card, "Wohnzimmer").locator(".room-chip-badge")).toHaveText("3");
+  await expect(chip(card, "Wohnzimmer").locator(".room-chip-check")).toHaveCount(1);
+  await expect(chip(card, "Küche").locator(".room-chip-check")).toHaveCount(1);
+  await expect(chip(card, "Flur").locator(".room-chip-check")).toHaveCount(0);
+  await expect(card.locator(".room-chip-name")).toHaveText(["Küche", "Wohnzimmer", "Flur"]);
 });
 
 // AC-38, AC-65, AC-113, AC-114: start sends the command, writes the job and sets the default mode first.
 
-test("AC-38 start: Räume reinigen sends app_segment_clean with segments in order and the repetitions", async ({
+test("AC-38 start: Räume reinigen sends app_segment_clean with segments ascending and the repetitions", async ({
   ha,
   haPage,
   openView,
@@ -288,7 +271,7 @@ test("AC-38 start: Räume reinigen sends app_segment_clean with segments in orde
     .poll(() => lastCommand(ha))
     .toMatchObject({
       command: "app_segment_clean",
-      params: [{ segments: [17, 16], repeat: 2 }],
+      params: [{ segments: [16, 17], repeat: 2 }],
     });
   await expect.poll(async () => (await stateOf(ha, VACUUM)).state).toBe("cleaning");
 });
@@ -307,10 +290,10 @@ test("AC-65 job helper: the start writes the plan into the job helper", async ({
 
   await startRooms(card).click();
 
-  // Format 1: version | map flag | start time (seconds) | repetitions | segment ids in order.
+  // Format 1: version | map flag | start time (seconds) | repetitions | segment ids ascending.
   await expect
     .poll(async () => (await stateOf(ha, JOB_HELPER)).state)
-    .toMatch(/^1\|0\|\d{10}\|3\|17,16$/);
+    .toMatch(/^1\|0\|\d{10}\|3\|16,17$/);
 });
 
 test("AC-113 default mode: the cleaning mode select is set to the default mode before the start", async ({
