@@ -81,6 +81,15 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
 - **v0.5 Wartung & Komfort:** Verbrauchsmaterial-Restlaufzeiten, Reinigungsstatistik, Dock-Zustände
   (lesend), Dock-Aktionen (Absaugen, Wischpad waschen, Trocknen), Bitte nicht stören (Anzeige und
   Umschalten, soweit als Entität vorhanden).
+- **Eigenes Feature nach v0.3 (Idee, noch nicht spezifiziert, Einordnung vor oder nach v0.4/v0.5 offen):
+  Anordnung der Karten-Blöcke durch den Nutzer.** Im Bearbeitungsmodus des Dashboards soll der Nutzer die
+  Blöcke der Karte (Kartenbild, Status, Steuerung, Räume, Auftrag) selbst in Breite und Höhe arrangieren
+  können. Ansätze zur Klärung in `/discover`: (a) Layout-Einstellungen im visuellen Editor (Reihenfolge,
+  Sichtbarkeit, Größenanteil je Block, gespeichert in der Konfiguration), (b) direktes Ziehen und Skalieren
+  auf der Karte mit Layout-Editor. Offene Fragen: ob und wie HA einer Karte den Bearbeitungsmodus des
+  Dashboards mitteilt, Verhalten bei schmalen Breiten (Container-Queries), Mindestgrößen (Touch-Ziele
+  ≥ 44 px), Tastaturbedienung und Barrierefreiheit der Anordnung. Vorhanden ist heute `getGridOptions` für
+  die Größe der ganzen Karte im Sections-Dashboard.
 
 ## **Ausdrücklich nicht enthalten:**
 
