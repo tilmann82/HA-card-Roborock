@@ -15,4 +15,6 @@ dev/homeassistant/config/.*
 !dev/homeassistant/config/www/
 dev/homeassistant/config/www/*
 !dev/homeassistant/config/www/robert-map-*.svg
+!dev/homeassistant/config/custom_components/
+dev/homeassistant/config/custom_components/**/__pycache__/
 .claude/settings.local.json

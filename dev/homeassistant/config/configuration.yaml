@@ -1,5 +1,9 @@
 default_config:
 
+# Mock der Roborock-Integration für die E2E-Tests (custom_components/roborock_mock, ADR 0007 Nachtrag):
+# vacuum.ruby mit SEND_COMMAND und die Antwortaktion roborock.get_maps. Nur erfundene Daten.
+roborock_mock:
+
 homeassistant:
   name: Software Factory Dev
 
@@ -20,8 +24,18 @@ input_select:
     initial: Erdgeschoss
   robert_raum_auswahl:
     name: Robert Raum Auswahl
-    options: [Küche, Wohnzimmer, unknown]
+    options: [Küche, Wohnzimmer, Flur, unknown]
     initial: Küche
+  # Roborock-Karte (E2E v0.3, Raumreinigung): Quelle für den Template-Select "Robert Reinigungsmodus"
+  # und Standardmodus-Helfer (`cleaning_mode_helper`) der Karte.
+  robert_reinigungsmodus:
+    name: Robert Reinigungsmodus
+    options: [Saugen, Wischen, Saugen und Wischen]
+    initial: Saugen
+  robert_standardmodus:
+    name: Robert Standardmodus
+    options: [Saugen, Wischen, Saugen und Wischen]
+    initial: Saugen
 input_text:
   robert_auftrag:
     name: Robert Auftrag
@@ -93,6 +107,19 @@ template:
           - action: input_select.select_option
             target:
               entity_id: input_select.robert_kartenauswahl
+            data:
+              option: "{{ option }}"
+  # Reinigungsmodus (E2E v0.3): Template-Select, spiegelt input_select.robert_reinigungsmodus.
+  # Die Karte setzt ihn vor dem Start auf den Standardmodus (Rolle cleaning_mode).
+  - select:
+      - name: "Robert Reinigungsmodus"
+        unique_id: robert_cleaning_mode_select
+        state: "{{ states('input_select.robert_reinigungsmodus') }}"
+        options: "{{ state_attr('input_select.robert_reinigungsmodus', 'options') }}"
+        select_option:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.robert_reinigungsmodus
             data:
               option: "{{ option }}"
   # Kartenbild (E2E, AC-24 bis AC-27): Template-Image image.robert_karte. Die URL hängt vom Zustand

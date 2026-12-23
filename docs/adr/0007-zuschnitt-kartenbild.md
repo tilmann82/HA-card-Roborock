@@ -745,3 +745,31 @@ Ansicht, CSS, `hass`-Datenfluss. Keine neue Abhängigkeit, keine Konfigurationso
   - Abgedeckt: AC-102 bis AC-109 mit neuen Zahlen. Etwa 50 bis 120 Zeilen, überwiegend Tests.
   - Abnahme am echten Grundriss durch den Nutzer, Version 0.2.4, Abnahme-Review mit `opus`.
     **→ Release v0.2.4**
+
+## Nachtrag: Mock der Roborock-Integration für die E2E-Prüfung von v0.3
+
+**Anlass:** Raumreinigung, Einstellungsbereich und Auftragsliste (v0.3) brauchen ein Vacuum mit
+SEND_COMMAND und die Antwortaktion `roborock.get_maps`. Beides können Template-Entitäten nicht liefern; die
+Testinstanz hat keine Roborock-Integration (und keinen Zugang zu einem echten Gerät).
+
+**Optionen:**
+
+- **A (gewählt): eigene Mini-Integration `roborock_mock`** unter `dev/homeassistant/config/custom_components/`
+  (Python, keine Abhängigkeiten, keine Config-Entry). Sie stellt `vacuum.ruby` mit START, PAUSE, STOP,
+  RETURN_HOME und SEND_COMMAND bereit, registriert `roborock.get_maps` (Antwortaktion, erfundene Karten
+  „Erdgeschoss“ und „Obergeschoss“ mit Räumen) und zwei Steueraktionen für die Tests
+  (`roborock_mock.set_state`, `roborock_mock.reset`). Aufgerufene `send_command`-Befehle zeichnet sie im
+  Attribut `commands` auf (mit dem Stand des Select „Reinigungsmodus“ zum Zeitpunkt des Befehls). Karten-Select,
+  Raum-Sensor, Auftrags-Helfer und Reinigungsmodus bleiben Template-/Helfer-Entitäten in `configuration.yaml`.
+  Vorteil: die Karte läuft echt gegen echte Aktionen, Verlauf und Websocket. Nachteil: Python-Code im Repo,
+  einmaliger Neustart des Containers nach Änderungen an der Integration.
+- **B: Template-/Skript-Simulation allein.** Verworfen: Ein Template-Vacuum hat kein SEND_COMMAND, und die
+  Aktion `roborock.get_maps` lässt sich in YAML nicht in der Domäne `roborock` anlegen.
+- **C: Mock-Karte ohne HA** (Komponententests). Deckt den Zusammenhang aus Websocket, Verlauf und Registry nicht ab.
+
+**Folgen:** `.gitignore` nimmt `custom_components/` auf (ohne `__pycache__`); die Integration wird mit
+`roborock_mock:` in `configuration.yaml` geladen. Sie gehört nicht zum Release (HACS prüft nur das Wurzelverzeichnis
+und `dist`). Die Spec `cards/roborock/e2e-ha/rooms.spec.ts` hängt die Karte mit dem echten `hass` des HA-Frontends
+selbst in die Seite, statt das gemeinsame Testdashboard zu ändern; so bleiben die bestehenden Prüfungen
+unverändert. Der Lauf löscht vor jedem Test den Verlauf von `vacuum.ruby` und `sensor.robert_raum`
+(`recorder.purge_entities`), weil der Lauf-Reducer einen Plan ablehnt, wenn kurz zuvor ein anderer Lauf begann.

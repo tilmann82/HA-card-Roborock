@@ -1,0 +1,11 @@
+{
+  "domain": "roborock_mock",
+  "name": "Roborock Mock (E2E)",
+  "version": "0.1.0",
+  "documentation": "https://github.com/tilmann82/HA-card-Roborock",
+  "issue_tracker": "https://github.com/tilmann82/HA-card-Roborock/issues",
+  "codeowners": [],
+  "dependencies": [],
+  "requirements": [],
+  "iot_class": "calculated"
+}

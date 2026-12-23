@@ -1,0 +1,15 @@
+set_state:
+  fields:
+    state:
+      required: true
+      example: cleaning
+      selector:
+        select:
+          options:
+            - cleaning
+            - docked
+            - error
+            - idle
+            - paused
+            - returning
+reset:
