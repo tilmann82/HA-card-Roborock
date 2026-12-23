@@ -773,3 +773,9 @@ und `dist`). Die Spec `cards/roborock/e2e-ha/rooms.spec.ts` hängt die Karte mit
 selbst in die Seite, statt das gemeinsame Testdashboard zu ändern; so bleiben die bestehenden Prüfungen
 unverändert. Der Lauf löscht vor jedem Test den Verlauf von `vacuum.ruby` und `sensor.robert_raum`
 (`recorder.purge_entities`), weil der Lauf-Reducer einen Plan ablehnt, wenn kurz zuvor ein anderer Lauf begann.
+
+**Grenzen (Review E2E v0.3):** Diese E2E-Tests laufen nur lokal (`pnpm ha:up`, danach
+`pnpm --filter ./cards/roborock test:ha`), nicht in der CI: `ha-e2e.yml` führt nur den Harness-Test aus. Ein
+Docker-Job in der CI wäre ein späteres Vorhaben. Bekannte Kleinigkeiten ohne Blocker: `recorder.purge_entities`
+wirkt asynchron (das Warten auf neue Verlaufszeilen beruht auf der Reihenfolge der Recorder-Warteschlange);
+das Attribut `commands` des Mocks wächst bis zum `reset`.
