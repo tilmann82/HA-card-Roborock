@@ -1,13 +1,12 @@
 /**
  * Pure run reducer: follows one cleaning run from vacuum, room, error and status events and maps it
- * onto the plan of the job helper (ADR 0006, decision 3, follow-ups F-3, F-4, F-7, F-8; AC-68 to AC-79).
+ * onto the plan of the job helper (ADR 0006, decision 3, addendum v0.3.1 N-2; AC-68 to AC-79).
  *
- * Contract (tests in run-reducer.test.ts):
+ * Contract (tests in run-reducer-visited.test.ts):
  * - `reduce(state, event)` is pure and deterministic. Time only enters through `event.at` (whole or
  *   fractional seconds since the epoch, same unit as `Job.started_at`); there is no clock or timer.
  *   Events must arrive in non-decreasing `at` order. `reduce` never mutates `state`, never throws, and
  *   `RunState` is plain serializable data (structuredClone-able).
- * - Before an event is applied, dwell times are evaluated up to `event.at`; `tick` only advances time.
  * - `unavailable` and `unknown` vacuum states are skipped: the last known state counts as predecessor
  *   (AC-142). They never end a run and change nothing.
  * - Run start: only vacuum `docked`/`idle` -> `cleaning`. Every abort (`idle`, `docked` without a
@@ -23,13 +22,16 @@
  *   that run and adopted; rooms reported so far are replayed with their timestamps. Contract for the
  *   controller (increment 13): it must deliver the helper content as `plan` event whenever it changes,
  *   also after the run start; without a known run start no plan is assigned.
- * - Room status: next open room (plan order) becomes running at once; another open room only after 60 s
- *   of uninterrupted report (notice `out_of_order`); rooms outside the plan and done rooms are
- *   passages (`passing`). A name reported again belongs to the running room of that name, else to the
- *   first open room of that name (AC-140). A passage in between does not interrupt a running room.
+ * - Room status: the plan is a set, rows follow the room list. One report of a planned room makes it
+ *   running at once, the room that ran before becomes done; a done room that is reported again runs
+ *   again (variant B). Rooms outside the plan are passages (`passing`). A name belongs to the running
+ *   room of that name, else the first open, else the first done one (AC-140).
+ *   Invariant (N-2, variant A): while a run is active no row returns to `open`, so `open` means
+ *   "never visited"; only `finish` reopens the running room of an aborted run, after the evaluation.
  * - Error text (AC-120): visible only in vacuum state `error` or `paused`; cleared when the vacuum
  *   leaves them, replaced by a newer error, never visible after the run ended.
- * - Fallback: rows are the visited rooms; a room is done only after >= 60 s and once left.
+ * - Fallback: rows are the reported rooms in the order of their first report; the reported room runs,
+ *   the others are done.
  */
 import type { Job } from "./job-codec";
 import type { Room } from "./rooms";
@@ -52,8 +54,7 @@ export type RunEvent =
       job: Job | null;
       map_flag: number | null;
       rooms: readonly Room[];
-    }
-  | { type: "tick"; at: number };
+    };
 
 /** Opaque, plain serializable state; the shape is up to the implementation. */
 export type RunState = Readonly<Record<string, unknown>>;
@@ -62,8 +63,6 @@ export type RunPhase = "none" | "running" | "paused" | "completed" | "aborted";
 export type RowStatus = "open" | "running" | "done";
 
 export interface RoomRow {
-  /** 1-based position in the plan; in the fallback the order of the visit. */
-  position: number;
   /** Segment id; null in the fallback. */
   segment_id: number | null;
   name: string;
@@ -78,16 +77,13 @@ export interface RunView {
   total: number;
   /** Name of the running room, or null. */
   current: string | null;
-  /** First open room in plan order; null without plan, when none is open or after an abort (AC-76). */
-  next: string | null;
-  /** Reported room that is only a passage (AC-73, AC-74), or null. */
+  /** Reported room that is only a passage (AC-74), or null. */
   passing: string | null;
-  notice: "out_of_order" | "order_unknown" | null;
+  notice: "plan_unknown" | null;
   /** Remembered error text (F-7), or null. */
   error: string | null;
 }
 
-const DWELL_SECONDS = 60;
 /** Plan written at most this long before the run start. */
 const MAX_PLAN_AGE_SECONDS = 120;
 /** Plan written at most this long after the run start; also the guard for earlier run starts. */
@@ -101,8 +97,6 @@ interface PlanRow {
 
 type PlanInput = { job: Job | null; map_flag: number | null; rooms: readonly Room[] };
 
-type Reported = { name: string; since: number };
-
 type RoomReport = { at: number; room: string | null };
 
 type Run = {
@@ -115,11 +109,11 @@ type Run = {
   ended: "completed" | "aborted" | null;
   /** Planned rows; null in the fallback. */
   plan: readonly PlanRow[] | null;
-  /** Fallback: names of rooms that were left after at least 60 s, in visiting order. */
+  /** Fallback: names of all reported rooms in the order of their first report. */
   visits: readonly string[];
-  out_of_order: boolean;
   error: string | null;
-  reported: Reported | null;
+  /** Name of the room reported now; null = no room. */
+  reported: string | null;
 };
 
 type Machine = {
@@ -142,29 +136,24 @@ const isActive = (run: Run | null): run is Run => run !== null && run.ended === 
 const normalizeRoom = (room: string | null): string | null =>
   room === null || room === "" || room === "unknown" || room === "unavailable" ? null : room;
 
-const firstOpenIndex = (rows: readonly PlanRow[]): number =>
-  rows.findIndex((row) => row.status === "open");
-
+/**
+ * The row becomes running, the running row becomes done. No row may return to `open` here: the
+ * completion rule reads `open` as "never visited" (ADR 0006 addendum N-2, variant A).
+ */
 const promote = (rows: readonly PlanRow[], index: number): PlanRow[] =>
   rows.map((row, i): PlanRow => {
     if (i === index) return { ...row, status: "running" };
     return row.status === "running" ? { ...row, status: "done" } : row;
   });
 
-/** Adds the reported room to the fallback visits when it was reported for at least 60 s. */
-const visitsAfterLeaving = (run: Run, at: number): readonly string[] => {
-  const { reported, visits } = run;
-  if (reported === null || at - reported.since < DWELL_SECONDS) return visits;
-  return visits.includes(reported.name) ? visits : [...visits, reported.name];
-};
-
-/** Index of the room a reported name belongs to: the running room of that name, else the first open one. */
+/** Index of the row a reported name belongs to: running, else first open, else first done (AC-140). */
 const resolveIndex = (rows: readonly PlanRow[], name: string | null): number => {
   if (name === null) return -1;
-  const running = rows.findIndex((row) => row.name === name && row.status === "running");
-  return running >= 0
-    ? running
-    : rows.findIndex((row) => row.name === name && row.status === "open");
+  for (const status of ["running", "open", "done"] as const) {
+    const index = rows.findIndex((row) => row.name === name && row.status === status);
+    if (index >= 0) return index;
+  }
+  return -1;
 };
 
 function buildPlan(
@@ -190,20 +179,8 @@ function buildPlan(
 
 const withRun = (machine: Machine, run: Run): Machine => ({ ...machine, run });
 
-/** Evaluates the 60 s dwell of a reported, non-next planned room up to `at`. */
-function settle(machine: Machine, at: number): Machine {
-  const { run } = machine;
-  if (!isActive(run) || !run.plan || !run.reported) return machine;
-  if (at - run.reported.since < DWELL_SECONDS) return machine;
-  const { name } = run.reported;
-  const index = resolveIndex(run.plan, name);
-  if (run.plan[index]?.status !== "open") return machine;
-  const outOfOrder = run.out_of_order || index !== firstOpenIndex(run.plan);
-  return withRun(machine, { ...run, plan: promote(run.plan, index), out_of_order: outOfOrder });
-}
-
-/** Ends the run; a completed run closes the running room as done, an aborted one keeps it open. */
-function finish(run: Run, at: number, completes: boolean): Run {
+/** Ends the run; a completed run closes the running room as done, an aborted one reopens it. */
+function finish(run: Run, completes: boolean): Run {
   const plan = run.plan?.map(
     (row): PlanRow =>
       row.status === "running" ? { ...row, status: completes ? "done" : "open" } : row,
@@ -211,7 +188,6 @@ function finish(run: Run, at: number, completes: boolean): Run {
   return {
     ...run,
     plan: plan ?? null,
-    visits: plan ? run.visits : visitsAfterLeaving(run, at),
     reported: null,
     error: null,
     ended: completes ? "completed" : "aborted",
@@ -231,7 +207,6 @@ function startRun(machine: Machine, at: number): Machine {
     ended: null,
     plan: buildPlan(machine.helper, at, machine.last_start, machine.cleaning_status_at),
     visits: [],
-    out_of_order: false,
     error: null,
     reported: null,
   };
@@ -254,7 +229,7 @@ function onVacuum(machine: Machine, at: number, state: VacuumState): Machine {
   if (state === "docked" || state === "idle") {
     const returned = state === "docked" && previous === "returning";
     return {
-      ...withRun(next, finish(run, at, returned && !hasOtherOpenRoom(run))),
+      ...withRun(next, finish(run, returned && !hasOtherOpenRoom(run))),
       last_room: null,
     };
   }
@@ -268,17 +243,18 @@ function onRoom(tracked: Machine, at: number, room: string | null): Machine {
   const name = normalizeRoom(room);
   const { run } = tracked;
   if (!isActive(run)) return { ...tracked, last_room: name };
-  const machine = tracked;
-  if ((run.reported?.name ?? null) === name) return machine;
-  const reported = name === null ? null : { name, since: at };
+  if (run.reported === name) return tracked;
   if (!run.plan) {
     const log = [...run.log, { at, room: name }];
-    return withRun(machine, { ...run, reported, log, visits: visitsAfterLeaving(run, at) });
+    const visits = name === null || run.visits.includes(name) ? run.visits : [...run.visits, name];
+    return withRun(tracked, { ...run, reported: name, log, visits });
   }
   const index = resolveIndex(run.plan, name);
-  const isNext =
-    index >= 0 && run.plan[index]?.status === "open" && index === firstOpenIndex(run.plan);
-  return withRun(machine, { ...run, reported, plan: isNext ? promote(run.plan, index) : run.plan });
+  return withRun(tracked, {
+    ...run,
+    reported: name,
+    plan: index >= 0 ? promote(run.plan, index) : run.plan,
+  });
 }
 
 function onStatus(machine: Machine, at: number, status: string): Machine {
@@ -286,7 +262,7 @@ function onStatus(machine: Machine, at: number, status: string): Machine {
   const next: Machine = { ...machine, cleaning_status_at: at };
   const { run } = next;
   if (!isActive(run) || !run.plan) return next;
-  return withRun(next, { ...run, plan: null, visits: [], out_of_order: false });
+  return withRun(next, { ...run, plan: null, visits: run.reported === null ? [] : [run.reported] });
 }
 
 function onError(machine: Machine, error: string): Machine {
@@ -296,16 +272,16 @@ function onError(machine: Machine, error: string): Machine {
 }
 
 /** Adopts the helper content as plan of the active run without plan and replays the reported rooms. */
-function adoptLatePlan(machine: Machine, at: number): Machine {
+function adoptLatePlan(machine: Machine): Machine {
   const { run } = machine;
   if (!isActive(run) || run.plan) return machine;
   const plan = buildPlan(machine.helper, run.started, run.before_start, machine.cleaning_status_at);
   if (!plan) return machine;
-  let next = withRun(machine, { ...run, plan, visits: [], reported: null, out_of_order: false });
+  let next = withRun(machine, { ...run, plan, visits: [], reported: null });
   for (const report of run.log) {
-    next = onRoom(settle(next, report.at), report.at, report.room);
+    next = onRoom(next, report.at, report.room);
   }
-  return settle(next, at);
+  return next;
 }
 
 export function createRunState(): RunState {
@@ -321,10 +297,8 @@ export function createRunState(): RunState {
 }
 
 export function reduce(state: RunState, event: RunEvent): RunState {
-  const machine = settle(machineOf(state), event.at);
+  const machine = machineOf(state);
   switch (event.type) {
-    case "tick":
-      return machine;
     case "vacuum":
       return onVacuum(machine, event.at, event.state);
     case "room":
@@ -334,10 +308,10 @@ export function reduce(state: RunState, event: RunEvent): RunState {
     case "status":
       return onStatus(machine, event.at, event.status);
     case "plan":
-      return adoptLatePlan(
-        { ...machine, helper: { job: event.job, map_flag: event.map_flag, rooms: event.rooms } },
-        event.at,
-      );
+      return adoptLatePlan({
+        ...machine,
+        helper: { job: event.job, map_flag: event.map_flag, rooms: event.rooms },
+      });
   }
 }
 
@@ -348,31 +322,18 @@ const EMPTY_VIEW: RunView = {
   done_count: 0,
   total: 0,
   current: null,
-  next: null,
   passing: null,
   notice: null,
   error: null,
 };
 
 function rowsOf(run: Run): RoomRow[] {
-  if (run.plan) {
-    return run.plan.map((row, i) => ({ position: i + 1, ...row }));
-  }
-  const rows: RoomRow[] = run.visits.map((name, i) => ({
-    position: i + 1,
+  if (run.plan) return [...run.plan];
+  return run.visits.map((name) => ({
     segment_id: null,
     name,
-    status: "done",
+    status: name === run.reported ? "running" : "done",
   }));
-  if (run.reported && !run.visits.includes(run.reported.name)) {
-    rows.push({
-      position: rows.length + 1,
-      segment_id: null,
-      name: run.reported.name,
-      status: "running",
-    });
-  }
-  return rows;
 }
 
 export function selectRunView(state: RunState): RunView {
@@ -381,12 +342,7 @@ export function selectRunView(state: RunState): RunView {
   const rows = rowsOf(run);
   const active = run.ended === null;
   const running = rows.find((row) => row.status === "running");
-  const next = active && run.plan ? rows.find((row) => row.status === "open") : undefined;
-  const passing =
-    run.plan && run.reported && run.reported.name !== running?.name ? run.reported.name : null;
-  let notice: RunView["notice"] = null;
-  if (!run.plan) notice = "order_unknown";
-  else if (run.out_of_order) notice = "out_of_order";
+  const passing = run.plan && run.reported !== running?.name ? run.reported : null;
   return {
     phase: run.ended ?? (run.paused ? "paused" : "running"),
     has_plan: run.plan !== null,
@@ -394,9 +350,8 @@ export function selectRunView(state: RunState): RunView {
     done_count: rows.filter((row) => row.status === "done").length,
     total: rows.length,
     current: running?.name ?? null,
-    next: next?.name ?? null,
     passing,
-    notice,
+    notice: run.plan ? null : "plan_unknown",
     error: active && vacuum !== null && keepsError(vacuum) ? run.error : null,
   };
 }

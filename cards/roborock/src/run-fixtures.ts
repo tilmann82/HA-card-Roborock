@@ -105,7 +105,12 @@ export const MAPS: RoomMap[] = [
   },
 ];
 
-/** Helper text of a job that started at T - 2 on map 0 (Kitchen, Hallway, Dining room). */
+/**
+ * Helper text of a job that started at T - 2 on map 0 with the rooms Kitchen (22), Hallway (19) and
+ * Dining room (16). The job is a set; the plan rows follow the room list of the selected map
+ * (`MAPS` here: Kitchen, Hallway, Dining room; in the card tests the get_maps answer sorted by id:
+ * Dining room, Hallway, Kitchen), never the order of the segments or of the reports.
+ */
 export function jobText(job: Partial<Job> = {}): string {
   const text = encodeJob({
     map_flag: 0,
@@ -135,7 +140,10 @@ export function sourcesOf(overrides: Partial<RunSources> = {}): RunSources {
 export const historyMessages = (hass: RunHass): Array<Record<string, unknown>> =>
   hass.callWS.mock.calls.map(([message]) => message);
 
-/** The scenario "run in progress, plan Kitchen, Hallway, Dining room" as live states. */
+/**
+ * The scenario "run in progress, job Kitchen, Hallway, Dining room (a set)" as live states: the sensor
+ * reported Kitchen, Hallway and Dining room one after another, Dining room is running now.
+ */
 export const LIVE_RUNNING: Live = {
   vacuum: ["cleaning", T],
   room: ["Dining room", T + 200],
@@ -145,7 +153,11 @@ export const LIVE_RUNNING: Live = {
   helper: [jobText(), T - 2],
 };
 
-/** The history belonging to LIVE_RUNNING: Kitchen (start state), Hallway at T + 100, Dining room at T + 200. */
+/**
+ * The history belonging to LIVE_RUNNING: the room sensor reports Kitchen (start state), Hallway at
+ * T + 100, Dining room at T + 200. Every planned room that was reported is visited; the order of the
+ * reports is not an expected order of the plan.
+ */
 export const HISTORY_RUNNING: History = {
   vacuum: [
     ["docked", W],

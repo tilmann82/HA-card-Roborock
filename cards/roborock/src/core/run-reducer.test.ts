@@ -25,7 +25,6 @@ const vac = (at: number, state: VacuumState): RunEvent => ({ type: "vacuum", at,
 const room = (at: number, name: string | null): RunEvent => ({ type: "room", at, room: name });
 const err = (at: number, error: string): RunEvent => ({ type: "error", at, error });
 const status = (at: number, value: string): RunEvent => ({ type: "status", at, status: value });
-const tick = (at: number): RunEvent => ({ type: "tick", at });
 const job = (overrides: Partial<Job> = {}): Job => ({
   map_flag: 0,
   started_at: T - 5,
@@ -59,14 +58,14 @@ const view = (events: readonly RunEvent[]): RunView => selectRunView(play(events
 const statuses = (v: RunView): RowStatus[] => v.rows.map((row) => row.status);
 
 describe("run start and plan assignment (F-3, AC-78, AC-79)", () => {
-  it("AC-68: lists planned rooms in room list order with positions and open status", () => {
+  it("AC-68: lists planned rooms in room list order with open status", () => {
     const v = view(begin({ segments: [19, 22, 16] }));
 
     expect(v.has_plan).toBe(true);
     expect(v.rows).toEqual([
-      { position: 1, segment_id: 22, name: "Kitchen", status: "open" },
-      { position: 2, segment_id: 19, name: "Hallway", status: "open" },
-      { position: 3, segment_id: 16, name: "Dining room", status: "open" },
+      { segment_id: 22, name: "Kitchen", status: "open" },
+      { segment_id: 19, name: "Hallway", status: "open" },
+      { segment_id: 16, name: "Dining room", status: "open" },
     ]);
   });
 
@@ -112,7 +111,7 @@ describe("run start and plan assignment (F-3, AC-78, AC-79)", () => {
   it("AC-78: falls back when the plan is older than 120 s", () => {
     const v = view([vac(T - 200, "docked"), plan({ started_at: T - 121 }), vac(T, "cleaning")]);
 
-    expect([v.has_plan, v.notice]).toEqual([false, "order_unknown"]);
+    expect([v.has_plan, v.notice]).toEqual([false, "plan_unknown"]);
   });
 
   it("AC-78: falls back when the plan was written more than 30 s after the vacuum started", () => {
@@ -211,22 +210,6 @@ describe("room status (AC-69 to AC-75)", () => {
     expect([statuses(v), v.current]).toEqual([["done", "running"], "Hallway"]);
   });
 
-  it("AC-72: names the first open room as next", () => {
-    const v = view([...begin({ segments: [22, 19, 16] }), room(T + 10, "Kitchen")]);
-
-    expect(v.next).toBe("Hallway");
-  });
-
-  it("AC-72: names no next room when no room is open", () => {
-    const v = view([...begin(), room(T + 10, "Kitchen"), room(T + 400, "Hallway")]);
-
-    expect(v.next).toBeNull();
-  });
-
-  it("AC-72: names the first room as next before any room is reported", () => {
-    expect(view(begin()).next).toBe("Kitchen");
-  });
-
   it("AC-74: leaves statuses unchanged for a room outside the plan", () => {
     const v = view([...begin(), room(T + 10, "Kitchen"), room(T + 100, "Dining room")]);
 
@@ -248,75 +231,12 @@ describe("room status (AC-69 to AC-75)", () => {
     expect([statuses(v), v.passing]).toEqual([["running", "open"], null]);
   });
 
-  it("AC-73: treats a non-next planned room reported for 59 s as a passage", () => {
-    const events = [
-      ...begin({ segments: [22, 19, 16] }),
-      room(T + 10, "Kitchen"),
-      room(T + 100, "Dining room"),
-    ];
-    const v = view([...events, tick(T + 159)]);
-
-    expect([statuses(v), v.passing, v.notice]).toEqual([
-      ["running", "open", "open"],
-      "Dining room",
-      null,
-    ]);
-  });
-
-  it("AC-73: runs a non-next planned room after 60 s and marks skipped rooms open", () => {
-    const events = [
-      ...begin({ segments: [22, 19, 16] }),
-      room(T + 10, "Kitchen"),
-      room(T + 100, "Dining room"),
-    ];
-    const v = view([...events, tick(T + 160)]);
-
-    expect([statuses(v), v.current, v.next]).toEqual([
-      ["done", "open", "running"],
-      "Dining room",
-      "Hallway",
-    ]);
-  });
-
-  it("AC-73: shows the out-of-order notice once such a room runs", () => {
-    const events = [
-      ...begin({ segments: [22, 19, 16] }),
-      room(T + 10, "Kitchen"),
-      room(T + 100, "Dining room"),
-    ];
-
-    expect(view([...events, tick(T + 160)]).notice).toBe("out_of_order");
-  });
-
-  it("AC-73: evaluates the 60 s dwell at the next event, before that event applies", () => {
-    const events = [
-      ...begin({ segments: [22, 19, 16] }),
-      room(T + 10, "Kitchen"),
-      room(T + 100, "Dining room"),
-    ];
-    const v = view([...events, room(T + 170, "Bathroom")]);
-
-    expect([statuses(v), v.current]).toEqual([["done", "open", "running"], "Dining room"]);
-  });
-
-  it("AC-73: a passage shorter than 60 s that is left stays without effect", () => {
-    const events = [
-      ...begin({ segments: [22, 19, 16] }),
-      room(T + 10, "Kitchen"),
-      room(T + 100, "Dining room"),
-    ];
-    const v = view([...events, room(T + 130, "Kitchen"), tick(T + 400)]);
-
-    expect([statuses(v), v.notice]).toEqual([["running", "open", "open"], null]);
-  });
-
   it("AC-75: keeps the room running across repeated reports of the same room", () => {
     const v = view([
       ...begin({ repeat: 2 }),
       room(T + 10, "Kitchen"),
       room(T + 300, "Dining room"),
       room(T + 330, "Kitchen"),
-      tick(T + 700),
     ]);
 
     expect([statuses(v), v.current]).toEqual([["running", "open"], "Kitchen"]);
@@ -333,22 +253,6 @@ describe("room status (AC-69 to AC-75)", () => {
 
     expect(statuses(v)).toEqual(["done", "running"]);
   });
-
-  it("AC-75: a done room reported again is a passage and stays done", () => {
-    const v = view([
-      ...begin(),
-      room(T + 10, "Kitchen"),
-      room(T + 400, "Hallway"),
-      room(T + 500, "Kitchen"),
-      tick(T + 700),
-    ]);
-
-    expect([statuses(v), v.current, v.passing]).toEqual([
-      ["done", "running"],
-      "Hallway",
-      "Kitchen",
-    ]);
-  });
 });
 
 describe("run end, pause and error (AC-71, AC-76, F-3, F-7)", () => {
@@ -357,7 +261,7 @@ describe("run end, pause and error (AC-71, AC-76, F-3, F-7)", () => {
   it("AC-71: completes the run when the robot returns and docks with all rooms done", () => {
     const v = view([...midRun, vac(T + 800, "returning"), vac(T + 860, "docked")]);
 
-    expect([v.phase, statuses(v), v.next]).toEqual(["completed", ["done", "done"], null]);
+    expect([v.phase, statuses(v)]).toEqual(["completed", ["done", "done"]]);
   });
 
   it("AC-71: keeps the completed run visible while the dock works", () => {
@@ -368,7 +272,6 @@ describe("run end, pause and error (AC-71, AC-76, F-3, F-7)", () => {
       status(T + 861, "emptying_the_bin"),
       status(T + 900, "washing_the_mop"),
       status(T + 1200, "charging"),
-      tick(T + 5000),
     ]);
 
     expect([v.phase, statuses(v)]).toEqual(["completed", ["done", "done"]]);
@@ -392,12 +295,6 @@ describe("run end, pause and error (AC-71, AC-76, F-3, F-7)", () => {
     expect(statuses(v)).toEqual(["open", "open", "open"]);
   });
 
-  it("AC-76: names no next room after an abort", () => {
-    const v = view([...begin(), room(T + 10, "Kitchen"), vac(T + 60, "idle")]);
-
-    expect(v.next).toBeNull();
-  });
-
   it("AC-76: a return to the dock with open rooms aborts and keeps the last active room open", () => {
     const v = view([
       ...begin(),
@@ -406,7 +303,7 @@ describe("run end, pause and error (AC-71, AC-76, F-3, F-7)", () => {
       vac(T + 160, "docked"),
     ]);
 
-    expect([v.phase, statuses(v), v.next]).toEqual(["aborted", ["open", "open"], null]);
+    expect([v.phase, statuses(v)]).toEqual(["aborted", ["open", "open"]]);
   });
 
   it("AC-76: docking does not turn an aborted run into a completed one", () => {
@@ -421,7 +318,7 @@ describe("run end, pause and error (AC-71, AC-76, F-3, F-7)", () => {
   });
 
   it("AC-76: a stopped run stays visible until the next run", () => {
-    const v = view([...begin(), room(T + 10, "Kitchen"), vac(T + 60, "idle"), tick(T + 10_000)]);
+    const v = view([...begin(), room(T + 10, "Kitchen"), vac(T + 60, "idle")]);
 
     expect([v.phase, v.rows.length]).toEqual(["aborted", 2]);
   });
@@ -520,18 +417,13 @@ describe("run end, pause and error (AC-71, AC-76, F-3, F-7)", () => {
 describe("fallback without a plan (AC-77, F-8)", () => {
   const noPlan = [vac(T - 100, "docked"), vac(T, "cleaning"), status(T + 1, "segment_cleaning")];
 
-  it("AC-77: shows the active room, no next room and the unknown-order notice", () => {
+  it("AC-77: shows the active room and the unknown-plan notice", () => {
     const v = view([...noPlan, room(T + 10, "Kitchen")]);
 
-    expect([v.has_plan, v.current, v.next, v.notice]).toEqual([
-      false,
-      "Kitchen",
-      null,
-      "order_unknown",
-    ]);
+    expect([v.has_plan, v.current, v.notice]).toEqual([false, "Kitchen", "plan_unknown"]);
   });
 
-  it("AC-77: marks a room left after at least 60 s as done", () => {
+  it("AC-77: marks a room that was left as done", () => {
     const v = view([...noPlan, room(T + 10, "Kitchen"), room(T + 70, "Hallway")]);
 
     expect(v.rows.map((row) => [row.name, row.status])).toEqual([
@@ -540,22 +432,7 @@ describe("fallback without a plan (AC-77, F-8)", () => {
     ]);
   });
 
-  it("AC-77: a room left after 59 s is a passage and does not appear", () => {
-    const v = view([...noPlan, room(T + 10, "Kitchen"), room(T + 69, "Hallway")]);
-
-    expect(v.rows.map((row) => row.name)).toEqual(["Hallway"]);
-  });
-
-  it("AC-77: numbers the fallback rows in visiting order without segment ids", () => {
-    const v = view([...noPlan, room(T + 10, "Kitchen"), room(T + 100, "Hallway")]);
-
-    expect(v.rows.map((row) => [row.position, row.segment_id])).toEqual([
-      [1, null],
-      [2, null],
-    ]);
-  });
-
-  it("AC-77: the unknown-order notice stays after the run ended", () => {
+  it("AC-77: the unknown-plan notice stays after the run ended", () => {
     const v = view([
       ...noPlan,
       room(T + 10, "Kitchen"),
@@ -563,7 +440,7 @@ describe("fallback without a plan (AC-77, F-8)", () => {
       vac(T + 160, "docked"),
     ]);
 
-    expect([v.phase, v.notice]).toEqual(["completed", "order_unknown"]);
+    expect([v.phase, v.notice]).toEqual(["completed", "plan_unknown"]);
   });
 
   it("AC-77: shows nothing and no notice while no run exists", () => {
@@ -581,12 +458,7 @@ describe("fallback without a plan (AC-77, F-8)", () => {
       status(T + 91, "cleaning"),
     ]);
 
-    expect([v.phase, v.has_plan, v.rows, v.notice]).toEqual([
-      "running",
-      false,
-      [],
-      "order_unknown",
-    ]);
+    expect([v.phase, v.has_plan, v.rows, v.notice]).toEqual(["running", false, [], "plan_unknown"]);
   });
 
   it("F-8: a fresh plan does not apply to a whole cleaning reported as cleaning", () => {
@@ -603,7 +475,7 @@ describe("fallback without a plan (AC-77, F-8)", () => {
 });
 
 describe("replays of recorded runs (structure of 2026-12-22)", () => {
-  it("replay a: passages through Hallway and Bathroom do not start rooms before Kitchen", () => {
+  it("replay a: Hallway is visited at its first report, Bathroom is a passage, Kitchen runs after it", () => {
     const events = [
       vac(T - 100, "docked"),
       room(T - 90, "Guest room"),
@@ -617,17 +489,17 @@ describe("replays of recorded runs (structure of 2026-12-22)", () => {
     const v = view(events);
 
     expect([statuses(v), v.current, v.passing, v.notice]).toEqual([
-      ["running", "open"],
+      ["running", "done"],
       "Kitchen",
       null,
       null,
     ]);
   });
 
-  it("replay a: shows the Hallway passage while it is reported", () => {
+  it("replay a: a planned Hallway runs at its first report and is no passage", () => {
     const v = view([...begin(), room(T + 10, "Hallway")]);
 
-    expect([statuses(v), v.passing]).toEqual([["open", "open"], "Hallway"]);
+    expect([statuses(v), v.passing]).toEqual([["open", "running"], null]);
   });
 
   it("replay a: completes after Kitchen, Hallway, returning and docked", () => {
@@ -688,7 +560,7 @@ describe("replays of recorded runs (structure of 2026-12-22)", () => {
   it("replay c: the aborted run is still reported before the new start", () => {
     const v = view([...begin(), room(T + 20, "Kitchen"), vac(T + 300, "idle")]);
 
-    expect([v.phase, statuses(v).at(-1), v.next]).toEqual(["aborted", "open", null]);
+    expect([v.phase, statuses(v).at(-1)]).toEqual(["aborted", "open"]);
   });
 
   it("replay d: pause and immediate resume keep the room and continue the run", () => {
@@ -759,13 +631,11 @@ describe("reducer properties", () => {
       const kind = next(5);
       if (kind === 0) events.push(vac(at, SAFE_STATES[next(SAFE_STATES.length)] ?? "cleaning"));
       else if (kind === 1) events.push(err(at, next(2) === 0 ? "none" : "wheels_suspended"));
-      else if (kind === 2) events.push(tick(at));
       else events.push(room(at, NAMES[next(NAMES.length)] ?? null));
     }
     return events;
   };
   const planned = begin({ segments: [22, 19, 16, 17] });
-  const RANK: Record<RowStatus, number> = { open: 0, running: 1, done: 2 };
 
   it("reduces the same events to the same state on two devices (AC-67)", () => {
     for (let seed = 1; seed <= 25; seed++) {
@@ -783,22 +653,6 @@ describe("reducer properties", () => {
     reduce(state, room(T + 10, "Kitchen"));
 
     expect(state).toEqual(before);
-  });
-
-  it("never moves a room status backwards within a run", () => {
-    for (let seed = 1; seed <= 60; seed++) {
-      let state = play(planned);
-      let previous = selectRunView(state).rows;
-      for (const event of generate(seed)) {
-        state = reduce(state, event);
-        const current = selectRunView(state).rows;
-        expect(current.map((row) => row.segment_id)).toEqual(previous.map((row) => row.segment_id));
-        current.forEach((row, index) => {
-          expect(RANK[row.status]).toBeGreaterThanOrEqual(RANK[previous[index]?.status ?? "open"]);
-        });
-        previous = current;
-      }
-    }
   });
 
   it("keeps done_count equal to the number of done rows and at most one running row", () => {

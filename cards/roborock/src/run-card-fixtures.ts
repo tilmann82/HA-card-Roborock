@@ -103,8 +103,9 @@ export const HISTORY_IDLE: History = {
 };
 
 /**
- * Run in progress, plan Kitchen, Hallway, Dining room, robot now in the Hallway (Kitchen done,
- * Hallway running, Dining room open and next); the card is looked at 10 s after the Hallway report.
+ * Run in progress, job Kitchen, Hallway, Dining room (a set), robot now in the Hallway: Kitchen and
+ * Hallway were reported (Kitchen done, Hallway running), Dining room was not reported yet (open); the
+ * card is looked at 10 s after the Hallway report. There is no "next" room.
  */
 export const LIVE_HALLWAY: Live = { ...LIVE_RUNNING, room: ["Hallway", T + 100] };
 export const HISTORY_HALLWAY: History = {

@@ -44,26 +44,26 @@ const VACUUM_STATES: ReadonlySet<string> = new Set([
 /** Vacuum states that belong to a run in progress. */
 const ACTIVE_VACUUM: ReadonlySet<string> = new Set(["cleaning", "paused", "returning", "error"]);
 const UNREADABLE: ReadonlySet<string> = new Set(["unavailable", "unknown"]);
-/** Order of events with the same time: plan, vacuum, room, status, error, tick. */
+/** Order of events with the same time: plan, vacuum, room, status, error. */
 const RANK: Record<RunEvent["type"], number> = {
   plan: 0,
   vacuum: 1,
   room: 2,
   status: 3,
   error: 4,
-  tick: 5,
 };
 
 const WINDOW_LEAD_SECONDS = 60;
 const WIDEN_SECONDS = 6 * 3600;
-const DWELL_SECONDS = 60;
-const TIMER_MARGIN_MS = 100;
 /** A plan written longer than this before the last vacuum change does not widen the history window. */
 const MAX_PLAN_LEAD_SECONDS = 120;
 /** A browser clock behind the server by less than this counts as in step (network delay, rounding). */
 const SKEW_THRESHOLD_SECONDS = 15;
-/** A browser clock ahead counts only from this age of the freshest state on (dwell time plus 20 s). */
-const SKEW_AHEAD_SECONDS = DWELL_SECONDS + 20;
+/**
+ * A browser clock ahead counts only from this age of a live state change on: clearly above one poll
+ * interval of the room sensor (up to 42 s) plus delivery delay, so late delivered changes are no skew.
+ */
+const SKEW_AHEAD_SECONDS = 80;
 /** A sync more than this long after the previous one marks a gap in the update stream. */
 const MAX_SYNC_GAP_SECONDS = 30;
 /** After a gap, live values do not count for the clock offset for this long (browser clock). */
@@ -76,9 +76,6 @@ function changedAt(entity: HassEntity): number {
   const seconds = Date.parse(entity.last_changed ?? entity.last_updated ?? "") / 1000;
   return Number.isNaN(seconds) ? nowSeconds() : seconds;
 }
-
-const normalizeRoom = (room: string | null): string | null =>
-  room === null || room === "" || UNREADABLE.has(room) ? null : room;
 
 function eventOf(role: Role, state: string, at: number): RunEvent | null {
   switch (role) {
@@ -117,11 +114,9 @@ interface Latest {
 /**
  * Follows the cleaning run of one vacuum for the card (ADR 0006, decision 3, F-4, F-7, F-9): reads the
  * history once per vacuum, feeds the pure run reducer with history and live events (HA server clock),
- * adopts the plan of the job helper, and runs at most one timer for the 60 s dwell of a passage.
+ * and adopts the plan of the job helper. The view changes only with `hass` updates; there is no timer.
  *
  * Limits:
- * - The timer exists only while the reported room is an open plan room and its deadline lies ahead;
- *   a lasting passage through a room outside the plan or a finished room starts no further timer (F-4).
  * - The browser/server clock offset is estimated from the age (browser now minus last_changed) of
  *   states and subtracted from the browser clock. Behind: the smallest age over all states, corrected
  *   from -15 s. Ahead: only the smallest age at live state changes (a role's stamp changing after its
@@ -152,11 +147,6 @@ export class RunController implements ReactiveController {
   private lastAt = Number.NEGATIVE_INFINITY;
   private planSignature: string | null = null;
   private helperText: string | null = null;
-  private previousVacuum: string | null = null;
-  private runStart = Number.NEGATIVE_INFINITY;
-  private roomName: string | null = null;
-  private roomAt = Number.NEGATIVE_INFINITY;
-  private timer: ReturnType<typeof setTimeout> | undefined;
   /** Smallest age of any state seen (browser clock minus server time); Infinity until seen. */
   private minAge = Number.POSITIVE_INFINITY;
   /** Smallest age of a state at the moment it changed live (after the first sync of its role). */
@@ -219,8 +209,6 @@ export class RunController implements ReactiveController {
 
   private reset(): void {
     this.generation += 1;
-    clearTimeout(this.timer);
-    this.timer = undefined;
     this.key = null;
     this.latest = null;
     this.historyState = "loading";
@@ -240,7 +228,7 @@ export class RunController implements ReactiveController {
   private get skew(): number {
     // A browser clock behind the server is unambiguous (no state is from the future), so every state
     // counts. A large positive age may also just be an idle state (or a card opened long after a
-    // change), so a clock ahead is judged only from live state changes, beyond dwell time plus margin.
+    // change), so a clock ahead is judged only from live state changes, beyond SKEW_AHEAD_SECONDS.
     if (this.minAge <= -SKEW_THRESHOLD_SECONDS) return this.minAge;
     if (Number.isFinite(this.minLiveAge) && this.minLiveAge >= SKEW_AHEAD_SECONDS) {
       return this.minLiveAge;
@@ -257,10 +245,6 @@ export class RunController implements ReactiveController {
     this.machine = createRunState();
     this.runView = selectRunView(this.machine);
     this.lastAt = Number.NEGATIVE_INFINITY;
-    this.previousVacuum = null;
-    this.runStart = Number.NEGATIVE_INFINITY;
-    this.roomName = null;
-    this.roomAt = Number.NEGATIVE_INFINITY;
   }
 
   private restart(key: string, hass: Hass, sources: RunSources): void {
@@ -300,7 +284,7 @@ export class RunController implements ReactiveController {
     if (events.length === 0 && plan === null) return;
     for (const event of events) this.feed(event);
     if (plan) this.feed(plan);
-    this.advance();
+    this.refreshView();
   }
 
   /** Plan event when helper text, selected map or rooms differ from the last one given to the reducer. */
@@ -401,7 +385,7 @@ export class RunController implements ReactiveController {
     if (plan) events.push(plan);
     this.resetMachine();
     for (const event of sortEvents(events)) this.feed(event);
-    this.advance();
+    this.refreshView();
   }
 
   /**
@@ -420,7 +404,7 @@ export class RunController implements ReactiveController {
       for (const event of sortEvents(events.flatMap((event) => this.withRunStart(event)))) {
         this.feed(event);
       }
-      this.advance();
+      this.refreshView();
     }
     this.commit();
   }
@@ -435,42 +419,12 @@ export class RunController implements ReactiveController {
 
   private feed(event: RunEvent): void {
     const at = Math.max(event.at, this.lastAt);
-    // A tick only evaluates dwell times; with a not yet corrected clock it may lie ahead of the server.
-    if (event.type !== "tick") this.lastAt = at;
-    const next: RunEvent = { ...event, at };
-    if (next.type === "vacuum" && !UNREADABLE.has(next.state)) {
-      const starts =
-        next.state === "cleaning" && ["docked", "idle"].includes(this.previousVacuum ?? "");
-      if (starts) this.runStart = at;
-      this.previousVacuum = next.state;
-    } else if (next.type === "room") {
-      const name = normalizeRoom(next.room);
-      if (name !== this.roomName) {
-        this.roomName = name;
-        this.roomAt = at;
-      }
-    }
-    this.machine = reduce(this.machine, next);
+    this.lastAt = at;
+    this.machine = reduce(this.machine, { ...event, at });
   }
 
-  /** Lets the reducer evaluate the dwell times up to now, refreshes the view and the one timer. */
-  private advance(): void {
-    const now = this.serverNow();
-    this.feed({ type: "tick", at: now });
+  private refreshView(): void {
     this.runView = selectRunView(this.machine);
-    clearTimeout(this.timer);
-    this.timer = undefined;
-    const { phase, passing, rows } = this.runView;
-    if (passing === null || (phase !== "running" && phase !== "paused")) return;
-    if (!rows.some((row) => row.name === passing && row.status === "open")) return;
-    const deadline = Math.max(this.roomAt, this.runStart) + DWELL_SECONDS;
-    if (deadline <= now) return;
-    const delay = (deadline - now) * 1000 + TIMER_MARGIN_MS;
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      this.advance();
-      this.commit();
-    }, delay);
   }
 
   /** Asks the host for an update when the view, the history state or the stale flag changed. */

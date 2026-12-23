@@ -126,7 +126,7 @@ const regionAlerts = (root: ParentNode): Element[] => {
 const items = (root: ParentNode): Element[] => inRegion(root, "li");
 const itemNames = (root: ParentNode): string[] =>
   region(root) === undefined ? [] : items(root).map((li) => li.getAttribute("aria-label") ?? "");
-/** "<Raum>, <Status>" of every item (the position tail is not fixed in the fallback). */
+/** "<Raum>, <Status>" of every item. */
 const roomAndStatus = (root: ParentNode): string[] =>
   itemNames(root).map((name) => name.split(", ").slice(0, 2).join(", "));
 
@@ -135,18 +135,17 @@ const controlStart = (root: ParentNode): HTMLElement | undefined =>
     /^(start|fortsetzen|resume)/i.test(b.getAttribute("aria-label") ?? b.textContent?.trim() ?? ""),
   ) as HTMLElement | undefined;
 
-const NEXT = /Nächster:?\s*/;
 const nameOf = (el: Element): string =>
   el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
 
 describe("job list: plan rows (AC-67, AC-68, AC-84, AC-86)", () => {
-  it("AC-68: lists all planned rooms in room list order with status and position as accessible name", async () => {
+  it("AC-68: lists all planned rooms in room list order with room and status as accessible name", async () => {
     const { root } = await mountRun();
 
     expect(itemNames(root)).toEqual([
-      "Dining room, läuft, 1 von 3",
-      "Hallway, erledigt, 2 von 3",
-      "Kitchen, erledigt, 3 von 3",
+      "Dining room, läuft",
+      "Hallway, erledigt",
+      "Kitchen, erledigt",
     ]);
   });
 
@@ -183,33 +182,7 @@ describe("job list: plan rows (AC-67, AC-68, AC-84, AC-86)", () => {
   });
 });
 
-describe("job list: next room, notices and end of a run (AC-71 to AC-77)", () => {
-  it("AC-72: names the first open room in plan order as next", async () => {
-    const { root } = await mountRun({ live: LIVE_HALLWAY, history: HISTORY_HALLWAY, now: T + 110 });
-
-    expect(regionText(root)).toMatch(/Nächster:?\s*Dining room/);
-  });
-
-  it("AC-72: names no next room when no room is open", async () => {
-    const { root } = await mountRun();
-
-    expect(regionText(root)).not.toMatch(NEXT);
-  });
-
-  it("AC-73: marks a room that was reported for 60 s out of order with the hint 'abweichend von der Reihenfolge'", async () => {
-    const history: History = {
-      ...HISTORY_HALLWAY,
-      room: [
-        ["Kitchen", T - 62],
-        ["Dining room", T + 100],
-      ],
-    };
-    const live: Live = { ...LIVE_RUNNING, room: ["Dining room", T + 100] };
-    const { root } = await mountRun({ live, history, now: T + 170 });
-
-    expect(regionText(root)).toMatch(/abweichend von der Reihenfolge/);
-  });
-
+describe("job list: notices and end of a run (AC-71 to AC-77)", () => {
   it("AC-71: marks a regularly ended run as 'Abgeschlossen' and keeps the rooms visible", async () => {
     const ctx = await mountRun();
 
@@ -232,15 +205,7 @@ describe("job list: next room, notices and end of a run (AC-71 to AC-77)", () =>
     expect(regionText(ctx.root)).toMatch(/Abgebrochen/);
   });
 
-  it("AC-76: names no next room after an abort", async () => {
-    const ctx = await mountRun({ live: LIVE_HALLWAY, history: HISTORY_HALLWAY, now: T + 110 });
-
-    await pushLive(ctx, { vacuum: ["idle", T + 120] }, T + 120);
-
-    expect(regionText(ctx.root)).not.toMatch(NEXT);
-  });
-
-  it("AC-77: without a job helper shows the visited rooms and 'Reihenfolge nicht bekannt'", async () => {
+  it("AC-77: without a job helper shows the visited rooms and 'Auftrag nicht bekannt'", async () => {
     const { root } = await mountRun({ config: {} });
 
     expect(roomAndStatus(root)).toEqual([
@@ -248,28 +213,26 @@ describe("job list: next room, notices and end of a run (AC-71 to AC-77)", () =>
       "Hallway, erledigt",
       "Dining room, läuft",
     ]);
-    expect(regionText(root)).toMatch(/Reihenfolge nicht bekannt/);
-  });
-
-  it("AC-77: shows no next room in the fallback", async () => {
-    const { root } = await mountRun({ config: {} });
-
-    expect(regionText(root)).not.toMatch(NEXT);
+    expect(regionText(root)).toMatch(/Auftrag nicht bekannt/);
   });
 
   it("AC-78: a helper plan that belongs to an earlier run is not shown", async () => {
     const stale: Live = { ...LIVE_RUNNING, helper: [jobText({ started_at: T - 5000 }), T - 5000] };
     const { root } = await mountRun({ live: stale });
 
-    expect(itemNames(root).join("|")).not.toMatch(/von 3/);
-    expect(regionText(root)).toMatch(/Reihenfolge nicht bekannt/);
+    expect(roomAndStatus(root)).toEqual([
+      "Kitchen, erledigt",
+      "Hallway, erledigt",
+      "Dining room, läuft",
+    ]);
+    expect(regionText(root)).toMatch(/Auftrag nicht bekannt/);
   });
 
   it("AC-79: a helper with foreign content falls back without crashing", async () => {
     const foreign: Live = { ...LIVE_RUNNING, helper: ["{not: a job}", T - 2] };
     const { root } = await mountRun({ live: foreign });
 
-    expect(regionText(root)).toMatch(/Reihenfolge nicht bekannt/);
+    expect(regionText(root)).toMatch(/Auftrag nicht bekannt/);
     expect(regionAlerts(root)).toEqual([]);
   });
 
@@ -278,7 +241,6 @@ describe("job list: next room, notices and end of a run (AC-71 to AC-77)", () =>
 
     expect(regionText(root)).toContain("Dining room");
     expect(regionText(root)).toMatch(/nicht ermittelt/i);
-    expect(regionText(root)).not.toMatch(NEXT);
   });
 });
 
@@ -353,7 +315,7 @@ describe("job list: empty, loading and stale states (AC-81 to AC-83)", () => {
 });
 
 describe("job list: small card and announcements (AC-85, AC-87)", () => {
-  it("AC-85: keeps active room, 'x von n erledigt' and next room outside the list so the list can be hidden", async () => {
+  it("AC-85: keeps active room and 'x von n erledigt' outside the list so the list can be hidden", async () => {
     // Plan rows follow the room list (Dining room, Hallway, Kitchen): Dining room done, Hallway running.
     const history: History = {
       ...HISTORY_HALLWAY,
@@ -373,7 +335,6 @@ describe("job list: small card and announcements (AC-85, AC-87)", () => {
 
     expect(outside).toContain("Hallway");
     expect(outside).toMatch(/1 von 3 erledigt/);
-    expect(outside).toMatch(/Nächster:?\s*Kitchen/);
   });
 
   const liveRegions = (root: ParentNode): Element[] =>
@@ -591,8 +552,8 @@ describe("stop dialog (AC-119)", () => {
       T + 301,
     );
 
-    expect(itemNames(ctx.root).join("|")).not.toMatch(/von 3/);
-    expect(regionText(ctx.root)).toMatch(/Reihenfolge nicht bekannt/);
+    expect(roomAndStatus(ctx.root)).toEqual(["Kitchen, läuft"]);
+    expect(regionText(ctx.root)).toMatch(/Auftrag nicht bekannt/);
   });
 
   it("AC-119: Start while docked sends vacuum.start without a dialog", async () => {

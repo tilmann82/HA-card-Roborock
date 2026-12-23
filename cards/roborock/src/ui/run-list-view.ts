@@ -39,11 +39,9 @@ const STATUS_ICON: Record<RowStatus, () => TemplateResult> = {
   done: circleCheckIcon,
 };
 
-function row(item: RoomRow, hasPlan: boolean, total: number, t: Translate) {
+function row(item: RoomRow, t: Translate) {
   const status = t(STATUS_TEXT[item.status]);
-  const label = hasPlan
-    ? fill(t("job_item_label"), { room: item.name, status, pos: item.position, total })
-    : fill(t("job_item_label_fallback"), { room: item.name, status });
+  const label = fill(t("job_item_label"), { room: item.name, status });
   return html`<li class="job-row" data-status=${item.status} aria-label=${label}>
     <span class="job-row-name">${item.name}</span>
     <span class="job-row-status">${STATUS_ICON[item.status]()}<span class="job-row-word">${status}</span></span>
@@ -56,12 +54,7 @@ const hint = (icon: TemplateResult, text: string) =>
 function hints(state: RunListState, t: Translate) {
   const { view } = state;
   return html`${view.passing === null ? nothing : hint(arrowIcon(), fill(t("job_passing"), { room: view.passing }))}
-    ${
-      view.notice === "out_of_order" && view.current !== null
-        ? hint(arrowIcon(), fill(t("job_out_of_order"), { room: view.current }))
-        : nothing
-    }
-    ${view.notice === "order_unknown" ? hint(infoIcon(), t("job_order_unknown")) : nothing}
+    ${view.notice === "plan_unknown" ? hint(infoIcon(), t("job_plan_unknown")) : nothing}
     ${state.history === "unavailable" ? hint(infoIcon(), t("job_done_unknown")) : nothing}`;
 }
 
@@ -74,11 +67,6 @@ function summary(state: RunListState, t: Translate) {
         ? html`<p class="job-progress">${fill(t("job_progress"), { done: view.done_count, total: view.total })}</p>
           <div class="job-bar" aria-hidden="true"><div class="fill" style=${`--progress: ${view.total === 0 ? 0 : view.done_count / view.total}`}></div></div>`
         : nothing
-    }
-    ${
-      view.next === null
-        ? nothing
-        : html`<p class="job-next"><span class="job-next-label">${t("job_next_label")}</span> <span class="job-next-name">${view.next}</span></p>`
     }
     ${hints(state, t)}
   </div>`;
@@ -107,8 +95,8 @@ function content(state: RunListState, t: Translate) {
     <ol class="job-list" role="list" ?data-plan=${view.has_plan}>
       ${repeat(
         view.rows,
-        (item) => `${item.segment_id ?? item.name}:${item.position}`,
-        (item) => row(item, view.has_plan, view.total, t),
+        (item) => item.segment_id ?? item.name,
+        (item) => row(item, t),
       )}
     </ol>`;
 }
