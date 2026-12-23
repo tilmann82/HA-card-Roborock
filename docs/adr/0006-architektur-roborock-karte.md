@@ -525,6 +525,9 @@ Jedes Inkrement durchläuft `/tdd` und `/spec-review`. Release-Grenzen sind fett
 14. Auftragsliste: Größenklassen, Lade- und Leerzustände, Barrierefreiheit, Dialog nach Stopp (AC-81,
     AC-82, AC-84 bis AC-87, AC-119). **→ Release v0.3**
 
+**v0.3.1 Räume ohne Reihenfolge:** Inkremente 14a bis 14e im Nachtrag v0.3.1 (vor v0.4).
+**→ Release v0.3.1**
+
 **v0.4 Reinigungseinstellungen**
 15. Selects Reinigungsmodus, Wisch-Modus, Wisch-Intensität mit Abhängigkeiten (AC-42, AC-43, AC-49,
     AC-50). Der Reinigungsmodus wird dort als „Modus für den nächsten Start“ geführt, vorbelegt mit dem
@@ -630,7 +633,7 @@ AC-112 bis AC-121. Nutzerentscheidungen vom 2026-12-22 sind in Entscheidung 7 un
 | G-1f | `identifiers` = `[["roborock","<id>"]]` im Frontend; Entitäts-IDs tragen ein Bereichspräfix (`select.gastezimmer_robert_reinigungsmodus`, `input_text.gastezimmer_robert_auftrag`). | Bestätigt Entscheidung 2A: Zuordnung nie über Namensmuster. |
 | G-2 (Teil) | `app_segment_clean` nimmt nur `segments` und `repeat`. Select „Reinigungsmodus“ (`vacuum`, `vac_and_mop`, `mop`, `custom`, `smart_mode`) wirkt auf den Lauf und springt am Laufende (`returning` bzw. nach Stopp `idle`) **immer** auf `vac_and_mop` zurück (4 von 4 Läufen). Saugstärke/Wisch-Intensität je Raum: nicht geprüft. | Entscheidung 7 (Standardmodus); G-2a/G-2b bleiben vor Inkrement 17 offen. |
 | G-3a | Vacuum-Attribute nur `fan_speed`, `fan_speed_list`, `friendly_name`, `supported_features`; keine Auftrags- oder Raumliste. | Helfer bleibt einzige Quelle des Plans; Rückfall für Fremdstarts bleibt (AC-77/78). |
-| G-3b | Reihenfolge = Reihenfolge der `segments`-Liste. | Abweichungen sind fast immer Durchfahrten (F-4). |
+| G-3b | Reihenfolge = Reihenfolge der `segments`-Liste. *(Widerlegt, siehe Nachtrag v0.3.1, B-1.)* | Abweichungen sind fast immer Durchfahrten (F-4). |
 | G-3c | `repeat: 2` bei `[22, 19]` → 22, 22, 19, 19 (je Raum hintereinander). | Ein Raum bleibt über alle Durchgänge „läuft“; kein Wiedereintritt nötig (AC-75). |
 | G-3d | „Aktueller Raum“ meldet auch Durchfahrtsräume. Werte entsprechen exakt den Namen aus `get_maps`. Dauer der Durchfahrten nicht gemessen. | Namenszuordnung exakt; Verweildauer-Regel (F-4). |
 | G-3e | Ende: `cleaning` → `returning` → `docked`. Stopp → `idle`; danach startet `vacuum.start` eine **ganze** Reinigung (`sensor.robert_status` = `cleaning` statt `segment_cleaning`), keine Fortsetzung. Pause → `paused`, Fortsetzen sofort `cleaning`. Fehler: `error` nur ca. 1 s, dann `paused`; Fehlersensor (z. B. `wheels_suspended`) wird bei `paused` wieder `none`. Dock-Aktivitäten (`washing_the_mop`, `emptying_the_bin`, `charging`) nur im Status-Sensor, Vacuum bleibt `docked`. Zeit Befehl → `cleaning` unter wenigen Sekunden. „Zum Dock“ mitten im Lauf: nicht berichtet. | F-3, F-7, F-8; Toleranz 120 s und Zeitgrenze 20 s (AC-90) bleiben. |
@@ -659,7 +662,8 @@ AC-112 bis AC-121. Nutzerentscheidungen vom 2026-12-22 sind in Entscheidung 7 un
     `t_plan` und `start_lauf`“ verhindert, dass der alte Plan zugeordnet wird. Die Anzeige zeigt dafür den
     Rückfall (AC-119).
   - Dock-Aktivitäten werden für den Lauf nicht ausgewertet (Vacuum bleibt `docked`).
-- **F-4 Reihenfolge, Durchfahrten, Wiederholungen (Reducer):**
+- **F-4 Reihenfolge, Durchfahrten, Wiederholungen (Reducer):** *(Überholt ab v0.3.1, ersetzt durch
+  Nachtrag v0.3.1, N-2.)*
   - Ein Planraum wird „läuft“, wenn er der nächste offene Raum in Planreihenfolge ist. Ein anderer
     offener Planraum wird nur dann „läuft“ (mit Hinweis „abweichend von der Reihenfolge“), wenn
     „Aktueller Raum“ ihn **mindestens 60 s** ununterbrochen meldet; vorher gilt er als Durchfahrt
@@ -872,6 +876,8 @@ bräuchte eine stabile Instanzkennung, die HA nicht liefert.
 
 ## Nachtrag: Drag & Drop der Reihenfolge (Inkrement 10d, 2026-12-22)
 
+*(Zurückgenommen ab v0.3.1, siehe Nachtrag v0.3.1, N-1.)*
+
 **Kontext:** Nutzerwunsch: Die Reihenfolge-Liste (AC-37) soll zusätzlich per Ziehen umsortierbar sein
 (Spec AC-134 bis AC-139). Reine UI-Erweiterung: keine neuen Entitäten, Aufrufe oder Daten; das Ergebnis
 ist dieselbe `RoomSelection` wie bei den Tasten. Die Tasten bleiben als Alternative ohne Ziehbewegung
@@ -974,6 +980,241 @@ Nicht entschieden, zur Klärung mit dem Auftraggeber (keine Änderung ohne Spec-
   einer normalen Pause unterscheiden lässt.
 - **AC-84:** Breites Layout teilt Karte und Auftrag 1fr/1fr (statt 3fr/2fr); Alternative: Auftrag in der
   rechten Spalte unter der Steuerung. Sichtprüfung im Browser und HA-E2E stehen aus.
+
+## Nachtrag: v0.3.1 – Räume ohne Reihenfolge (2026-12-23)
+
+- **Status:** angenommen (Grundlage: vom Nutzer freigegebener Entwurf
+  `docs/specs/roborock-card-v0.3.1-entwurf.md`, OE-1 bis OE-7 nach Empfehlung, Vorschläge a bis d).
+  Normativ sind die AC in `docs/specs/roborock-card.md` nach Einarbeitung des Entwurfs.
+- **Warum ein Nachtrag und keine neue ADR:** Es ändert sich keine Grundentscheidung (Struktur, Helfer
+  Format 1, Reducer als reine Funktion, RunController), sondern die Semantik von F-4 und Teile von 10d,
+  F-9 und Inkrement 13. Ein Nachtrag hält die Kette an einem Ort nachvollziehbar.
+
+### Kontext: Belege aus den Gerätetests (S8 MaxV Ultra, Debug-Logs, Dezember 2026)
+
+| Beleg | Befund | Folge |
+|---|---|---|
+| B-1 Reihenfolge | Der Roboter reinigt in der „Ablauf“-Reihenfolge, die in der Roborock-App für die Karte hinterlegt ist. `app_segment_clean` wertet nur die **Menge** `segments` und `repeat` aus; die ID-Reihenfolge im Befehl wird ignoriert (5 von 5 Läufen, Test 5 mit geänderter App-Reihenfolge). Lesen oder Setzen der App-Reihenfolge ist der Karte nicht möglich. | Spike-Ergebnis G-3b ist **widerlegt** (vermutlich Zufallstreffer mit der App-Reihenfolge). Jede Reihenfolge-Bedienung und -Anzeige der Karte ist wirkungslos bzw. falsch. |
+| B-2 Raum-Sensor | „Aktueller Raum“ ändert sich nur im Takt der Kartenabrufe der Integration (ca. 34–42 s, erste Meldung ca. 47 s nach Start). Er ist eine **Stichprobe**, keine lückenlose Aufzeichnung. | Eine Mindestdauer von 60 s ist mit dem Takt nicht messbar (Gerätetest 1: Bad 35 s gemeldet, blieb „offen“, Lauf zu Unrecht „Abgebrochen“). |
+| B-3 Ende | Kein HA-Signal unterscheidet reguläres Ende von Abbruch: Select-Reset und `returning` → `docked` sind identisch. `complete`/`finish_reason` stehen nur im Reinigungsprotokoll, nicht in einer Entität. | Abschlussregel bleibt `returning` → `docked` ohne offenen Planraum; keine Heuristik über Fortschritt oder letzten Raum. |
+
+### Überholte Aussagen in diesem ADR
+
+Die folgenden Stellen gelten ab v0.3.1 als **überholt** und werden durch diesen Nachtrag ersetzt (Text
+bleibt zur Nachvollziehbarkeit stehen):
+
+- **Entscheidung 1, Modulzuschnitt:** `run-tracker.ts` „… Nächster, Abweichung …“ (Ist: `run-reducer.ts`,
+  ohne Nächster und Abweichung) und „Abhängigkeiten: Die Umordnung (AC-37) läuft über Auf/Ab-Tasten“.
+- **Entscheidung 4, Rückfall G-3b** („AC-73 bleibt (‚abweichend‘)“) und **Spike-Ergebnis G-3b**
+  („Reihenfolge = Reihenfolge der `segments`-Liste“): widerlegt durch B-1.
+- **Entscheidung 6 und Entscheidung 7, Teststrategie:** Reducer-Fälle „Reihenfolge, Abweichung“ sowie
+  „Durchfahrt < 60 s und ≥ 60 s“.
+- **Risiko 5:** Milderung „durch die Reihenfolgeregel und die Verweildauer“; neue Bewertung unten.
+- **F-4** vollständig (Planreihenfolge, 60-s-Regel, „erledigter Raum wird nicht wieder aktiv“, `now` und
+  Zeitgeber, Verweildauer im Rückfall).
+- **F-9:** „Gleichnamige Planräume: Zuordnung nach Planreihenfolge … 60-s-Regel“, „Raum vor dem
+  Laufbeginn: … nach Plan nächster offener Raum sofort, anderer 60-s-Regel“, „Pause zählt zur
+  60-s-Verweildauer“, „Später Plan: … Verweildauern aus Ereigniszeitstempeln“. Gültig bleiben
+  Zeitfenster, Abbruch (laufender Raum bleibt „offen“), Fehlertext, Vertragspflichten des RunControllers
+  und AC-142.
+- **Nachtrag „Drag & Drop der Reihenfolge“ (10d)** vollständig zurückgenommen, ebenso Inkrement 10
+  „Reihenfolge“ und Inkrement 12 „Reihenfolge- und Verweildauerregel“ in der Umsetzungsreihenfolge.
+- **Nachtrag Inkrement 13:** „erst ab 80 s (DWELL + 20 s)“ (Wert bleibt, Herleitung entfällt, siehe
+  N-4), „Zeitgeber: nur bei offenem Planraum und zukünftiger Frist (F-4)“ (entfällt), Hinweis
+  `order_unknown` (umbenannt, N-2).
+- **Entscheidung 3, Status je Raum** und Kommentar im Codec „Segment ids in cleaning order“: Die
+  Segmentliste ist eine Menge (N-3).
+
+### N-1 Reihenfolge-Bedienung: entfernen statt umdeuten
+
+- **A: Vollständig entfernen** (Reihenfolge-Liste, Tasten, `OrderDrag`, `moveRoom`/`moveRoomTo`/
+  `dropIndex`/`MoveDirection`, Chip-Nummern, zugehörige Stile, Symbole, i18n-Schlüssel und Tests).
+  Vorteile: Karte verspricht nichts, was sie nicht hält; weniger Code, weniger Tab-Stopps. Nachteile:
+  Funktionsabbau in einer Patch-Version (Release-Notiz). Aufwand mittel, überwiegend Löschen.
+- **B: Bedienung behalten, Hinweis „Reihenfolge legt die App fest“.** Verworfen: widersprüchlich (Bedienung
+  ohne Wirkung), verletzt das verbindliche Ziel der Spec.
+- **C: Code ruhend hinter einem Schalter behalten**, bis der Spike (N-6) Klarheit bringt. Verworfen:
+  Code auf Vorrat, tote Tests; die Git-Historie und Nachtrag 10d genügen als Vorlage.
+
+**Entscheidung: A.** Gewählt-Optik der Chips nach OE-1 (Häkchen statt Zahl, `aria-pressed`, gleiche
+Außenmaße), Umsetzung durch `ui-designer`. Kein Hinweis in der Karte (OE-4 A); README „Bekannte Grenzen“
+und Release-Notiz erklären die App-Reihenfolge. Risiko: Nutzer suchen die Umordnung; Gegenmittel
+Release-Notiz, OE-4 B als Rückweg ohne Architekturänderung.
+
+### N-2 Reducer: „besucht“ ohne 60-s-Regel, Variante B
+
+Regel (AC-69, AC-73 bis AC-76, AC-140): Jede Meldung eines Planraums macht ihn sofort „läuft“, der bisher
+laufende wird „erledigt“. Ein „erledigter“ Planraum, der erneut gemeldet wird, wird wieder „läuft“
+(Variante B). Räume außerhalb des Plans sind `passing`. Abschluss: `returning` → `docked` und kein
+Planraum „offen“; sonst „Abgebrochen“, der laufende Raum wird „offen“ (F-9 bleibt).
+
+Optionen für die Abbildung von „besucht“:
+
+- **A: Aus dem Status ableiten.** Invariante: Während eines aktiven Laufs kehrt keine Zeile nach „offen“
+  zurück (`open → running ↔ done`). Damit gilt „offen“ ⇔ „nie besucht“, und die bestehende Regel
+  `hasOtherOpenRoom` bewertet den Abschluss unverändert. Erst `finish` setzt bei Abbruch den laufenden
+  Raum auf „offen“, also nach der Bewertung. Vorteile: kein neues Feld, Abschlussregel wörtlich wie
+  bisher, kleiner Diff. Nachteil: Die Invariante ist implizit. Risiko: Eine spätere Änderung, die eine
+  Zeile während des Laufs auf „offen“ zurücksetzt, verfälscht den Abschluss; Gegenmittel: eigener
+  Reducer-Test „erledigt → läuft → erledigt, dann `returning` → `docked` = Abgeschlossen“ und ein
+  Kommentar an `promote`.
+- **B: Eigenes Merkmal `visited` je Planzeile** (Vorschlag im Entwurf-Anhang). Vorteile: explizit,
+  unabhängig von künftigen Statusregeln. Nachteile: zweite Wahrheit neben dem Status, die konsistent
+  gehalten werden muss (Spätplan-Nachspielen, Abbruch); mehr Code und Tests ohne heutigen Mehrwert.
+
+**Entscheidung: A.** B wird erst nötig, wenn ein Planraum während des Laufs wieder „offen“ werden soll
+(z. B. Lesen der App-Reihenfolge, N-6); das ist dann ein lokaler Umbau im Reducer.
+
+Folgen im Reducer (`core/run-reducer.ts`):
+
+- **Entfällt:** `DWELL_SECONDS`, `settle()` (auch vor jedem Ereignis und beim Spätplan-Nachspielen),
+  `firstOpenIndex`-Bedingung, `out_of_order`, `RunView.next`, `notice: "out_of_order"`, das Ereignis
+  `tick` (aus `RunEvent` entfernt, keine externen Nutzer), Verweildauer in `visitsAfterLeaving`. Der
+  Reducer ist rein ereignisgetrieben; `selectRunView` braucht kein `now`.
+- **`resolveIndex` (AC-140):** gemeldeter Name → laufende Zeile dieses Namens, sonst erste offene, sonst
+  erste erledigte, jeweils in Anzeigereihenfolge; sonst `passing`.
+- **`notice`:** nur noch `"plan_unknown" | null` (gleiche Bedingung wie bisher `order_unknown`: kein
+  Plan). i18n-Schlüssel `job_plan_unknown` ersetzt `job_order_unknown` (Wortlaut OE-5).
+- **`RoomRow.position`:** entfällt (Option „reiner Anzeigeindex“ verworfen: ein Feld, das niemand
+  anzeigen darf, lädt zum Wiedereinbau der Nummern ein). Die Ansicht nimmt `segment_id ?? name` als
+  Schlüssel; `job_item_label` und `job_item_label_fallback` werden zu einem Schlüssel „{room}, {status}“.
+- **Rückfall ohne Plan (AC-77, OE-3 A):** Jeder gemeldete Raum erscheint, in der Reihenfolge der ersten
+  Meldung (zeitlich, ohne Nummern; Zeilen springen nicht). Der aktuell gemeldete Raum ist „läuft“, auch
+  wenn er schon einmal verlassen wurde (dieselbe Variante-B-Logik wie mit Plan; bisher erschien ein
+  erneut gemeldeter Raum dort weiter als „erledigt“). *Hinweis an die Spec-Einarbeitung: Das ist die
+  wörtliche Lesart von AC-77 („der aktuell gemeldete als läuft“).*
+- **Bleibt:** Laufbeginn/-ende, AC-142-Überbrückung, Planzuordnung mit Toleranzen (AC-78), Spätplan mit
+  Nachspielen des Logs (AC-141, jetzt nur noch `onRoom` je Meldung), Raum vor Laufbeginn (AC-69, jetzt
+  ohne Sonderregel: gilt als Meldung zum Laufbeginn), Fehlertext, Status-Sensor `cleaning` (F-8).
+
+**Risiken:** (1) Erfasste Durchfahrten und der Dock-Raum werden früher „läuft“/„erledigt“; mit B
+korrigiert sich der aktive Raum bei der nächsten Meldung. Rest: Ein vorzeitig besuchter Raum macht „Zum
+Dock“ zu „Abgeschlossen“. (2) Ein nie gemeldeter Planraum (kürzer als ein Abruftakt) führt zu
+„Abgebrochen“. (3) „x von n erledigt“ kann bei B kurz um eins sinken. Alle drei sind als bekannte Grenzen
+der Spec akzeptiert (AC-76) und im README zu nennen.
+
+**Risiko 5 neu bewertet:** Durchfahrten sind nicht mehr gemildert, sondern bewusst in Kauf genommen
+(siehe oben); die Abhängigkeit vom Abruftakt ist geringer als bei der 60-s-Regel.
+
+### N-3 Auftrags-Codec und Auswahl: Menge in Format 1
+
+- **A: Format 1 unverändert, kanonische Menge an den Grenzen.** `encodeJob` schreibt die IDs aufsteigend
+  und ohne Duplikate; `decodeJob` akzeptiert jede Reihenfolge (v0.3.0-Helfer bleiben gültig, AC-143) und
+  liefert die Segmente ebenfalls aufsteigend und ohne Duplikate (Helfer mit doppelter ID von Hand: ID
+  einmal, kein Rückfall). `Job.segments` hat damit die Invariante „aufsteigend, eindeutig“. Vorteile:
+  keine Migration, keine neue Version, alte und neue Karten lesen einander. Nachteil: v0.3.0-Karten im
+  Cache zeigen v0.3.1-Aufträge mit Nummern in ID-Reihenfolge (harmlos, endet mit Neuladen).
+- **B: Formatversion 2 mit Mengen-Semantik.** Verworfen: Felder und Syntax ändern sich nicht; eine neue
+  Version würde v0.3.0-Karten im Haushalt den Auftrag entziehen (strenger Parser) und bindet die für v0.4
+  reservierte Version 2 (Sequenzen).
+- **C: Codec unverändert, Sortierung nur in der Anzeige.** Verworfen: Der Helfer schriebe weiter die
+  Antippreihenfolge, AC-65/AC-143 verlangen aufsteigend; die Mengen-Semantik läge verstreut.
+
+**Entscheidung: A.** Die Sortierung liegt in **einer** reinen Hilfsfunktion (z. B. `canonicalSegments`
+in `core/job-codec.ts`), die auch `buildSegmentCleanCall` nutzt (AC-38: identischer Aufruf unabhängig von
+der Antippreihenfolge). `toggleRoom` bleibt; die Auswahl ist intern ein `number[]` ohne Bedeutung der
+Reihenfolge (Option „Auswahl immer sortiert halten“ verworfen: zweite Stelle mit derselben Regel, die
+Grenzen sind ohnehin zu sortieren). Das Rücklesen des Helfers (F-5) vergleicht mit dem kodierten Text und
+bleibt unverändert.
+
+### N-4 Zeitversatz-Grenzwert im RunController
+
+`SKEW_AHEAD_SECONDS` war als `DWELL_SECONDS + 20` (80 s) hergeleitet; mit N-2 entfällt `DWELL_SECONDS`
+samt Zeitgeber (`advance`-Timer, `tick`, `TIMER_MARGIN_MS`, `roomAt` soweit nur dafür genutzt).
+
+- **A: Eigene Konstante mit unverändertem Wert 80 s.** Vorteile: keine stille Verhaltensänderung, die
+  bestehenden Versatztests bleiben gültig; Begründung neu: deutlich über einem Abruftakt des Raum-Sensors
+  (≤ 42 s) plus Zustellverzögerung, damit verspätet zugestellte Live-Wechsel nicht als Vorlauf gelten.
+  Nachteil: Die bekannte Lücke (Vorlauf 15–80 s bleibt unkorrigiert) bleibt.
+- **B: Neuen Wert festlegen** (z. B. 60 s oder an den Abruftakt gekoppelt). Verworfen für v0.3.1: kein
+  Beleg aus Gerätetests, ändert geprüftes Verhalten in einem Release, das nur die Reihenfolge betrifft.
+- **C: Vorlauf-Korrektur vereinheitlichen** (Schwelle 15 s wie beim Nachgehen). Verworfen: genau das
+  Fehlverhalten, das die getrennte Schwelle verhindert (Alter verspäteter Live-Werte als Versatz).
+
+**Entscheidung: A.** Kommentar ohne Bezug auf die Verweildauer. Ohne 60-s-Regel wirkt ein unkorrigierter
+Vorlauf nur noch auf die Planzuordnung (Fenster −30 s/+120 s), das Risiko sinkt.
+
+### N-5 Anzeigereihenfolge der Auftragsliste
+
+- **A: Im Reducer, Planzeilen in Raumlisten-Reihenfolge.** `buildPlan` iteriert `helper.rooms` und nimmt
+  die Räume, deren ID im Auftrag steht; jede Auftrags-ID muss weiterhin in der Raumliste vorkommen, sonst
+  kein Plan (wie bisher). Vorteile: Liste, kleinste Größe, Screenreader-Text und Spätplan sehen dieselbe
+  Ordnung; Geräte mit unterschiedlichem Helferinhalt zeigen dasselbe (AC-67, AC-143); Duplikate fallen
+  von selbst weg. Die Raumliste ist durch `core/rooms.ts` bereits nach Segment-ID sortiert, also identisch
+  mit der Chip-Reihenfolge.
+- **B: In der Ansicht sortieren.** Verworfen: jede Ansicht müsste sortieren, der Reducer lieferte eine
+  Ordnung mit verborgener Bedeutung.
+- **C: Helferreihenfolge** (Ist-Stand). Verworfen: AC-143.
+
+**Entscheidung: A.** Nicht auf die Codec-Sortierung verlassen (die Raumliste ist die fachliche Quelle;
+ändert sich ihre Sortierung, folgt die Liste den Chips).
+
+### N-6 Zukunftspfad: Spike „Reihenfolge aus der App lesen/setzen“ (nicht v0.3.1, nicht entschieden)
+
+Backlog für eine spätere Version. Ablauf laut Entwurf: `vacuum.send_command` mit `command:
+get_clean_sequence` über die Entwicklerwerkzeuge, Antwort im Debug-Log der Integration, Vergleich nach
+zwei App-Reihenfolgen; Suche nach einem Setzbefehl (python-roborock, App-Verhalten).
+
+Architektonisch offen und vom Spike mitzuklären: `vacuum.send_command` liefert nach den geprüften
+Plattformfakten **keine Antwort an das Frontend** (nur `roborock.get_maps` ist mit `SupportsResponse`
+registriert). Selbst ein funktionierender Lesebefehl wäre für die Karte also nur über einen neuen
+Kanal nutzbar, etwa einen Service mit Antwort oder eine Entität in der Integration (Upstream-Beitrag).
+Mögliche spätere Optionen: (a) nur lesen und die App-Reihenfolge im Auftrag anzeigen, (b) lesen und
+setzen, (c) dauerhaft ohne Reihenfolge. Jede davon braucht eine Spec-Änderung und einen eigenen
+Nachtrag; (a) und (b) heben AC-144 auf und würden N-2 B (`visited`-Merkmal) wahrscheinlich nötig
+machen. Bis dahin gilt AC-144.
+
+### Modulzuschnitt (Änderungen)
+
+| Ort | Änderung |
+|---|---|
+| `src/core/job-codec.ts` | `canonicalSegments`; `encodeJob`/`decodeJob` kanonisch (N-3). |
+| `src/core/room-selection.ts` | `moveRoom`, `moveRoomTo`, `dropIndex`, `MoveDirection` entfallen; `buildSegmentCleanCall` sortiert über `canonicalSegments`. |
+| `src/core/run-reducer.ts` | N-2, N-5; `RunView` ohne `next`, `position`, `out_of_order`. |
+| `src/run-controller.ts` | Zeitgeber und `tick` entfallen; `SKEW_AHEAD_SECONDS = 80` eigenständig (N-4). |
+| `src/ui/order-drag.ts` | entfällt. |
+| `src/roborock-card.ts`, `src/ui/rooms-view.ts` | Reihenfolge-Liste, Drag-Anbindung, `rooms_moved`-Ansage, Fokus nach Verschieben, Chip-Badge entfallen; Häkchen nach OE-1. |
+| `src/ui/run-list-view.ts` | „Nächster“, „abweichend“, Positions-Label entfallen; Hinweis `plan_unknown`; Liste ohne Nummernspalte (`<ol>`/`<ul>` entscheidet `ui-designer`, `role="list"` bleibt). |
+| `src/ui/styles.ts`, `src/ui/icons.ts`, `src/i18n.ts` | Reihenfolge-, Drag- und `job-next`-Stile, ungenutzte Symbole und Schlüssel laut Spec entfallen. |
+
+**Datenfluss:** unverändert (Helfer, Vacuum, Raum-, Status- und Fehler-Sensor über `hass` und eine
+Verlaufsabfrage). Es entfällt nur der Zeitgeber; Updates kommen ausschließlich über `hass`-Änderungen.
+
+### Teststrategie (Änderungen)
+
+| Schicht | Inhalt |
+|---|---|
+| Unit | Codec: Schreiben sortiert/ohne Duplikate, Lesen beliebiger Reihenfolge und doppelter ID; `buildSegmentCleanCall` identisch bei unterschiedlicher Antippreihenfolge. Reducer: Planraum nach einer Meldung besucht (35 s), Gerätetest-1-Szenario „Abgeschlossen“, beliebige Besuchsreihenfolge, Helferreihenfolge ohne Einfluss (AC-143), Variante B inkl. Abschluss nach „erledigt → läuft“, AC-140 mit erledigten Gleichnamigen, Rückfall ohne Mindestdauer und mit erneut gemeldetem Raum, Spätplan-Nachspielen. RunController: kein Zeitgeber mehr; Versatzkorrektur weiterhin erst ab 80 s. |
+| Komponente | Keine Reihenfolge-Elemente in Raumbereich und Auftragsliste in allen Zuständen (AC-144, de/en, inkl. zugänglicher Namen und Live-Regionen); Chip-Name ohne Position; Zeilen in Raumlisten-Reihenfolge ohne Nummern. |
+| E2E (HA-Layer) | `rooms.spec.ts`: Auswahl ohne Nummern, Start mit aufsteigenden `segments` unabhängig von der Antippreihenfolge, Auftragsliste ohne Reihenfolge. |
+| Bewusst nicht | Tatsächliche Reinigungsreihenfolge des Roboters (App-gesteuert, außerhalb der Karte); Abruftakt des Sensors (Gerät). |
+
+Gelöscht werden nur Tests, deren Verhalten laut Spec entfällt (Tabelle im Entwurf-Anhang); jede
+Löschung im Review mit AC-Verweis.
+
+### Inkremente v0.3.1
+
+Die Nummern 14a bis 14e bezeichnen v0.3.1 (Nachfolger von Inkrement 14, vor v0.4); das v0.4-Inkrement 15
+(Selects) behält seine Nummer. Entscheidung des Nutzers: v0.3.1 bleibt ein eigenes Release, nur die Nummern
+wurden von 15a–e auf 14a–e geändert, damit sie nicht mit dem v0.4-Inkrement 15 kollidieren. Gegenüber dem
+Entwurf-Anhang korrigiert: Die Änderung des `RunView`-Vertrags (14b) bricht `run-list-view.ts` und dessen
+Tests; die zwingend nötigen Anpassungen der Ansicht gehören deshalb in 14b, damit `pnpm check` grün
+bleibt. 14d ist danach reine Gestaltung. E2E-Fälle, die durch 14c rot würden, passt 14c selbst an.
+
+| Nr. | Inhalt | AC | Abhängig von | ui-designer |
+|---|---|---|---|---|
+| 14a | Kern Menge: `canonicalSegments`, Codec schreibt/liest kanonisch, sortierter Start-Aufruf, Planzeilen in Raumlisten-Reihenfolge (N-3, N-5) | AC-38, AC-65, AC-143 | – | nein |
+| 14b | Reducer und RunController: 60-s-Regel, `settle`, `tick`, Zeitgeber, `out_of_order`, `next`, `position` entfernen; Variante B; Rückfall ohne Mindestdauer; `plan_unknown`; `SKEW_AHEAD_SECONDS` eigenständig; mechanische Anpassung von `run-list-view.ts` (Label ohne Position, Hinweis neu, „Nächster“/„abweichend“ entfernt) | AC-69 bis AC-80, AC-72 (entfällt), AC-140, AC-141 | 14a | nein |
+| 14c | Raumbereich: Reihenfolge-Liste, Tasten, `OrderDrag`, Chip-Nummern entfernen; Häkchen nach OE-1; Platzierung Einstellungsbereich; E2E AC-37/Drag entfernen bzw. ersetzen | AC-36, AC-37, AC-124 bis AC-128, AC-134 bis AC-139, AC-144 (Raumbereich) | 14a (parallel zu 14b möglich, gemeinsame Datei `i18n.ts`) | ja (Vorgabe vor Rot, Sichtprüfung) |
+| 14d | Auftragsliste gestalten: ohne Nummernspalte, Einzug, kleinste Größe ohne „Nächster“, Screenreader-Text, i18n-Bereinigung | AC-68, AC-84 bis AC-86, AC-144 (Auftragsliste) | 14b | ja (Sichtprüfung) |
+| 14e | E2E Auftragsliste und sortierte Segmente, README (Bekannte Grenzen, App-Reihenfolge, Wiederholungen gelten für alle Räume), Version 0.3.1, Spike-Anleitung im Backlog | alle obigen | 14a bis 14d | nein |
+
+Empfohlene Reihenfolge: 14a → 14b → 14c → 14d → 14e. Review mit `opus` bei 14c (Löschumfang über der
+250-Zeilen-Schwelle wahrscheinlich) und bei 14e (Abnahme des vollständigen Features).
+
+**Teuer später:** Lesen oder Setzen der App-Reihenfolge (N-6) braucht einen neuen Datenkanal aus der
+Integration, eine Spec-Änderung und das explizite `visited`-Merkmal. Eine echte Ende-Erkennung (B-3)
+ebenso nur über eine neue Entität bzw. einen Service der Integration.
 
 ## Quellen
 

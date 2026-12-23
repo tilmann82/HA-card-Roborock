@@ -3,6 +3,8 @@
 - **Status:** Entwurf
 - **Art:** HA-Karte
 - **Datum:** 2026-12-20
+- **Letzte Änderung:** 2026-12-23, v0.3.1 „Räume ohne Reihenfolge“ (Änderungs-Spec
+  `docs/specs/roborock-card-v0.3.1-entwurf.md`, vom Nutzer freigegeben; Abschnitt „v0.3.1 Änderung“)
 
 ## Problem
 
@@ -35,7 +37,11 @@ Designsprache des Projekts folgt.
 - Bedienelemente richten sich nach den tatsächlich gemeldeten Fähigkeiten des Geräts (Feature-Flags,
   Optionslisten), nicht nach fest verdrahteten Annahmen über ein Modell.
 - Jeder Betrachter sieht während einer über die Karte gestarteten Raumreinigung (bei eingerichtetem
-  Helfer) dieselben Angaben: geplante Räume in Reihenfolge, aktiver Raum, erledigte Räume, nächster Raum.
+  Helfer) dieselben Angaben: geplante Räume, aktiver Raum, erledigte Räume.
+  *(Geändert v0.3.1: ohne Reihenfolge und ohne „nächster Raum“. Keine Funktion und kein Text der Karte
+  suggeriert, man könne eine Reihenfolge der Räume festlegen oder die Karte kenne die Reihenfolge des
+  Roboters; gewählt wird eine ungeordnete Menge von Räumen. Messbar: Ein Lauf wie Gerätetest 1 (alle
+  Planräume mindestens einmal gemeldet, reguläre Rückkehr) endet als „Abgeschlossen“.)*
 - Fehlende oder nicht verfügbare Entitäten führen nie zu einer leeren oder abgestürzten Karte, sondern
   zu verständlichen Hinweisen bzw. ausgeblendeten Bereichen.
 - Jedes Release ist einzeln nutzbar und durch die Akzeptanzkriterien seines Abschnitts abgedeckt.
@@ -74,6 +80,26 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
   (AC-119) und gemerkter Fehlertext nach `error` → `paused` (AC-120). Der Standardmodus liegt in einem
   vom Nutzer angelegten `input_select`-Helfer, ist in der Karte änderbar (AC-121) und gilt auch für die
   Start-Taste aus `docked`/`idle`.
+  *(Geändert v0.3.1: „Reihenfolge“, „Plan in Reihenfolge“ und „nächster Raum“ entfallen, siehe unten.)*
+- **v0.3.1 Räume ohne Reihenfolge (Patch-Release, Nutzerentscheidung 2026-12-23):** Gerätetests haben
+  gezeigt, dass die in der Karte festgelegte Reihenfolge keine Wirkung hat (Abschnitt „v0.3.1 Änderung“).
+  Enthalten: Entfernen der Reihenfolge-Bedienung (Positionszahlen an Chips, Liste „Reihenfolge“, Tasten
+  nach vorn/nach hinten, Drag & Drop) und aller reihenfolgebezogenen Anzeigen der Auftragsliste
+  (Nummern, „Nächster“, „abweichend von der Reihenfolge“); gewählter Chip mit Häkchen statt Zahl; feste,
+  neutrale Zeilenreihenfolge der Auftragsliste (Reihenfolge der Raumliste); 60-s-Regel gestrichen, mit
+  und ohne Plan (ein Raum gilt als besucht, sobald „Aktueller Raum“ ihn einmal gemeldet hat); Abschluss
+  nach `returning` → `docked`, wenn alle Planräume besucht wurden, sonst „Abgebrochen“; ein erneut
+  gemeldeter erledigter Planraum wird wieder „läuft“; Rückfall-Hinweis „Auftrag nicht bekannt“. Die
+  Aussage „der Roboter hält die Reihenfolge ein“ entfällt aus README, Spec und ADR. Kein Hinweistext zur
+  Reihenfolge in der Karte; der Hinweis „Die Reihenfolge der Räume legt die Roborock-App fest“ steht nur
+  in README („Bekannte Grenzen“) und Release-Notiz. Dazu Dokumentation (README, Spec, ADR-Nachtrag,
+  Gestaltungsvorgabe) und Version 0.3.1. Betroffene AC: AC-36 bis AC-38, AC-65, AC-67 bis AC-78, AC-80,
+  AC-84 bis AC-86, AC-124 bis AC-126, AC-128, AC-134 bis AC-141, neu AC-143 und AC-144.
+- **Backlog, spätere Version (nicht v0.3.1): Spike „Reihenfolge aus der App lesen und ggf. setzen“.**
+  Prüfen, ob `vacuum.send_command` mit `get_clean_sequence` (ohne Parameter) die in der Roborock-App
+  gespeicherte Ablauf-Reihenfolge liefert (Antwort im Debug-Log der Integration, Vergleich nach zwei
+  verschiedenen App-Reihenfolgen) und ob ein Setzbefehl existiert. Das Ergebnis entscheidet, ob eine
+  spätere Version die Reihenfolge wieder anzeigt (nur lesend) oder setzt; bis dahin gilt AC-144.
 - **v0.4 Reinigungseinstellungen:** Reinigungsmodus, Saugstärke (Optionen aus dem Gerät gelesen),
   Wisch-Modus, Wisch-Intensität; zuerst global, danach je Raum (abhängig von Spike-Gate G-2). Der
   Reinigungsmodus gilt am Gerät nur für einen Lauf; in v0.4 wählt der Nutzer daher den „Modus für den
@@ -110,6 +136,12 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
 - Zur Ausläufer-Erkennung (v0.2.3): Konfigurationsoption zum Ein- oder Ausschalten bzw. zum Einstellen der
   Schwellen, manuelles Festlegen ignorierter Bereiche, Erkennen von Roboter- oder Dock-Symbolen im Bild,
   Entfernen von Artefakten im Inneren des Grundrisses, Glätten oder Retuschieren des Bildes.
+- Zu v0.3.1: Lesen oder Setzen der App-Reihenfolge (Backlog-Spike, spätere Version); Unterscheidung von
+  regulärem Ende und Abbruch über das Reinigungsprotokoll oder den Fortschrittssensor; ein Sonderfall
+  „letzter Raum wird bei `returning` erledigt“; neue Bedienelemente oder neues Layout der Karte;
+  Änderungen an Stopp-Dialog, Startsperren, Standardmodus, Einstellungsbereich (außer Platzierung,
+  AC-128) und Kartenbild; ein neues Helferformat oder eine Migration gespeicherter Helferinhalte; ein
+  Hinweistext zur Reihenfolge in der Karte.
 
 ## Daten & Schnittstellen
 
@@ -128,10 +160,10 @@ fachlicher Zustand, wirkt auf keine Aktion und darf je Gerät abweichen.)*
 | Kartenwahl | Select „Ausgewählte Karte" | v0.2 |
 | Aktueller Raum | Sensor „Aktueller Raum" | v0.2 |
 | Räume (ID, Name) | Aktion `roborock.get_maps` (liefert Antwortdaten `maps: [{flag, name, rooms: {"<id>": "<Name>"}}]`; nur für die ausgewählte Karte aktuell; Räume müssen in der App benannt sein; leerer Kartenname entspricht der Select-Option `Map <flag>`) | v0.3 |
-| Raumreinigung | Aktion `vacuum.send_command` mit `app_segment_clean`, Segment-Liste in gewählter Reihenfolge, Wiederholungsanzahl (nur diese beiden Parameter; der Roboter hält die Reihenfolge ein und wiederholt je Raum hintereinander) | v0.3 |
+| Raumreinigung | Aktion `vacuum.send_command` mit `app_segment_clean`, `segments` = Segment-IDs der gewählten Räume (Menge, aufsteigend sortiert; die Reihenfolge hat für den Roboter keine Bedeutung), `repeat` = Wiederholungen (nur diese beiden Parameter). Der Roboter reinigt in der in der Roborock-App hinterlegten Reihenfolge und wiederholt je Raum hintereinander. *(Geändert v0.3.1)* | v0.3 |
 | Standard-Reinigungsmodus | Optionaler `input_select`-Helfer, vom Nutzer angelegt, im Editor gewählt (ADR 0006, Entscheidung 7B); gesetzt über Select „Reinigungsmodus“ vor jedem Start aus `docked`/`idle` | v0.3 |
-| Auftrag (geteilt) | Optionaler Text-Helfer (`input_text`), vom Nutzer angelegt; die Karte schreibt beim Start den Auftrag hinein (Karte, Räume in Reihenfolge, Wiederholungen, Startzeitpunkt) | v0.3 |
-| Abgeleiteter Ablauf | Verlauf des Sensors „Aktueller Raum" seit Beginn des Laufs; Sensoren Status, Reinigungsfortschritt | v0.3 |
+| Auftrag (geteilt) | Optionaler Text-Helfer (`input_text`), vom Nutzer angelegt; die Karte schreibt beim Start den Auftrag hinein (Karte, Segment-IDs der gewählten Räume, Wiederholungen, Startzeitpunkt). Format 1 unverändert (`1|<flag>|<epochSek>|<repeat>|<id>,<id>`); ab v0.3.1 schreibt die Karte die IDs aufsteigend sortiert, beim Lesen ist jede Reihenfolge gültig und ohne Bedeutung (AC-143). Bereits gespeicherte Aufträge aus v0.3.0 bleiben gültig, keine neue Formatversion. *(Geändert v0.3.1)* | v0.3 |
+| Abgeleiteter Ablauf | Verlauf des Sensors „Aktueller Raum" seit Beginn des Laufs; Sensoren Status, Reinigungsfortschritt. Ab v0.3.1 gilt der Sensor als **Stichprobe** (Takt ca. 34–42 s), nicht als lückenlose Aufzeichnung. | v0.3 |
 | Saugstärke | Vacuum-Attribute `fan_speed` (aktuell) und `fan_speed_list` (Optionen); keine eigene Select-Entität | v0.4 |
 | Reinigungseinstellungen | Selects Reinigungsmodus (gilt am Gerät nur für einen Lauf), Wisch-Modus, Wisch-Intensität | v0.4 |
 | Wartung | Sensoren Verbrauchsmaterial (Restzeiten), Zeiten/Statistik; Dock-Sensoren; Dock-Buttons; DND-Switch | v0.5 |
@@ -271,15 +303,20 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
   Roborock-App zu benennen) und eine Möglichkeit, erneut zu laden.
 - **AC-35:** Given `supported_features` enthält SEND_COMMAND nicht, When die Karte angezeigt wird, Then
   ist der Bereich Raumreinigung ausgeblendet.
-- **AC-36:** Given eine Raumliste, When der Nutzer Räume an- und abwählt, Then ist der Auswahlzustand
-  jedes Raums visuell und für Screenreader erkennbar, und die Reihenfolge der Auswahl wird angezeigt.
-- **AC-37:** Given ausgewählte Räume, When der Nutzer die Reihenfolge ändert, Then wird die neue
-  Reihenfolge angezeigt und beim Start verwendet; die Umordnung ist auch per Tastatur möglich.
-  *(Nachtrag Inkrement 10d: Zusätzlich ist die Umordnung per Drag & Drop über einen Griff möglich; die
-  Tasten „nach vorn/nach hinten“ bleiben als gleichwertige Alternative, AC-134 bis AC-139.)*
-- **AC-38:** Given ausgewählte Räume und Wiederholungen = n (1 bis 3), When der Nutzer „Räume reinigen"
-  auslöst, Then wird genau einmal `app_segment_clean` mit den Segment-IDs in gewählter Reihenfolge und
-  n Wiederholungen an die Vacuum-Entität gesendet.
+- **AC-36 (geändert v0.3.1):** Given eine Raumliste, When der Nutzer Räume an- und abwählt, Then ist der
+  Auswahlzustand jedes Raums visuell (nicht nur über Farbe; ein gewählter Chip zeigt ein Häkchen an
+  Stelle der früheren Positionszahl) und für Screenreader erkennbar (Chip mit `aria-pressed`), es wird
+  **keine** Position, Nummer oder Reihenfolge der Auswahl angezeigt oder angesagt, und der zugängliche
+  Name eines gewählten Chips ist der Raumname (ohne „Position n“). Die Raum-Chips behalten ihre
+  Reihenfolge aus der Raumliste, unabhängig von der Reihenfolge des Antippens.
+- **AC-37:** entfallen (v0.3.1). Grund: Die Reihenfolge der Segmente hat keine Wirkung, der Roboter
+  reinigt in der Reihenfolge der Roborock-App (Abschnitt „v0.3.1 Änderung“). Der Nachtrag Inkrement 10d
+  (Drag & Drop, AC-134 bis AC-139) entfällt mit.
+- **AC-38 (geändert v0.3.1):** Given ausgewählte Räume und Wiederholungen = n (1 bis 3), When der Nutzer
+  „Räume reinigen“ auslöst, Then wird genau einmal `app_segment_clean` an die Vacuum-Entität gesendet,
+  mit den Segment-IDs genau der ausgewählten Räume, jede ID genau einmal, aufsteigend sortiert, und n
+  Wiederholungen. Given dieselben Räume wurden in unterschiedlicher Reihenfolge angetippt, Then ist der
+  gesendete Aufruf identisch.
   *(Nachtrag Review Inkrement 10: gilt nur, wenn der Roboter in `docked` oder `idle` ist; sonst AC-124.
   Während der Aufruf läuft, gilt AC-125.)*
   *(Nachtrag Einstellungsbereich, Inkrement 10c: inhaltlich unverändert gültig; der Wiederholungsregler
@@ -318,27 +355,26 @@ Ladezustand der gesamten Karte: siehe **AC-88** und **AC-89** (hinten angehängt
 *Nachtrag aus dem Review von Inkrement 10: Startsperre nach Roboterzustand, Sperre während des Starts,
 Auswahl bei gescheitertem Neu laden (Nutzerentscheidung 2026-12-22)*
 
-- **AC-124:** Given mindestens ein Raum ist ausgewählt, When der Zustand der Vacuum-Entität `cleaning`,
+- **AC-124 (Wortlaut geändert v0.3.1):** Given mindestens ein Raum ist ausgewählt, When der Zustand der Vacuum-Entität `cleaning`,
   `paused`, `returning`, `error`, `unavailable` oder `unknown` ist, Then ist „Räume reinigen“ gesperrt
   (`aria-disabled="true"`, bleibt per Tastatur fokussierbar, Auslösen sendet keinen Aufruf), ein kurzer
   Hinweis nennt den Grund (z. B. „Läuft bereits“ bei `cleaning`/`paused`/`returning`, „Roboter meldet einen Fehler“
   bei `error`, „Roboter nicht erreichbar“ bei `unavailable`/`unknown`) und ist der Taste per
-  `aria-describedby` zugeordnet, und die Auswahl, Reihenfolge und Wiederholungen bleiben unverändert.
+  `aria-describedby` zugeordnet, und die Auswahl und Wiederholungen bleiben unverändert.
   Wechselt der Zustand nach `docked` oder `idle`, ist die Taste ohne weitere Nutzeraktion bedienbar und
   der Hinweis verschwindet.
-- **AC-125:** Given der Nutzer hat „Räume reinigen“ ausgelöst, When der Start-Aufruf (einschließlich
-  vorgelagerter Schritte) noch nicht zurückgekehrt ist, Then sind die Raum-Chips, die Umordnung, der
-  Wiederholungsregler und „Räume reinigen“ gesperrt (`aria-disabled="true"`, Änderungsversuche ändern den
+- **AC-125 (Wortlaut geändert v0.3.1):** Given der Nutzer hat „Räume reinigen“ ausgelöst, When der
+  Start-Aufruf (einschließlich vorgelagerter Schritte) noch nicht zurückgekehrt ist, Then sind die
+  Raum-Chips, der Wiederholungsregler und „Räume reinigen“ gesperrt (`aria-disabled="true"`, Änderungsversuche ändern den
   Zustand nicht, ein zweites Auslösen sendet keinen weiteren Aufruf), und die Taste zeigt einen
   Wartezustand; nach Rückkehr gilt AC-41 für genau die beim Auslösen bestehende Auswahl.
   *(Begründung: Sperren statt „Erfolg löscht nur unveränderte Auswahl“, weil der Nutzer sonst eine
   Auswahl ändern könnte, die gar nicht mehr gestartet wird, und weil die Sperre ohne Vergleichslogik
   auskommt; die Wartezeit ist kurz und durch AC-90 begrenzt.)*
-- **AC-126:** Given ein Start ist gescheitert (AC-41, AC-117) und die Auswahl ist erhalten, When der
-  Nutzer die Räume neu lädt, Then gilt: Endet das Laden erfolgreich, werden nur ausgewählte Segment-IDs,
-  die in der neuen Raumliste fehlen, aus der Auswahl entfernt (Reihenfolge der übrigen bleibt); endet es
-  mit Fehler oder nach der Zeitgrenze (AC-122), bleiben Auswahl, Reihenfolge und Wiederholungen
-  unverändert.
+- **AC-126 (Wortlaut geändert v0.3.1):** Given ein Start ist gescheitert (AC-41, AC-117) und die Auswahl
+  ist erhalten, When der Nutzer die Räume neu lädt, Then gilt: Endet das Laden erfolgreich, werden nur
+  ausgewählte Segment-IDs, die in der neuen Raumliste fehlen, aus der Auswahl entfernt; endet es mit
+  Fehler oder nach der Zeitgrenze (AC-122), bleiben Auswahl und Wiederholungen unverändert.
 
 ### v0.4 Reinigungseinstellungen
 
@@ -404,9 +440,13 @@ Auswahl bei gescheitertem Neu laden (Nutzerentscheidung 2026-12-22)*
   angezeigt wird, Then bleibt die Hauptansicht kompakt; der Bereich ist mit höchstens einer Interaktion
   erreichbar.
 
-### v0.3 Ergänzung: Auftragsanzeige (Reihenfolge und Status je Raum)
+### v0.3 Ergänzung: Auftragsanzeige (Status je Raum; ab v0.3.1 ohne Reihenfolge)
 
-Begriffe: **Plan** = die beim Start gewählten Räume in Reihenfolge samt Wiederholungen. **Lauf** = der
+Begriffe (Plan, Besucht und Anzeigereihenfolge geändert bzw. neu in v0.3.1): **Plan** = die Menge der beim
+Start gewählten Räume samt Wiederholungen, ohne Reihenfolge. **Besucht** = ein Planraum wurde seit
+Laufbeginn (einschließlich der Regel von AC-69) mindestens einmal von „Aktueller Raum“ gemeldet.
+**Anzeigereihenfolge** = Reihenfolge der Räume in der Raumliste der ausgewählten Karte (dieselbe wie bei
+den Raum-Chips). **Lauf** = der
 Zeitraum vom Wechsel in einen reinigenden Zustand bis zur Rückkehr ins Dock bzw. zum Ende. **Status je
 Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgeleitet aus dem Verlauf von
 „Aktueller Raum" seit Beginn des Laufs.
@@ -424,87 +464,83 @@ Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgelei
 
 *Start und Teilen*
 
-- **AC-65:** Given ein Auftrags-Helfer ist konfiguriert, When der Nutzer eine Raumreinigung über die Karte
-  startet, Then schreibt die Karte den Plan (Karte, Räume in Reihenfolge, Wiederholungen,
-  Startzeitpunkt) in den Helfer, bevor bzw. während der Start gesendet wird.
+- **AC-65 (geändert v0.3.1):** Given ein Auftrags-Helfer ist konfiguriert, When der Nutzer eine
+  Raumreinigung über die Karte startet, Then schreibt die Karte den Auftrag (Karte, Segment-IDs der
+  gewählten Räume aufsteigend sortiert, Wiederholungen, Startzeitpunkt) im bisherigen Format in den
+  Helfer, bevor bzw. während der Start gesendet wird.
 - **AC-66:** Given das Schreiben in den Helfer schlägt fehl, When der Nutzer startet, Then wird die
   Reinigung trotzdem gestartet, ein Hinweis nennt den Grund und die Anzeige nutzt den Rückfall.
 - **AC-67:** Given ein Lauf wurde auf Gerät A mit Helfer gestartet, When die Karte auf Gerät B geöffnet
-  oder auf Gerät A neu geladen wird, Then zeigen beide denselben Plan in derselben Reihenfolge mit
-  denselben Status je Raum.
+  oder auf Gerät A neu geladen wird, Then zeigen beide dieselben Räume in derselben Zeilenreihenfolge
+  (AC-68) mit denselben Status je Raum. *(Geändert v0.3.1)*
 
 *Anzeige während des Laufs*
 
-- **AC-68:** Given ein laufender Auftrag mit Plan, When die Karte angezeigt wird, Then erscheinen alle
-  geplanten Räume in Planreihenfolge mit Positionsnummer, Status je Raum und der Zusammenfassung
-  „x von n erledigt" sowie dem Gesamtfortschritt des Laufs aus dem Fortschrittssensor.
-- **AC-69:** Given „Aktueller Raum" nennt einen geplanten Raum, When die Karte angezeigt wird, Then hat
-  genau dieser Raum den Status „läuft".
-  *(Präzisiert nach Review Inkrement 12: Der zuletzt gemeldete Raum gilt beim Laufbeginn als gemeldet,
-  auch wenn die Meldung vor dem Laufbeginn kam (Dock steht im Raum, der Sensor ändert sich beim Start
-  nicht); seine Verweildauer beginnt mit dem Laufbeginn. Ist er der nach Plan nächste offene Raum, wird er
-  sofort „läuft“, ist er ein anderer offener Planraum, gilt AC-73, sonst AC-74. Frühere Meldungen vor
-  diesem letzten Raum ändern nichts.)*
+- **AC-68 (geändert v0.3.1):** Given ein laufender Auftrag mit Plan, When die Karte angezeigt wird, Then
+  erscheinen alle Planräume in Anzeigereihenfolge **ohne** Positionsnummer, je mit Status (offen, läuft,
+  erledigt), dazu die Zusammenfassung „x von n erledigt“, der Fortschrittsbalken und der Gesamtfortschritt
+  des Laufs aus dem Fortschrittssensor. Zeilen wechseln bei Statusänderungen nicht ihre Position.
+- **AC-69 (geändert v0.3.1):** Given „Aktueller Raum“ nennt einen offenen Planraum, When die Karte
+  angezeigt wird, Then hat genau dieser Raum sofort den Status „läuft“; ein zuvor laufender Planraum
+  erhält „erledigt“ (AC-70). Der zuletzt vor dem Laufbeginn gemeldete Raum gilt als zum Laufbeginn
+  gemeldet (Dock steht im Raum, der Sensor ändert sich beim Start nicht); frühere Meldungen ändern nichts.
+  Höchstens ein Raum hat „läuft“.
 - **AC-70:** Given ein geplanter Raum hatte den Status „läuft", When „Aktueller Raum" zu einem anderen
   geplanten Raum wechselt, Then erhält der verlassene Raum den Status „erledigt".
-- **AC-71:** Given der Lauf endet regulär (Roboter kehrt ohne Fehler ins Dock zurück bzw. meldet Ende),
-  When die Karte angezeigt wird, Then ist der zuletzt aktive Raum „erledigt" und die Anzeige ist als
-  „Abgeschlossen" gekennzeichnet; sie bleibt bis zum nächsten Lauf sichtbar.
-- **AC-72:** Given ein Plan mit noch offenen Räumen, When die Karte angezeigt wird, Then wird als
-  „Nächster" der erste Raum in Planreihenfolge mit Status „offen" genannt; gibt es keinen offenen Raum,
-  entfällt die Angabe.
-- **AC-73:** Given „Aktueller Raum" nennt einen offenen geplanten Raum, der nicht der nach Plan nächste
-  offene Raum ist, When die Meldung kürzer als 60 Sekunden ununterbrochen besteht, Then gilt sie als
-  Durchfahrt: die Status ändern sich nicht und der Raum erscheint höchstens als „unterwegs: <Raum>"
-  (wie AC-74). When dieselbe Meldung mindestens 60 Sekunden ununterbrochen besteht, Then bleibt die
-  Planreihenfolge erhalten, der Raum erhält „läuft", der zuvor laufende Raum „erledigt", übersprungene
-  Räume bleiben „offen", und ein textlicher Hinweis „abweichend von der Reihenfolge" ist sichtbar.
-  *(Präzisiert nach G-3b/d: Der Roboter hält die gesendete Reihenfolge ein, „Aktueller Raum" meldet aber
-  auch Durchfahrten. Die 60 Sekunden sind eine Annahme, die Dauer von Durchfahrten wurde nicht gemessen.)*
-  *(Präzisiert nach Review Inkrement 12: Pausenzeit zählt zur 60-s-Verweildauer; bewusst akzeptiert, das
-  Risiko besteht nur bei langer Pause in einem Durchfahrtsraum. Beim Übergang `paused` → `returning`
-  endet der Zustand „pausiert“.)*
-- **AC-74:** Given „Aktueller Raum" nennt einen Raum, der nicht im Plan ist (z. B. Durchfahrt), When die
-  Karte angezeigt wird, Then ändern sich die Status der geplanten Räume nicht und der Raum wird
-  höchstens als „unterwegs: <Raum>" angezeigt. *(Nach G-3d gilt das auch für bereits „erledigte"
-  Planräume, siehe AC-75; Raumnamen aus Sensor und `get_maps` stimmen exakt überein.)*
-  *(Präzisiert nach Review Inkrement 12: Das gilt auch für einen vor dem Laufbeginn gemeldeten Raum, der
-  nicht im Plan oder bereits „erledigt“ ist, siehe AC-69.)*
-- **AC-75:** Given ein Plan mit Wiederholungen n > 1, When der Roboter einen Raum n-mal hintereinander
-  reinigt, Then behält der Raum „läuft" über alle Durchgänge und wird erst „erledigt", wenn ein anderer
-  Planraum „läuft" bzw. der Lauf regulär endet. Given ein bereits „erledigter" Raum wird erneut gemeldet,
-  Then gilt das als Durchfahrt (AC-74), sein Status bleibt „erledigt". *(Präzisiert nach G-3c:
-  `repeat: 2` bei [22, 19] ergibt 22, 22, 19, 19.)*
-- **AC-76:** Given der Lauf wird gestoppt oder bricht mit Fehler ab, When die Karte angezeigt wird, Then
-  ist die Anzeige als „Abgebrochen" gekennzeichnet, nicht erreichte Räume bleiben „offen", und es wird
-  kein „Nächster" genannt.
-  *(Präzisiert nach G-3e: „Gestoppt" = Lauf endet mit `idle`. `error` allein beendet den Lauf nicht, weil
-  das Vacuum nach ca. 1 s `paused` meldet und fortgesetzt werden kann (AC-120). Endet der Lauf über
-  `returning` → `docked`, wird der zuletzt laufende Raum „erledigt"; bleiben danach Planräume „offen"
-  (z. B. „Zum Dock" mitten im Lauf), gilt „Abgebrochen", sonst „Abgeschlossen" nach AC-71.)*
-  *(Präzisiert nach Review Inkrement 12, ersetzt den vorigen Satz zu `returning` → `docked`: „Abgebrochen“
-  gilt für Stopp (Ende mit `idle`), „Zum Dock“ mitten im Lauf und Fehler-Abbruch (Lauf endet nach einem
-  Fehler, ohne regulär ins Dock zurückzukehren). Bei jedem Abbruch bleibt der zuletzt laufende Raum
-  „offen“, nicht „erledigt“, weil er nicht fertig gereinigt wurde. Nur ein Ende über `returning` →
-  `docked`, bei dem außer dem laufenden Raum kein Planraum mehr „offen“ ist, schließt den laufenden Raum
-  als „erledigt“ und gilt als „Abgeschlossen“ (AC-71). Endet der Lauf über `returning` → `docked` mit
-  weiteren offenen Planräumen, gilt „Abgebrochen“ und auch der laufende Raum bleibt „offen“. Jedes andere
-  Ende (z. B. `paused` → `docked`, `paused` → `idle`) gilt als „Abgebrochen“. Ein `error`, nach dem der
-  Lauf fortgesetzt wird und regulär endet, verhindert „Abgeschlossen“ nicht. Bekannte Grenze: „Zum Dock“
-  während des letzten offenen Planraums ist von einem regulären Ende nicht unterscheidbar und erscheint
-  als „Abgeschlossen“.)*
+- **AC-71 (geändert v0.3.1):** Given ein Lauf endet über `returning` → `docked` und jeder Planraum ist
+  besucht, When die Karte angezeigt wird, Then ist der zuletzt laufende Raum „erledigt“, alle Planräume
+  sind „erledigt“, und die Anzeige ist als „Abgeschlossen“ gekennzeichnet; sie bleibt bis zum nächsten
+  Lauf sichtbar.
+- **AC-72:** entfallen (v0.3.1). Grund: Ohne bekannte Reihenfolge gibt es keinen „Nächsten“.
+- **AC-73 (geändert v0.3.1):** Given „Aktueller Raum“ nennt einen offenen Planraum, When die Meldung
+  eintrifft, Then gilt der Raum ohne Mindestdauer als besucht und erhält „läuft“ (AC-69); es gibt keine
+  Durchfahrts-Wartezeit für Planräume und keinen Hinweis „abweichend von der Reihenfolge“. Given eine
+  Meldung dauerte nur einen Abruftakt (z. B. 35 s), When der Lauf weitergeht, Then bleibt der Raum
+  besucht.
+  *(Begründung: „Aktueller Raum“ ist eine Stichprobe im Takt von ca. 34–42 s; eine 60-s-Schwelle hält
+  tatsächlich gereinigte Räume fälschlich offen (Gerätetest 1). In Kauf genommen: Eine erfasste
+  Durchfahrt durch einen offenen Planraum macht ihn vorzeitig „läuft“ bzw. „erledigt“; AC-75 korrigiert
+  das, sobald der Raum erneut gemeldet wird.)*
+- **AC-74 (geändert v0.3.1):** Given „Aktueller Raum“ nennt einen Raum, der nicht im Plan ist, When die
+  Karte angezeigt wird, Then ändern sich die Status der Planräume nicht, der laufende Raum bleibt
+  „läuft“, und der gemeldete Raum erscheint als „unterwegs: <Raum>“. Das gilt auch für einen vor dem
+  Laufbeginn gemeldeten Raum, der nicht im Plan ist (AC-69). Für erneut gemeldete „erledigte“ Planräume
+  gilt AC-75. Raumnamen aus Sensor und `get_maps` stimmen exakt überein (G-3d).
+- **AC-75 (geändert v0.3.1):** Given ein Plan mit Wiederholungen n > 1, When der Roboter einen Raum n-mal
+  hintereinander reinigt, Then behält der Raum „läuft“ über alle Durchgänge und wird erst „erledigt“,
+  wenn ein anderer Planraum „läuft“ bzw. der Lauf nach AC-76 abgeschlossen wird (G-3c: `repeat: 2` bei
+  zwei Räumen ergibt je Raum zwei Durchgänge hintereinander). Given ein bereits „erledigter“ Planraum wird
+  erneut gemeldet, When die Meldung eintrifft, Then erhält er wieder „läuft“, der bisher laufende Raum
+  wird „erledigt“, und „x von n erledigt“ folgt dem (kann dabei um eins zurückgehen); der Raum bleibt
+  besucht.
+- **AC-76 (geändert v0.3.1):** Given ein Lauf endet, When die Karte angezeigt wird, Then gilt:
+  - Ende über `returning` → `docked` und jeder Planraum besucht: „Abgeschlossen“ (AC-71).
+  - Ende über `returning` → `docked` mit mindestens einem nie besuchten Planraum: „Abgebrochen“; die nie
+    besuchten Räume bleiben „offen“, und auch der zuletzt laufende Raum bleibt „offen“.
+  - Jedes andere Ende (Stopp mit `idle`, `paused` → `docked`, `paused` → `idle`, `docked` ohne
+    vorheriges `returning`): „Abgebrochen“, der zuletzt laufende Raum bleibt „offen“.
+  - Es wird nie ein „Nächster“ genannt. `error` allein beendet den Lauf nicht (AC-120); ein `error`, nach
+    dem der Lauf fortgesetzt wird und regulär endet, verhindert „Abgeschlossen“ nicht.
+  - Bekannte Grenzen (siehe Offene Punkte): „Zum Dock“, nachdem alle Planräume besucht wurden, erscheint
+    als „Abgeschlossen“; ein Planraum, der kürzer als ein Abruftakt gereinigt und daher nie gemeldet
+    wurde, führt zu „Abgebrochen“.
+  *(Gegenüber v0.3.0 ist die Grundform unverändert: Abschluss nur über `returning` → `docked` ohne offene
+  Räume, kein Sonderfall „letzter Raum wird bei `returning` erledigt“, keine Heuristik über den
+  Fortschrittswert. Neu ist nur, dass „offen“ nicht mehr an der 60-s-Regel und der Planreihenfolge
+  hängt.)*
 
 *Rückfall und Fremdstarts*
 
-- **AC-77:** Given der Roboter reinigt und kein Helfer ist konfiguriert, When die Karte angezeigt wird,
-  Then zeigt sie den Rückfall: aktiver Raum und die seit Beginn des Laufs besuchten, wieder verlassenen
-  Räume als „erledigt", ohne Plan, ohne „Nächster", mit dem Hinweis „Reihenfolge nicht bekannt".
-  *(Präzisiert nach G-3d: Als „erledigt" zählen nur Räume, die mindestens 60 Sekunden ununterbrochen
-  gemeldet waren; kürzere Meldungen gelten als Durchfahrt und erscheinen nicht, Annahme wie AC-73.)*
-- **AC-78:** Given ein Helfer ist konfiguriert, aber sein Inhalt gehört nicht zum aktuellen Lauf (leer,
+- **AC-77 (geändert v0.3.1):** Given der Roboter reinigt und kein Plan ist dem Lauf zugeordnet (kein
+  Helfer, Fremdstart, Helfer passt nicht), When die Karte angezeigt wird, Then zeigt sie den Rückfall: die
+  seit Laufbeginn gemeldeten Räume, der aktuell gemeldete als „läuft“, wieder verlassene als „erledigt“,
+  ohne Nummern, ohne „x von n“, ohne „Nächster“, mit dem Hinweis „Auftrag nicht bekannt“ (en: „Job not
+  known“; Feinschliff des Wortlauts durch den ui-designer). Jeder gemeldete Raum erscheint, auch wenn er
+  nur einen Abruftakt lang gemeldet wurde (keine 60-s-Regel, gleiche Regel wie mit Plan).
+- **AC-78 (Verweis geändert v0.3.1):** Given ein Helfer ist konfiguriert, aber sein Inhalt gehört nicht zum aktuellen Lauf (leer,
   Startzeitpunkt vor einem früheren Lauf, anderer Karte zugeordnet, oder der Lauf wurde über die
   Roborock-App bzw. eine Automation gestartet), When die Karte angezeigt wird, Then nutzt sie den
-  Rückfall nach AC-77 und zeigt keinen veralteten Plan.
+  Rückfall nach AC-77 (Hinweis „Auftrag nicht bekannt“) und zeigt keinen veralteten Plan.
   *(Präzisiert nach Review Inkrement 12: Der Startzeitpunkt im Helfer stammt von der Uhr des startenden
   Browsers, der Laufbeginn (erster Wechsel aus `docked`/`idle` nach `cleaning`, AC-142) vom HA-Server. Der
   Plan gehört zum Lauf, wenn `−30 s ≤ Laufbeginn − Startzeitpunkt ≤ 120 s` gilt (bis 120 s Verzögerung des
@@ -513,9 +549,10 @@ Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgelei
   30 s. Ein Plan wird also höchstens dem ersten passenden Laufbeginn zugeordnet.)*
 - **AC-79:** Given der Helfer enthält ungültige oder fremde Daten, When die Karte angezeigt wird, Then
   stürzt sie nicht ab, nutzt den Rückfall und überschreibt den Helfer erst beim nächsten eigenen Start.
-- **AC-80:** Given der Verlauf von „Aktueller Raum" ist nicht abrufbar (z. B. kein Verlauf gespeichert),
-  When der Rückfall angezeigt wird, Then erscheint nur der aktive Raum mit dem Hinweis, dass erledigte
-  Räume nicht ermittelt werden können.
+- **AC-80 (geändert v0.3.1):** Given der Verlauf von „Aktueller Raum“ ist nicht abrufbar (z. B. kein
+  Verlauf gespeichert), When der Rückfall angezeigt wird, Then erscheint nur der aktive Raum mit dem
+  Hinweis „Erledigte Räume: nicht ermittelt“; ein Plan wird nicht zugeordnet, und der Hinweis „Auftrag
+  nicht bekannt“ erscheint zusätzlich.
 
 *Leer-, Lade- und Nichtverfügbar-Zustände*
 
@@ -530,14 +567,15 @@ Raum** = offen, läuft oder erledigt. **Rückfall** = Anzeige ohne Plan, abgelei
 
 *Größenklassen und Barrierefreiheit*
 
-- **AC-84:** Given ein schmaler Container, When ein Lauf mit Plan angezeigt wird, Then erscheint der Plan
-  als senkrechte, nummerierte Liste ohne horizontales Scrollen; Given ein breiter Container, Then steht
-  der Plan neben dem Kartenbild.
-- **AC-85:** Given eine sehr kleine Kartengröße im Abschnitts-Raster, When ein Lauf aktiv ist, Then zeigt
-  die Karte mindestens den aktiven Raum, „x von n erledigt" und (falls bekannt) den nächsten Raum.
-- **AC-86:** Given ein beliebiger Status je Raum, When er angezeigt wird, Then ist er zusätzlich zur Farbe
-  durch Text bzw. Symbol unterscheidbar und für Screenreader als „<Raum>, <Status>, <Position> von <n>"
-  lesbar; Kontrast erfüllt WCAG AA in Hell und Dunkel.
+- **AC-84 (geändert v0.3.1):** Given ein schmaler Container, When ein Lauf mit Plan angezeigt wird, Then
+  erscheint der Plan als senkrechte Liste **ohne Nummern** ohne horizontales Scrollen; Given ein breiter
+  Container, Then steht der Plan neben dem Kartenbild.
+- **AC-85 (geändert v0.3.1):** Given eine sehr kleine Kartengröße im Abschnitts-Raster, When ein Lauf
+  aktiv ist, Then zeigt die Karte mindestens den aktiven Raum und „x von n erledigt“ (kein „Nächster“).
+- **AC-86 (geändert v0.3.1):** Given ein beliebiger Status je Raum, When er angezeigt wird, Then ist er
+  zusätzlich zur Farbe durch Text bzw. Symbol unterscheidbar und für Screenreader als „<Raum>, <Status>“
+  lesbar (ohne „<Position> von <n>“, mit und ohne Plan gleich); Kontrast erfüllt WCAG AA in Hell und
+  Dunkel.
 - **AC-87:** Given ein Raum wechselt seinen Status, When ein Screenreader aktiv ist, Then wird der Wechsel
   des aktiven Raums höflich angesagt, ohne bei jeder Fortschrittsänderung erneut anzusagen; Animationen
   entfallen bei reduzierter Bewegung.
@@ -947,18 +985,18 @@ Sperre der Start-Aktionen*
 
 ### Nachtrag: Einstellungsbereich (v0.3, Inkrement 10c, Nutzerentscheidung 2026-12-22)
 
-Anlass: Der Raumbereich wirkt mit Chips, Reihenfolge-Liste, Wiederholungen, Standardmodus-Wähler und
-Start-Taste unruhig. Wiederholungen (AC-38) und Standardmodus-Wähler (AC-121) wandern in einen
+Anlass: Der Raumbereich wirkt mit Chips, Reihenfolge-Liste (entfällt ab v0.3.1), Wiederholungen,
+Standardmodus-Wähler und Start-Taste unruhig. Wiederholungen (AC-38) und Standardmodus-Wähler (AC-121) wandern in einen
 zusammenklappbaren Bereich **„Einstellungen“** (en: „Settings“). Ihr Verhalten bleibt unverändert, nur die
 Platzierung ändert sich. Ab v0.4 kommen Wisch-Modus, Wisch-Intensität und Saugstärke (AC-42 bis AC-48) in
 denselben Bereich. Muster: Disclosure (Schaltfläche mit `aria-expanded`/`aria-controls`), kein Akkordeon,
 kein Dialog.
 
-- **AC-128:** Given der Raumbereich zeigt Räume (AC-33) und für diese Karte und Vacuum-Entität ist kein
-  Auf-/Zu-Zustand gemerkt, When die Karte angezeigt wird, Then liegt zwischen Reihenfolge-Liste und
-  „Räume reinigen“ ein Bereich „Einstellungen“, der **zugeklappt** ist; er enthält den
+- **AC-128 (Wortlaut geändert v0.3.1):** Given der Raumbereich zeigt Räume (AC-33) und für diese Karte und
+  Vacuum-Entität ist kein Auf-/Zu-Zustand gemerkt, When die Karte angezeigt wird, Then liegt zwischen den
+  Raum-Chips und „Räume reinigen“ ein Bereich „Einstellungen“, der **zugeklappt** ist; er enthält den
   Wiederholungsregler und, sofern AC-121 einen Wähler vorsieht, den Wähler „Standard-Reinigungsmodus“.
-  Raum-Chips, Reihenfolge-Liste, „Räume reinigen“, „Neu laden“ sowie die Hinweise und Meldungen nach
+  Raum-Chips, „Räume reinigen“, „Neu laden“ sowie die Hinweise und Meldungen nach
   AC-114, AC-115, AC-117, AC-124 und AC-127 liegen außerhalb des Bereichs und sind ohne Aufklappen
   sichtbar. Im Leer- oder Fehlerzustand nach AC-34 erscheint der Bereich nicht.
 - **AC-129:** Given der Bereich ist zu- oder aufgeklappt, When die Karte ihn anzeigt, Then zeigt seine
@@ -1014,88 +1052,89 @@ kein Dialog.
   - v0.4 (AC-42 bis AC-48) erweitert die Zusammenfassung um weitere Werte; ihre Kürzung bei schmaler
     Breite klärt der UI-Entwurf von v0.4.
 
-### Nachtrag: Drag & Drop der Reihenfolge (v0.3, Inkrement 10d, Nutzerwunsch 2026-12-22)
+### Nachtrag: Drag & Drop der Reihenfolge (v0.3, Inkrement 10d) – entfallen (v0.3.1)
 
-Anlass: Die Reihenfolge der gewählten Räume (Liste „Reihenfolge“, AC-37) soll zusätzlich per Ziehen
-änderbar sein. Die Tasten „nach vorn/nach hinten“ bleiben unverändert und gleichwertig: Sie sind die
-Alternative ohne Ziehbewegung (WCAG 2.2, 2.5.7 „Dragging Movements“) und der Weg für Tastatur und
-Screenreader. Gezogen wird nur in der Reihenfolge-Liste, nicht an den Raum-Chips.
+Der Nachtrag ist mit v0.3.1 zurückgenommen: Ohne Reihenfolge-Liste gibt es nichts zu ziehen (Abschnitt
+„v0.3.1 Änderung“). Der bisherige Wortlaut steht in der Versionsgeschichte (Stand v0.3.0).
 
-- **AC-134:** Given mindestens zwei Räume sind ausgewählt, When die Reihenfolge-Liste angezeigt wird, Then
-  hat jeder Eintrag am Zeilenanfang einen Griff mit sichtbarem Griffsymbol, dessen Trefferfläche
-  mindestens 44 × 44 px groß ist; der Griff ist für Screenreader verborgen (`aria-hidden="true"`) und
-  nicht per Tab erreichbar, die Tasten „nach vorn/nach hinten“ sind unverändert vorhanden und bedienbar.
-  Nur der Griff unterbindet das Scrollen per Touch (`touch-action: none`); eine Wischgeste auf dem Namen,
-  den Tasten oder dem übrigen Eintrag scrollt die Seite wie bisher und startet kein Ziehen. Ist genau ein
-  Raum ausgewählt, wird kein Griff angezeigt.
-- **AC-135:** Given die Reihenfolge-Liste zeigt Griffe und es läuft kein Start (AC-125), When der Nutzer
-  einen Griff mit Maus (Primärtaste), Finger oder Stift drückt und den Zeiger um mindestens 4 px
-  bewegt, Then beginnt das Ziehen: Der Eintrag ist sichtbar angehoben und folgt dem Zeiger senkrecht,
-  eine Einfügemarke zeigt die Position, an der er beim Loslassen landet, und die Zielposition ergibt sich
-  daraus, wie viele andere Einträge mit ihrer Mitte oberhalb des Zeigers liegen; oberhalb des ersten bzw.
-  unterhalb des letzten Eintrags gilt die erste bzw. letzte Position. Ein Drücken ohne Bewegung
-  (≥ 4 px) ändert nichts. Während eines Ziehens werden weitere Zeiger (zweiter Finger, andere
-  Maustaste) ignoriert. Die Positionszahlen an den Raum-Chips (AC-36) ändern sich während des Ziehens
-  noch nicht.
-- **AC-136:** Given ein Ziehen läuft, When der Nutzer loslässt und die Zielposition von der
-  Ausgangsposition abweicht, Then steht der Raum an der Zielposition, die übrigen behalten ihre
-  relative Reihenfolge, Reihenfolge-Liste und Positionszahlen der Raum-Chips zeigen gleichzeitig die
-  neue Reihenfolge, ein folgender Start verwendet sie (AC-38), und die vorhandene Status-Region sagt
-  dieselbe Meldung wie die Tasten an („<Raum> ist jetzt Position n von m“). Die Änderung wirkt wie eine
-  Umordnung per Taste (z. B. verschwindet eine alte Startfehlermeldung nach AC-41). Stimmt die
-  Zielposition mit der Ausgangsposition überein, bleibt alles unverändert und es gibt keine Ansage. Der
-  Fokus wird durch Ziehen und Loslassen nicht verschoben. Ziehen sendet nie einen Aufruf an Home
-  Assistant.
-- **AC-137:** Given ein Ziehen läuft, When der Nutzer Escape drückt, das System den Zeiger abbricht
-  (`pointercancel`, Verlust der Zeigererfassung) oder sich währenddessen Auswahl oder Raumliste ändern
-  (z. B. Kartenwechsel nach AC-40, Neu laden nach AC-126, An-/Abwählen eines Raums per Tastatur), Then
-  endet das Ziehen ohne Änderung: Einfügemarke und Anhebung verschwinden, die Reihenfolge ist die vor
-  dem Ziehen bzw. die durch die andere Änderung entstandene, und es gibt keine Ansage. Ein späteres
-  Loslassen desselben Zeigers bewirkt nichts.
-- **AC-138:** Given der Start-Aufruf läuft (AC-125), When der Nutzer einen Griff drückt und zieht, Then
-  beginnt kein Ziehen und die Reihenfolge bleibt unverändert; die Griffe sind dabei wie die Tasten als
-  gesperrt dargestellt. Given ein Ziehen läuft, When der Start-Aufruf beginnt, Then endet das Ziehen wie
-  in AC-137 ohne Änderung, und gestartet wird die Reihenfolge vor dem Ziehen. In den Zuständen von
-  AC-124 (`cleaning`, `paused` usw.) ist Ziehen wie die Tasten weiterhin möglich.
-- **AC-139:** Given ein Ziehen endet (Loslassen oder Abbruch), When der Eintrag an seinen Platz
-  zurückkehrt, Then dauert eine Übergangsanimation höchstens 200 ms; bei
-  `prefers-reduced-motion: reduce` springt der Eintrag ohne Animation an seinen Platz und die
-  Einfügemarke erscheint und verschwindet ohne Übergang. Das Folgen des Eintrags unter dem Zeiger gilt
-  nicht als Animation und bleibt auch bei reduzierter Bewegung erhalten. Griff, Anhebung und
-  Einfügemarke nutzen Theme-Variablen und sind in Hell und Dunkel erkennbar (Einfügemarke mit
-  Kontrast ≥ 3:1 zur Kartenfläche).
-- **Annahmen zu AC-134 bis AC-139:**
-  - Kein automatisches Scrollen am Rand: Die Liste umfasst wenige Räume und liegt beim Ziehen im
-    sichtbaren Bereich. Wird das bei sehr vielen Räumen ein Problem, folgt ein eigener Nachtrag.
-  - Kein langes Drücken als Auslöser: Der Griff ist eigens zum Ziehen da und startet nach 4 px Bewegung.
-  - Der Griff ist für Hilfstechnologien verborgen, weil die Tasten dieselbe Funktion vollständig
-    abdecken; ein zweiter, gleichbedeutender Bedienweg im Fokus- und Lesefluss wäre Rauschen.
-  - Ziehen zwischen zwei Karteninstanzen oder aus der Liste heraus (z. B. zum Abwählen) ist nicht
-    vorgesehen.
+- **AC-134:** entfallen (v0.3.1). Grund: Ohne Reihenfolge-Liste kein Griff zum Ziehen.
+- **AC-135:** entfallen (v0.3.1). Grund: Ohne Reihenfolge-Liste kein Ziehen.
+- **AC-136:** entfallen (v0.3.1). Grund: Ohne Reihenfolge-Liste kein Loslassen an einer Zielposition.
+- **AC-137:** entfallen (v0.3.1). Grund: Ohne Ziehen kein Abbruch des Ziehens.
+- **AC-138:** entfallen (v0.3.1). Grund: Ohne Ziehen keine Sperre des Ziehens während des Starts.
+- **AC-139:** entfallen (v0.3.1). Grund: Ohne Ziehen keine Zieh-Animation.
+- **Annahmen zu AC-134 bis AC-139:** entfallen (v0.3.1) mit den AC.
 
 *Lauf-Zuordnung, Randfälle (Präzisiert nach Review Inkrement 12)*
 
-- **AC-140:** Given der Plan enthält mehrere Räume mit gleichem Namen X und „Aktueller Raum“ meldet X,
-  When die Karte angezeigt wird, Then wird die Meldung nach Planreihenfolge zugeordnet: Hat der laufende
-  Raum den Namen X, bleibt er „läuft“ (AC-75). Sonst erhält der nach Plan nächste offene Raum „läuft“
-  (AC-69, AC-70), wenn er X heißt. Sonst gilt für den ersten offenen Raum namens X in Planreihenfolge
-  die Regel von AC-73 (Durchfahrt unter 60 s, danach „läuft“ mit Hinweis „abweichend von der
-  Reihenfolge“). Sind alle Räume namens X „erledigt“, gilt die Meldung als Durchfahrt (AC-74, AC-75).
-  *(Bekannte Grenze: Folgen zwei gleichnamige Räume im Plan direkt aufeinander, ändert sich „Aktueller
-  Raum“ beim Wechsel nicht; der erste bleibt „läuft“, der zweite „offen“, bis ein anderer Raum gemeldet
-  wird.)*
-- **AC-141:** Given ein Lauf ist aktiv und der Plan liegt erst nach dem Laufbeginn vor (z. B. Karte wird
-  mitten im Lauf geöffnet; der Helfer steht nicht im Verlauf), When die Karte den Plan erhält, Then prüft
-  sie ihn gegen den letzten bekannten Laufbeginn mit denselben Regeln wie AC-78. Passt er, gilt er für den
-  aktiven Lauf, und die Status je Raum werden aus allen seit Laufbeginn gemeldeten Räumen nachgezogen, mit
-  demselben Ergebnis wie bei einer Karte, die den Lauf von Anfang an verfolgt hat (AC-67; Verweildauern
-  nach den Zeitstempeln der Meldungen). Passt er nicht, gilt der Rückfall (AC-77). Ist der Laufbeginn
-  unbekannt (Verlauf nicht abrufbar), wird kein Plan zugeordnet, es gilt AC-80.
+- **AC-140 (geändert v0.3.1):** Given der Plan enthält mehrere Räume mit gleichem Namen X und „Aktueller
+  Raum“ meldet X, When die Karte angezeigt wird, Then gilt: Hat der laufende Raum den Namen X, bleibt er
+  „läuft“; sonst erhält der erste offene Raum namens X in Anzeigereihenfolge „läuft“; gibt es keinen
+  offenen, gilt für die erledigten Räume namens X die Regel von AC-75 für den ersten in
+  Anzeigereihenfolge.
+  *(Bekannte Grenze: Zwei gleichnamige Räume hintereinander ändern „Aktueller Raum“ nicht; der zweite
+  bleibt „offen“, und der Lauf endet dann nach AC-76 als „Abgebrochen“.)*
+- **AC-141 (geändert v0.3.1):** Given ein Lauf ist aktiv und der Plan liegt erst nach dem Laufbeginn vor
+  (z. B. Karte wird mitten im Lauf geöffnet; der Helfer steht nicht im Verlauf), When die Karte den Plan
+  erhält, Then prüft sie ihn gegen den letzten bekannten Laufbeginn mit denselben Regeln wie AC-78. Passt
+  er, gilt er für den aktiven Lauf, und die Status je Raum werden aus allen seit Laufbeginn gemeldeten
+  Räumen nachgezogen, mit demselben Ergebnis wie bei einer Karte, die den Lauf von Anfang an verfolgt hat
+  (AC-67). Passt er nicht, gilt der Rückfall (AC-77). Ist der Laufbeginn unbekannt (Verlauf nicht
+  abrufbar), wird kein Plan zugeordnet, es gilt AC-80.
 - **AC-142:** Given das Vacuum meldet zwischen zwei Zuständen `unavailable` oder `unknown` (z. B.
   `docked` → `unavailable` → `cleaning`), When Laufbeginn, Laufende oder der Wechsel `returning` →
   `docked` bestimmt werden, Then zählt als Vorgänger der letzte bekannte Zustand ohne
   `unavailable`/`unknown`; der Laufbeginn ist der Zeitpunkt des Wechsels nach `cleaning`. Ein solcher
   Zwischenzustand beendet weder den Lauf noch ändert er Status je Raum.
+
+### v0.3.1 Änderung: Räume ohne Reihenfolge (Nutzerentscheidung 2026-12-23)
+
+Grundlage: freigegebene Änderungs-Spec `docs/specs/roborock-card-v0.3.1-entwurf.md` (Hauptfassung, alle
+Empfehlungen OE-1 bis OE-7 übernommen). Geänderte AC sind oben an ihrer Stelle mit „(geändert v0.3.1)“
+bzw. „(Wortlaut geändert v0.3.1)“ ersetzt, entfallene mit „entfallen (v0.3.1)“ markiert: entfallen
+AC-37, AC-72, AC-134 bis AC-139; geändert AC-36, AC-38, AC-65, AC-67 bis AC-69, AC-71, AC-73 bis AC-78,
+AC-80, AC-84 bis AC-86, AC-124 bis AC-126, AC-128, AC-140, AC-141. Unverändert gelten insbesondere
+AC-33 bis AC-35, AC-39 bis AC-41, AC-62 bis AC-64, AC-66, AC-70, AC-79, AC-81 bis AC-83, AC-87,
+AC-117 bis AC-123, AC-127, AC-129 bis AC-133 und AC-142.
+
+*Nachtrag Gerätetests mit dem Referenzgerät (Debug-Logs, 2026-12-23)*
+
+- **Reihenfolge kommt aus der Roborock-App.** Der Roboter reinigt in der in der App gespeicherten
+  „Ablauf“-Reihenfolge der Karte. `app_segment_clean` nimmt nur `segments` und `repeat`; die Reihenfolge
+  der IDs im Befehl wird ignoriert (5 von 5 Läufen; Test 5 mit geänderter App-Reihenfolge belegt es). Die
+  Karte kann die App-Reihenfolge weder lesen noch setzen. Die Spike-Aussage G-3b („Reihenfolge wird
+  eingehalten“) ist widerlegt.
+- **„Aktueller Raum“ ist eine Stichprobe.** Der Sensor ändert sich nur im Takt der Kartenabrufe der
+  Integration, ca. alle 34–42 s (erste Raummeldung ca. 47 s nach Start). In Gerätetest 1 wurde das Bad
+  nur 35 s gemeldet, blieb unter der 60-s-Regel „offen“, und der Lauf galt zu Unrecht als „Abgebrochen“.
+- **Kein Ende-Signal in HA.** Kein Zustand unterscheidet reguläres Ende von Abbruch (Zurücksetzen des
+  Selects und `returning`/`docked` sind identisch). Das Reinigungsprotokoll des Geräts enthält
+  `complete`/`finish_reason`, die Integration stellt sie aber nicht als Entität bereit.
+
+*Neue AC*
+
+- **AC-143:** Given zwei Helferinhalte mit denselben Segment-IDs in unterschiedlicher Reihenfolge (z. B.
+  `1|0|<t>|1|17,16` von v0.3.0 und `1|0|<t>|1|16,17`), When die Karte jeweils den passenden Lauf anzeigt,
+  Then sind Zeilen, Zeilenreihenfolge, Status und Abschlussbewertung identisch, und beide Inhalte gelten
+  als gültig (keine Fehlermeldung, kein Rückfall). Given die Karte schreibt einen Auftrag, Then stehen die
+  IDs darin aufsteigend und ohne Duplikate.
+- **AC-144:** Given die Karte zeigt den Raumbereich mit 0, 1 oder mehreren gewählten Räumen bzw. die
+  Auftragsliste in einem beliebigen Zustand (läuft, pausiert, abgeschlossen, abgebrochen, Rückfall), When
+  sie angezeigt wird, Then gibt es keine Liste „Reihenfolge“, keine Tasten „nach vorn/nach hinten“, keine
+  Griffe zum Ziehen, keine Positionszahlen an Chips oder Zeilen, keine Angabe „Nächster“ und keinen Text,
+  der eine Reihenfolge behauptet oder anbietet (de/en, sichtbar und in zugänglichen Namen bzw.
+  Live-Regionen).
+
+*Anzeige-Entscheidungen v0.3.1 (Nutzerentscheidung)*
+
+- Zeilenreihenfolge der Auftragsliste = Reihenfolge der Raumliste (wie die Chips); verworfen sind
+  Gruppierung nach Status (Zeilen springen, deutet eine Abfolge an) und alphabetische Sortierung (Liste und
+  Chips würden sich unterscheiden).
+- „unterwegs: <Raum>“ bleibt für gemeldete Räume außerhalb des Plans (AC-74).
+- Kein Hinweis zur Reihenfolge in der Karte; der Hinweis steht nur in README („Bekannte Grenzen“) und
+  Release-Notiz.
+- Mehrgeräte-Anzeige: Alle Geräte mit v0.3.1 zeigen denselben Auftrag in derselben Zeilenreihenfolge,
+  unabhängig vom Helferinhalt (AC-67, AC-143).
 
 ## Randfälle & Fehlerverhalten
 
@@ -1125,7 +1164,19 @@ Screenreader. Gezogen wird nur in der Reihenfolge-Liste, nicht an den Raum-Chips
 - Mehrere Karten (Flags) mit leerem Namen: Zuordnung über `Map <flag>`; nur mit einer Karte geprüft.
 - Raumnamen im Sensor „Aktueller Raum" weichen von den Namen aus der Raumliste ab: Zuordnung nur bei
   eindeutiger Übereinstimmung, sonst Behandlung wie AC-74. Mehrere Planräume mit gleichem Namen: Zuordnung
-  nach Planreihenfolge (AC-140).
+  nach Anzeigereihenfolge (AC-140, geändert v0.3.1).
+- Erfasste Durchfahrt durch einen offenen Planraum (ab v0.3.1): Der Raum wird vorzeitig „läuft“ und beim
+  nächsten gemeldeten Planraum „erledigt“; beim eigentlichen Reinigen wird er wieder „läuft“ (AC-75).
+- Dock steht in einem Planraum, der Roboter fährt zuerst in einen anderen Planraum (ab v0.3.1): Der
+  Dock-Raum ist ab Laufbeginn „läuft“ (AC-69) und wird beim Wechsel „erledigt“, obwohl er noch nicht
+  gereinigt ist; das korrigiert sich, sobald er wieder gemeldet wird (AC-75).
+- Planraum wird nie gemeldet (kürzer als ein Abruftakt gereinigt oder Sensor `unavailable`): Der Lauf
+  endet als „Abgebrochen“ mit diesem Raum „offen“ (bekannte Grenze von AC-76).
+- Helfer aus v0.3.0 mit unsortierten IDs: gültig, Anzeige nach AC-143.
+- Helfer mit doppelter ID (nur von Hand möglich): Die Karte stürzt nicht ab; ob die ID einmal oder zweimal
+  erscheint, entscheidet der architect (Empfehlung: einmal).
+- Gerät mit zwischengespeicherter v0.3.0 im selben Haushalt: zeigt einen von v0.3.1 geschriebenen Auftrag
+  mit Nummern in aufsteigender ID-Reihenfolge; harmlos, endet mit dem Neuladen der Karte.
 - Sprache: Zustände und Optionen werden über die HA-Übersetzungen lokalisiert; fehlt eine Übersetzung,
   wird der Rohwert lesbar angezeigt.
 - Kartenbild ohne transparenten Rand (Inhalt reicht bis an die Kanten): Ausschnitt = ganzes Bild,
@@ -1159,12 +1210,17 @@ Screenreader. Gezogen wird nur in der Reihenfolge-Liste, nicht an den Raum-Chips
 - **Performance:** Keine periodischen Abfragen der Cloud; Daten folgen dem HA-Zustand. Raumdaten werden
   nur bei Bedarf geladen (Anzeige, Kartenwechsel, manuelles Neuladen). Der Verlauf von „Aktueller Raum"
   wird nur für den laufenden Lauf und nur bei Bedarf geladen. Die Karte bleibt auch auf
-  Mittelklasse-Handys flüssig.
+  Mittelklasse-Handys flüssig. Ab v0.3.1 gibt es während eines Laufs keinen Zeitgeber für Verweildauern
+  mehr; keine neue Abfrage, kein neuer Verlaufsabruf.
 - **Datenschutz:** Keine Daten verlassen HA; keine externen Ressourcen (Schriften, Bilder, Tracking). Der
-  Auftrags-Helfer enthält nur Raumnamen/-IDs, Reihenfolge, Wiederholungen und Startzeitpunkt; er ist für
-  alle HA-Nutzer sichtbar, was gewollt ist.
+  Auftrags-Helfer enthält nur Raum-IDs, Wiederholungen und Startzeitpunkt (ab v0.3.1 ohne Bedeutung einer
+  Reihenfolge); er ist für alle HA-Nutzer sichtbar, was gewollt ist.
 - **Barrierefreiheit:** Tastaturbedienung, zugängliche Namen, Fokus sichtbar, Kontrast WCAG AA,
-  `prefers-reduced-motion` respektiert, Zustände nicht nur über Farbe vermittelt.
+  `prefers-reduced-motion` respektiert, Zustände nicht nur über Farbe vermittelt. Ab v0.3.1 entfallen
+  Ziehgeste und Umordnungs-Tasten (weniger Tab-Stopps: Chips → Einstellungen → Start); der
+  Gewählt-Zustand der Chips bleibt über das Häkchen ohne Farbe erkennbar.
+- **Wartbarkeit (v0.3.1):** Gegenstandslose Reihenfolge-Tests werden nur mit Verweis auf das entfallene
+  bzw. geänderte AC entfernt; keine verbleibende Prüfung wird abgeschwächt.
 - **Wartbarkeit:** Jede Release-Stufe ist einzeln testbar; Tests laufen gegen ein simuliertes HA
   (Mock-HA, `pnpm ha:up`) mit den Referenzdaten von `vacuum.robert` sowie simulierten Verläufen von
   „Aktueller Raum" und Helferinhalten, ohne echte Tokens oder Geräte.
@@ -1177,8 +1233,10 @@ Screenreader. Gezogen wird nur in der Reihenfolge-Liste, nicht an den Raum-Chips
 - Hauptansicht: Status, Akku, Fortschritt, Fehler, Steueraktionen; ab v0.2 Kartenbild; ab v0.3 Raumchips
   und während eines Laufs die Auftragsanzeige anstelle bzw. oberhalb der Raumauswahl.
   Einstellungen und Wartung in klar getrennten, einklappbaren Gruppen bzw. Nebenansichten.
-- Auftragsanzeige: nummerierte Liste nach Art einer gruppierten Liste; Status je Raum mit Symbol und Text
-  (offen, läuft, erledigt), aktiver Raum hervorgehoben, „Nächster" klar benannt.
+- Auftragsanzeige: Liste ohne Nummern nach Art einer gruppierten Liste, Zeilen in Reihenfolge der
+  Raumliste; Status je Raum mit Symbol und Text (offen, läuft, erledigt), aktiver Raum hervorgehoben;
+  kein „Nächster“ (geändert v0.3.1).
+- Raum-Chips (ab v0.3.1): gewählter Chip mit Häkchen statt Positionszahl, keine Reihenfolge-Liste.
 - Zustände: Laden (Platzhalter mit fester Fläche), Leer (erklärender Text), Fehler (hervorgehoben,
   mit Handlungshinweis), Nicht verfügbar (gedämpft, Aktionen gesperrt).
 - Hell/Dunkel gleichwertig; kurze, dezente Animationen, bei reduzierter Bewegung abgeschaltet.
@@ -1203,6 +1261,9 @@ Screenreader. Gezogen wird nur in der Reihenfolge-Liste, nicht an den Raum-Chips
   ggf. präzisiert. **Erledigt (2026-12-22):** (a) nein, Helfer bleibt; (b) Reihenfolge wird eingehalten;
   (c) je Raum hintereinander; (d) Durchfahrten erscheinen, Namen stimmen exakt. AC-73 bis AC-77
   präzisiert, neu AC-117 bis AC-120.
+  **Korrigiert (2026-12-23, v0.3.1):** (b) ist widerlegt. Die Reihenfolge kommt aus der Roborock-App, die
+  Reihenfolge im Befehl wird ignoriert; der Spike-Befund beruhte vermutlich auf einem Zufallstreffer mit
+  der App-Reihenfolge (Abschnitt „v0.3.1 Änderung“).
 - **Bestätigt (Nutzerentscheidung 2026-12-22):** Standard-Reinigungsmodus in einem `input_select`-Helfer
   (AC-112, AC-121); er gilt für Raumreinigung und Start aus `docked`/`idle`, nie beim Fortsetzen
   (AC-113, AC-116); scheitert der Moduswechsel, wird nicht gestartet (AC-114); nach Stopp fragt ein Dialog
@@ -1210,7 +1271,22 @@ Screenreader. Gezogen wird nur in der Reihenfolge-Liste, nicht an den Raum-Chips
 - **Zur Abnahme:** Beschriftung „Ganze Reinigung starten“ (AC-119); Schreibrecht von Nicht-Admins auf
   den `input_select`-Helfer (AC-121); Geräte-Register für Nicht-Admins (G-1f/U-1, bis dahin bleibt der
   Namens-Rückfall für das Dock).
-- **Annahme:** Durchfahrten dauern unter 60 Sekunden (AC-73, AC-77); in der Abnahme am Gerät prüfen.
+- **Annahme entfallen (v0.3.1):** „Durchfahrten dauern unter 60 Sekunden (AC-73, AC-77)“; die 60-s-Regel
+  ist gestrichen.
+- **Bestätigt (Nutzerentscheidung 2026-12-23, v0.3.1):** Häkchen statt Zahl am gewählten Chip; erneut
+  gemeldeter erledigter Planraum wird wieder „läuft“; keine 60-s-Regel, auch ohne Plan; kein Hinweistext
+  zur Reihenfolge in der Karte (nur README und Release-Notiz); Rückfall-Hinweis „Auftrag nicht bekannt“;
+  Auftragsliste in Reihenfolge der Raumliste; Abschluss nur, wenn alle Planräume besucht wurden;
+  Versionsnummer 0.3.1.
+- **Annahme (v0.3.1):** Der Abruftakt von „Aktueller Raum“ (ca. 34–42 s) gilt für das Referenzgerät;
+  andere Geräte oder Integrationsversionen können abweichen.
+- **Bekannte Grenzen (v0.3.1, in README dokumentieren):** „Zum Dock“ nach dem Besuch aller Planräume
+  erscheint als „Abgeschlossen“; ein nie gemeldeter Planraum führt zu „Abgebrochen“; erfasste Durchfahrten
+  können Planräume vorzeitig als besucht markieren; „x von n erledigt“ kann kurz um eins zurückgehen
+  (AC-75).
+- **Offen (architect, v0.3.1):** Darstellung einer doppelten ID in einem von Hand geschriebenen Helfer
+  (Empfehlung: einmal).
+- **Zur Abnahme (v0.3.1):** Am Gerät mit dem kleinsten Raum prüfen, ob er mindestens einmal gemeldet wird.
 - **Offen:** Ob beim Mopp-Waschen mitten im Lauf kurz `docked` gemeldet wird (würde den Lauf scheinbar
   beenden); Beobachtung in der Abnahme (ADR 0006, Risiko 8).
 - **Bestätigt:** Saugstärke hängt an `fan_speed`/`fan_speed_list` der Vacuum-Entität (Attribute von
