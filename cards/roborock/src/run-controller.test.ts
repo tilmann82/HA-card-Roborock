@@ -795,21 +795,21 @@ describe("RunController: history window (AC-67, review round 1)", () => {
     expect(startOf(hass)).toBe(T - 160);
   });
 
-  it("AC-67: a plan time more than 120 s before the vacuum change does not widen the window", async () => {
+  it("AC-67: a plan time more than 120 s before the vacuum change stretches the window", async () => {
     const { hass } = await runningScenario({
       live: { ...LIVE_RUNNING, helper: [jobText({ started_at: T - 130 }), T - 130] },
     });
 
-    expect(startOf(hass)).toBe(T - 60);
+    expect(startOf(hass)).toBe(T - 190);
   });
 
-  it("AC-67: a stale started_at of 5 days in the helper does not stretch the window", async () => {
+  it("AC-67: a started_at of 5 days in the helper stretches the window to it", async () => {
     const fiveDays = 5 * 86_400;
     const { hass } = await runningScenario({
       live: { ...LIVE_RUNNING, helper: [jobText({ started_at: T - fiveDays }), T - fiveDays] },
     });
 
-    expect(startOf(hass)).toBe(T - 60);
+    expect(startOf(hass)).toBe(T - fiveDays - 60);
   });
 });
 

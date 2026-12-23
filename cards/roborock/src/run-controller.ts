@@ -58,8 +58,6 @@ const RANK: Record<RunEvent["type"], number> = {
 
 const WINDOW_LEAD_SECONDS = 60;
 const WIDEN_SECONDS = 6 * 3600;
-/** A plan written longer than this before the last vacuum change does not widen the history window. */
-const MAX_PLAN_LEAD_SECONDS = 120;
 /** A browser clock behind the server by less than this counts as in step (network delay, rounding). */
 const SKEW_THRESHOLD_SECONDS = 15;
 /**
@@ -97,6 +95,10 @@ function eventOf(role: Role, state: string, at: number): RunEvent | null {
   }
 }
 
+/** The reducer ignores such a vacuum value, so it cannot carry the vacuum state over. */
+const isUnreadableVacuum = (event: RunEvent): boolean =>
+  event.type === "vacuum" && (event.state === "unavailable" || event.state === "unknown");
+
 /** Stable sort by time, then by event type. */
 const sortEvents = (events: readonly RunEvent[]): RunEvent[] =>
   [...events].sort((a, b) => a.at - b.at || RANK[a.type] - RANK[b.type]);
@@ -130,8 +132,11 @@ interface Latest {
  *   80 s. Skews of 15 to 80 s ahead stay uncorrected; a live plan change is dated with the newest stamp
  *   of helper or map select (at most the corrected clock), so such a skew does not lift `lastAt`.
  *   Reset on entity change and reconnect.
- * - The history window starts 60 s before the last vacuum change; the helper's `started_at` widens it
- *   only when at most 120 s earlier. If no run start is found, the window is widened once by 6 h.
+ * - The history window starts 60 s before the last vacuum change or the helper's `started_at`,
+ *   whichever is earlier, without an upper limit (a finished run with a plan is rebuilt after a
+ *   reload). Only while the vacuum is active and no run start is found, it is widened once by 6 h.
+ * - A finished run found in the history without plan rows (no plan, or a plan of another run) is
+ *   hidden: the view stays `none`, the plan stays in the reducer. Runs followed live stay visible.
  */
 export class RunController implements ReactiveController {
   private readonly host: ReactiveControllerHost;
@@ -372,14 +377,13 @@ export class RunController implements ReactiveController {
     this.commit();
   }
 
-  /** 60 s before the last vacuum change, or before the plan time if that is at most 120 s earlier. */
+  /** 60 s before the plan time or the last vacuum change, whichever is earlier (AC-67, no upper limit). */
   private windowStart(hass: Hass, sources: RunSources): number {
     const vacuum = hass.states[sources.vacuum];
     const helper = sources.job_helper === null ? undefined : hass.states[sources.job_helper];
     const planAt = decodeJob(helper?.state)?.started_at ?? Number.POSITIVE_INFINITY;
     const vacuumAt = vacuum ? changedAt(vacuum) : nowSeconds();
-    const plausible = planAt >= vacuumAt - MAX_PLAN_LEAD_SECONDS;
-    return Math.min(plausible ? planAt : vacuumAt, vacuumAt) - WINDOW_LEAD_SECONDS;
+    return Math.min(planAt, vacuumAt) - WINDOW_LEAD_SECONDS;
   }
 
   /** The vacuum and the room sensor must have rows; otherwise no history is stored for them (AC-80). */
@@ -409,13 +413,32 @@ export class RunController implements ReactiveController {
     const plan = this.latest ? this.planEvent(this.latest.hass, sources, false) : null;
     if (plan) events.push(plan);
     if (this.ownLaunch) events.push(this.ownLaunch);
+    const sorted = sortEvents(events);
     this.resetMachine();
-    for (const event of sortEvents(events)) this.feed(event);
+    for (const event of sorted) this.feed(event);
     const deadline = nextDeadline(this.machine);
     // An expired deadline counts on reload; the clock event is dated at the deadline itself.
     if (deadline !== null && deadline <= this.serverNow())
       this.feed({ type: "clock", at: deadline });
     this.refreshView();
+    if (this.hidesReplayedResult()) {
+      // Only the hidden run goes: the last value of each role and the plan stay for the next run (AC-67).
+      this.resetMachine();
+      for (const type of ["vacuum", "room", "status", "error", "plan"] as const) {
+        const last = sorted
+          .filter((event) => event.type === type && !isUnreadableVacuum(event))
+          .at(-1);
+        if (last) this.feed(last);
+      }
+      this.refreshView();
+    }
+  }
+
+  /** A finished run found in the history is shown only with its plan (AC-155); not after an own start. */
+  private hidesReplayedResult(): boolean {
+    const { phase, rows } = this.runView;
+    const finished = phase === "completed" || phase === "aborted" || phase === "ended";
+    return finished && rows.length === 0 && this.ownLaunch === null;
   }
 
   /**
