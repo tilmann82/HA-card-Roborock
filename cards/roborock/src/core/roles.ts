@@ -66,6 +66,7 @@ const RULES: Record<Role, RoleRule> = {
   dock_error: { domain: "sensor", translation_key: "dock_error", on_dock: true },
   // Assumed translation_key, not verified against the integration.
   dnd: { domain: "switch", translation_key: "do_not_disturb" },
+  last_clean_end: { domain: "sensor", translation_key: "last_clean_end" },
 };
 
 const DOCK_SUFFIX = "_dock";

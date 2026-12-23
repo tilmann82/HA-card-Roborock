@@ -266,6 +266,7 @@ describe("resolveRoles: missing data", () => {
         "mop_intensity",
         "dock_error",
         "dnd",
+        "last_clean_end",
       ].sort(),
     );
   });

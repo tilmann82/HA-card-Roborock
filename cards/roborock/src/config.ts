@@ -21,6 +21,10 @@ function requireDomain(option: string, value: unknown, domain: string): string {
   return value;
 }
 
+const EXAMPLE_IDS: Partial<Record<Role, string>> = {
+  last_clean_end: "sensor.robert_letztes_reinigungsende",
+};
+
 function validateEntities(value: unknown): Partial<Record<Role, string>> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error("'entities' muss ein Objekt mit Rollen und Entitäts-IDs sein");
@@ -32,7 +36,9 @@ function validateEntities(value: unknown): Partial<Record<Role, string>> {
     }
     if (isCleared(override)) continue;
     if (typeof override !== "string" || !override.includes(".")) {
-      throw new Error(`'entities.${key}' muss eine Entitäts-ID sein, z. B. sensor.beispiel`);
+      throw new Error(
+        `'entities.${key}' muss eine Entitäts-ID sein, z. B. ${EXAMPLE_IDS[key] ?? "sensor.beispiel"}`,
+      );
     }
     result[key] = override;
   }

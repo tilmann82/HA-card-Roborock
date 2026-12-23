@@ -57,6 +57,7 @@ const ROLE_DOMAIN: Record<Role, string> = {
   mop_intensity: "select",
   dock_error: "sensor",
   dnd: "switch",
+  last_clean_end: "sensor",
 };
 
 describe("editor schema: device selection (AC-8)", () => {

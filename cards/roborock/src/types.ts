@@ -29,11 +29,24 @@ export interface HassDeviceRegistryEntry {
   config_entries?: string[];
 }
 
+/** `hass.locale` of the HA frontend (subset). */
+export interface HassLocale {
+  language: string;
+  /** "language" and "system" follow the locale, "12" and "24" force the clock format. */
+  time_format?: "language" | "system" | "12" | "24";
+  /** "server" = HA server time zone, "local" = browser time zone. */
+  time_zone?: "server" | "local";
+}
+
 export interface Hass {
   states: Record<string, HassEntity>;
   entities?: Record<string, HassEntityRegistryEntry>;
   devices?: Record<string, HassDeviceRegistryEntry>;
   language?: string;
+  /** User profile locale of the HA frontend (language, 12/24 h, time zone choice). */
+  locale?: HassLocale;
+  /** HA core configuration; only the server time zone is used. */
+  config?: { time_zone?: string };
   /** HA frontend formatter for localized state text; falls back to the raw state when untranslated. */
   formatEntityState?: (stateObj: HassEntity, state?: string) => string;
   /** Prefixes a relative path with the HA base URL (absent in some environments). */
@@ -64,6 +77,7 @@ export const ROLES = [
   "mop_intensity",
   "dock_error",
   "dnd",
+  "last_clean_end",
 ] as const;
 
 export type Role = (typeof ROLES)[number];

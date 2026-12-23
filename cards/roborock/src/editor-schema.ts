@@ -36,6 +36,7 @@ const ROLE_DOMAIN: Record<Role, string> = {
   mop_intensity: "select",
   dock_error: "sensor",
   dnd: "switch",
+  last_clean_end: "sensor",
 };
 
 const ROLE_LABEL: Record<Role, string> = {
@@ -51,6 +52,7 @@ const ROLE_LABEL: Record<Role, string> = {
   mop_intensity: "Wischintensität",
   dock_error: "Station: Fehler",
   dnd: "Nicht stören",
+  last_clean_end: "Letztes Reinigungsende",
 };
 
 const ROLE_HELP =

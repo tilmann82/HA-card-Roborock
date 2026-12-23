@@ -81,6 +81,7 @@ const TEXTS = {
       "The robot does not resume the room cleaning. Starting begins a cleaning of the whole home.",
     stop_dialog_start_all: "Start full cleaning",
     stop_dialog_dock: "Return to dock",
+    ended_at: "Ended on {date} at {time}",
   },
   de: {
     battery: "Akku",
@@ -165,6 +166,7 @@ const TEXTS = {
       "Der Roboter setzt die Raumreinigung nicht fort. Ein Start beginnt eine Reinigung der ganzen Wohnung.",
     stop_dialog_start_all: "Ganze Reinigung starten",
     stop_dialog_dock: "Zum Dock",
+    ended_at: "Beendet am {date} um {time}",
   },
 } as const;
 
