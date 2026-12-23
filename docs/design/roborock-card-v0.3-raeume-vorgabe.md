@@ -279,3 +279,86 @@ Im Panel kommen unterhalb von `.rooms-mode` weitere Zeilen im **selben** Muster 
 - **Keine Abweichung** vom DOM-Vertrag. Die Raster-Änderung (23) betrifft nur CSS; Tests prüfen kein Raster.
 - Zusätzlich aus Inkrement 11 in der Sichtprüfung abdecken: (a) Auftrags-Hinweise (`role="alert"`) bleiben außerhalb des Panels sichtbar und stapeln sich nicht mit `.room-error`/`.rooms-mode-error`; Alert-Anzahl im Raumbereich prüfen, Meldung wie 7.5/13 gestaltet (Fehlerfläche, Icon 20, Padding, Radius), kein Layoutsprung; (b) Editorfeld „Auftrags-Helfer (optional)“ direkt über `cleaning_mode_helper` (Reihenfolge wie Abschnitt 17; der Code folgt dem), Label, Hilfetext und Fokus wie 17, hell/dunkel.
 - Offen für die Sichtprüfung: gemessene Kontraste (24), Fokusring innen bei `overflow: clip`, Animation 200 ms und Reduced-Motion, 44-px-Höhe bei 320 px mit umbrechender Zusammenfassung, Start-Taste-Verschiebung ohne weiteren Sprung, Safari/VoiceOver (Ansage „erweitert/reduziert“, `inert` im Panel), Raster bei 480 und 800 px.
+
+---
+
+# Inkrement 14: Auftragsliste und Stopp-Dialog
+
+Modus Vorgabe, kein Code. Grundlagen: Spec AC-67/68, AC-71 bis AC-87, AC-119, AC-120, DOM-Vertrag im Kopfkommentar von `run-list-view.test.ts`, Abschnitte 1 bis 27. Nur bestehende Tokens (`--rc-accent`, `--rc-fill`, `--rc-track`, `--rc-on-accent`, `--error-color`-Mischung der Fehlerflächen, HA-Variablen). Neue Icons nur als Inline-SVG (20 px, `stroke: currentColor`, `aria-hidden`, `focusable="false"`): leerer Kreis, Kreis mit Punkt, Kreis mit Haken, Uhr. Keine SF Symbols.
+
+## 28. Position und Aufbau des Auftragsbereichs
+- Reihenfolge im `.view`-Grid: Karte, Status, Fortschritt/Fehler, **Auftrag**, Steuerung, Räume. Der Auftrag ist Zustandsinformation zum laufenden Lauf und steht vor den Bedienelementen. Ohne Lauf und ohne abgeschlossenen/abgebrochenen Lauf (AC-81) wird der Bereich **gar nicht gerendert** (kein Leerblock, kein „Kein Reinigungsauftrag aktiv“); er bleibt nach Ende bis zum nächsten Lauf stehen (AC-71, AC-76).
+- `<section class="job" role="region" aria-label="Reinigungsauftrag|Cleaning job" aria-busy>` (Fläche: Tönung 6 %, Radius 14, Padding 16, Gap 12). Reihenfolge im DOM: (1) Kopf `.job-head`: sichtbare Überschrift (17/600, gleicher Text wie der aria-label) und rechts das Ende-Etikett (28.3); (2) `.job-summary` **außerhalb** des `<ol>`; (3) `<ol class="job-list" role="list">`; (4) unsichtbare Statusregion (28.4). Alle Hinweise (28.1) stehen in `.job-summary`, nicht in Zeilen.
+- Breit (≥ 800, AC-84 „neben dem Kartenbild“): Die Kartenzeile teilt sich in zwei Spalten (Karte links ca. 3fr, Auftrag rechts 2fr, `grid-row: 1`, `align-self: stretch`); ohne Auftragsbereich bleibt die Karte wie bisher über die ganze Breite. Die Liste scrollt dort **intern** (`max-block-size` = Kartenhöhe, `overflow-y: auto`, `overscroll-behavior: contain`), die Zusammenfassung bleibt oben stehen; bei Raumwechsel wird die aktive Zeile mit `block: "nearest"` sichtbar gehalten (bei Reduced Motion ohne weiches Scrollen). Die Zeilenzuordnung von Status/Steuerung/Räumen unter der Karte bleibt unverändert.
+- Mittel und Schmal (< 800): einspaltig, volle Breite, **kein** Innenscroll; die Karte wächst mit der Raumzahl (AC-84: keine horizontale Scrollleiste, Namen brechen um).
+- Sehr klein (Container ≤ 319, AC-85): `.job-list` ausgeblendet (`display: none`), Kopf-Überschrift ausgeblendet; bleiben: aktiver Raum, „x von n erledigt“ und „Nächster: X“ in `.job-summary` (Padding 12). Ab ≤ 239: dieselben drei Zeilen, 15/400, Etiketten als Icon plus Text darunter umbrechend; nichts abschneiden.
+
+## 28.1 Zusammenfassung `.job-summary` (Reihenfolge der Zeilen)
+1. Aktiver Raum: Icon „Kreis mit Punkt“ + Raumname 17/600 `--primary-text-color` (Plan und Rückfall). Nach Ende des Laufs entfällt die Zeile.
+2. Fortschritt: „2 von 3 erledigt“ (15/400 `--secondary-text-color`, `tabular-nums`, Zahlen 600 `--primary-text-color`). Zusätzlich ein schmaler Balken (4 px, `--rc-track`/`--rc-fill`, `aria-hidden`) nur ab ≥ 320; kein zweiter Prozentwert (der Fortschritt des Laufs steht schon im Bereich „Fortschritt“). Im Rückfall (AC-77, AC-80) **kein** „x von n“.
+3. „Nächster: X“ (15/400; „Nächster:“ secondary, Name 500 primary). Entfällt, wenn kein Raum offen ist, nach Abbruch und im Rückfall (AC-72, AC-76, AC-77).
+4. Hinweise (je eine Zeile: Icon 16 px + Text 15/400, Abstand 8, keine Fehlerfläche, kein `role="alert"`):
+   - „unterwegs: X“ (Durchfahrt, AC-74), Icon Pfeil.
+   - „X läuft abweichend von der Reihenfolge“ (AC-73; Text enthält **klein geschrieben** die Wendung „abweichend von der Reihenfolge“, der Test sucht sie so).
+   - Rückfall: „Reihenfolge nicht bekannt“ (AC-77 bis AC-79).
+   - Verlauf nicht abrufbar (AC-80): „Erledigte Räume: nicht ermittelt“ (die Wendung „nicht ermittelt“ muss zusammenhängend stehen; kein Satz wie „… nicht ermittelt werden“).
+
+## 28.2 Zeilen (`<li>`, Status nie nur Farbe)
+- `li` trägt `aria-label="<Raum>, <Status>, <Pos> von <n>"` (Status: offen/läuft/erledigt). Rückfall: nur `„<Raum>, <Status>“`, **ohne** Positions-Rest (Entscheidung), und keine sichtbaren Nummern. Inhalt der Zeile nicht doppelt vorlesen: innere Spans bleiben als Text, das Label gewinnt.
+- Zeile: `display: flex; align-items: center; gap: 12; min-block-size: 48px; padding: 8px 16px`; Haarlinien `--divider-color` zwischen den Zeilen (Inset-Liste wie `.room-order`, Zeilen sind keine Schaltflächen: kein Hover, kein Zeiger). Aufbau: Positionszahl (nur Plan; CSS-Zähler im `::before`, `content: counter(n) / ""`, 15/600 secondary, 22 px breit, `tabular-nums`), Name (flex 1, 16/500 primary, `overflow-wrap: anywhere`, kein Abschneiden), rechts Status-Symbol 20 px plus Statuswort 13/600.
+- Status: **offen** hohler Kreis, `--secondary-text-color`, Wort „offen“; **läuft** Kreis mit Punkt, `--rc-accent`, Wort „läuft“, Zeile mit Tönung `color-mix(in srgb, var(--rc-accent) 12%, transparent)`, Name 600; **erledigt** gefüllter Kreis mit Haken, `--rc-fill`, Wort „erledigt“. Keine Durchstreichung, keine Verblassung des Namens (Kontrast). Wiederholungen (AC-75) ändern die Zeile nicht. Die Statuswörter sind auch bei ≤ 479 sichtbar.
+- „Abgebrochen“: Der zuletzt laufende Raum bleibt „offen“ (Spec); keine eigene Zeilenoptik, die Aussage trägt das Etikett im Kopf.
+- Bewegung: Statuswechsel einer Zeile Symbol/Hintergrund 200 ms (`ease-out`), bei `prefers-reduced-motion: reduce` sofort. Keine Umsortier-, keine Dauer- oder Puls-Animation.
+
+## 28.3 Weitere Zustände
+| Zustand | Darstellung |
+|---|---|
+| Laden (AC-82) | `aria-busy="true"` auf der Region; Überschrift steht, darunter **drei** Platzhalterzeilen (`aria-hidden`, 48 px, Radius 14, Tönung wie `.skeleton`) plus ein Platzhalter für die Zusammenfassung (20 px hoch, 60 % breit). **Ohne Animation**: `.job .skeleton { animation: none }` (kein Puls, keine Wanderung), damit nie Dauerbewegung entsteht; Fläche = reservierte Höhe, kein Sprung. Kein `li`. `aria-busy` fällt bei Daten oder Fehler weg. Kein Spinner, keine Live-Ansage. |
+| Leer (AC-81) | Bereich fehlt (siehe 28). Keine Fehlermeldung, auch nicht ohne Verlauf. |
+| Läuft | wie 28.1 und 28.2. |
+| Abgeschlossen (AC-71) / Abgebrochen (AC-76) | Etikett rechts im Kopf: Pille (13/600, Radius 12, Padding 4 × 8): „Abgeschlossen“ mit Haken-Icon in `--rc-fill`-Tönung 12 %; „Abgebrochen“ mit Stopp-/Kreuz-Symbol in Tönung 6 %; Text `--primary-text-color` (Kontrast wird gemessen, Symbol trägt die Signalfarbe). Beim Lauf fehlt die Pille. |
+| nicht aktuell (AC-83) | Pille „nicht aktuell“ mit Uhr-Icon im Kopf (gleiche Optik wie „Abgebrochen“, Tönung 6 %). Zeilen und Zusammenfassung bleiben unverändert sichtbar; nur das Text-Etikett, keine Abdunkelung (Kontrast). Steuerung bleibt unberührt. Kein Alert. |
+| Fehler/Unterbrochen (AC-120) | Gehört **nicht** in den Auftragsbereich (dort kein Fehlertext, `filledAlerts` bleibt leer). Das bestehende `.error-banner` der Karte zeigt Titel „Fehlertext F“ und davor/dahinter das Wort „Unterbrochen“ (Etikett 13/600 im Banner) nur, solange das Vacuum `error` oder `paused` meldet; verschwindet sonst ohne Animation. Ohne bekannten Text nur „Unterbrochen“ (kein leerer Titel). Banner-Optik unverändert (Icon 20, Padding 12/16, Radius 14). |
+
+## 28.4 Live-Region (AC-87)
+- Genau eine `<p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">` **innerhalb** der Region, außerhalb von `<ol>` und Zusammenfassung. Anfangs leer (keine Ansage beim Seitenaufbau). Text nur bei Wechsel des aktiven Raums: „Jetzt: Küche“ / „Now: Kitchen“. Keine Änderung bei Fortschritt, Durchfahrt, Pille oder Ladezustand, und der Knoten wird bei Re-Renders nicht neu aufgebaut. Kein `role="alert"` im Bereich.
+
+## 29. Typografie, Tokens, Abstände
+- Stufen: Überschrift 17/600, Raumname aktiv 17/600, Zeilenname 16/500, Hinweise und Fortschritt 15/400, Statuswort und Pille 13/600, Positionszahl 15/600; `font-family: inherit`, Ziffern `tabular-nums`. Abstände 4/8/12/16.
+- Farben: Text `--primary-text-color`, Nebentext `--secondary-text-color`, Linien `--divider-color`, Akzent `--rc-accent`/`--rc-fill`, Flächen per `color-mix` aus `--primary-text-color` (Hell/Dunkel mitgetragen). Kontrast Text ≥ 4,5:1, Symbole ≥ 3:1 in Hell und Dunkel (messen: `--secondary-text-color` auf Tönung 6 % und 12 %-Akzent).
+- `prefers-contrast: more`: Zeilenfläche mit 1 px `--primary-text-color`-Rand, Haarlinien `--primary-text-color`, aktive Zeile zusätzlich Rand 2 px links. `forced-colors: active`: Fläche `Canvas` mit 1 px `CanvasText`, Linien `GrayText`, Symbole `CanvasText` (Form und Wort tragen die Bedeutung), aktive Zeile Rand 3 px `Highlight`, Pillen 1 px `CanvasText`.
+
+## 30. Stopp-Dialog (AC-119)
+- Auslöser: Start im Zustand `idle` nach gestopptem Raumlauf. Natives `<dialog>` im Shadow-Root der Karte, per `showModal()` geöffnet; `aria-labelledby` auf den Titel (`h2`, 17/600), Text darunter 15/400 `--primary-text-color` exakt wie im Spec-Satz (Test vergleicht ihn). Titel (neu): „Raumreinigung wurde gestoppt“ / „Room cleaning was stopped“.
+- Fläche: `--card-background-color`, Radius 20, `padding: 0` am `<dialog>` **selbst** (damit ein Klick auf die Backdrop-Fläche den `<dialog>` als Ziel trifft und schließt; ein Klick im Inhalt trifft den inneren `.dialog-body`, `padding: 24`, und schließt nicht). Breite `min(100% - 32px, 360px)`, zentriert, `max-block-size: calc(100dvh - 32px)` mit `overflow-y: auto`. Schatten weich (`0 8px 32px` aus `--primary-text-color` 20 %), im Dunkel zusätzlich 1 px `--divider-color`-Rand.
+- Backdrop: Verdunkelung `rgb(0 0 0 / 0.4)` (bewusst fester Wert: ein themeabhängiger Mix würde im Dunkel aufhellen) plus `backdrop-filter: blur(8px)` unter `@supports`. `prefers-reduced-transparency`/ohne Blur: nur Verdunkelung.
+- Tasten (genau zwei, gestapelt, Vollbreite, Gap 8, `min-block-size: 50px`, Radius 14, 17/600): **„Zum Dock“** zuerst im DOM, Fokus beim Öffnen, Akzentfläche (`--rc-accent`/`--rc-on-accent`) = ungefährliche Standardaktion; **„Ganze Reinigung starten“** darunter, getönt (Akzent 12 %, Text `--rc-accent`). Beide ≥ 44 px, per Tastatur auslösbar, Fokusring 3 px `--rc-accent`, Versatz 2.
+- Schließen: Escape (`cancel`) und Klick auf den Backdrop schließen ohne Aufruf; kein sichtbares X. Danach Fokus zurück zur Start-Taste (explizit setzen, nicht nur auf Browserverhalten verlassen). Fokus bleibt im Dialog (nativ). Hintergrund `inert` über `showModal()`.
+- Bewegung: Einblenden Opacity 0 → 1 und `scale(.96 → 1)`, 200 ms `cubic-bezier(.2,.8,.2,1)`, Ausblenden 150 ms; bei `prefers-reduced-motion: reduce` ohne Übergang. Forced-colors: Rand 1 px `CanvasText`, Tasten `ButtonFace`/`ButtonText` mit 1 px Rand, Fokus `Highlight`.
+- Zustand beim Auslösen: „Ganze Reinigung starten“ nutzt den Wartezustand aus 14 (`aria-disabled`/`aria-busy` an der Start-Taste, Dialog schon geschlossen); Fehler erscheinen wie sonst im Steuerungs-Alert.
+
+## 31. Texte und Schlüssel (i18n)
+| Schlüssel | de | en |
+|---|---|---|
+| `job_title` | Reinigungsauftrag | Cleaning job |
+| `job_progress` | `{done} von {total} erledigt` | `{done} of {total} done` |
+| `job_next` | Nächster: {room} | Next: {room} |
+| `job_status_open` / `_running` / `_done` | offen / läuft / erledigt | open / running / done |
+| `job_item_label` | `{room}, {status}, {pos} von {total}` / Rückfall `{room}, {status}` | `{room}, {status}, {pos} of {total}` |
+| `job_done_label` / `job_aborted_label` | Abgeschlossen / Abgebrochen | Completed / Aborted |
+| `job_stale` | nicht aktuell | not up to date |
+| `job_out_of_order` | `{room} läuft abweichend von der Reihenfolge` | `{room} runs out of order` |
+| `job_passing` | unterwegs: {room} | passing through: {room} |
+| `job_order_unknown` | Reihenfolge nicht bekannt | Order not known |
+| `job_done_unknown` | Erledigte Räume: nicht ermittelt | Done rooms: not determined |
+| `job_active_announce` | Jetzt: {room} | Now: {room} |
+| `error_interrupted` | Unterbrochen | Interrupted |
+| `stop_dialog_title` / `_body` | Raumreinigung wurde gestoppt / Spec-Satz AC-119 | Room cleaning was stopped / EN sentence |
+| `stop_dialog_start_all` / `_dock` | Ganze Reinigung starten / Zum Dock | Start full cleaning / Return to dock |
+
+## 32. Offene Gestaltungsfragen und Sichtprüfung
+- (a) **Breite Anordnung** (AC-84): „neben dem Kartenbild“ ändert das bisherige Vollbreiten-Raster der Karte (Karte ca. 60 %, nur solange ein Auftrag existiert); Kartenhöhe und Ratio springen beim Lauf-Start/-Ende. Alternative ohne Sprung: Auftrag bleibt in der rechten Spalte unter der Steuerung. Entscheidung beim Auftraggeber/Architect, die Spec nennt „neben dem Kartenbild“.
+- (b) Hierarchie im Dialog: Standard (Fokus) „Zum Dock“ filled, „Ganze Reinigung starten“ tonal; die erwartete Aktion ist zweite Wahl. Alternative: beide tonal. Beschriftung bestätigt der Nutzer ohnehin in der Abnahme (Spec).
+- (c) Text des Dialogtitels und der englische Satz stehen nicht in der Spec; Wortlaut zu bestätigen.
+- (d) Rückfall ohne Nummern und ohne „von n“ ist eine Gestaltungsentscheidung (Spec nennt nur Label-Anfang); „x von n“ entfällt dort, weil n unbekannt ist.
+- Sichtprüfung: gemessene Kontraste (Zeilen-Tönungen, Pillen, Backdrop), Fokus-Rückgabe an Start (WebKit), Innenscroll und `scrollIntoView` bei 800 px mit 12 Räumen, lange Raumnamen bei 320 px, `inert`/Fokusfalle des Dialogs in HA-Companion-App, Reduced Motion, Forced Colors, Container ≤ 319/239 px.

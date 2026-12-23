@@ -960,6 +960,21 @@ abzuwägen (neuer ADR-Nachtrag).
 - **Ohne lesbare History:** Der Laufbeginn wird aus dem Live-Zustand gebildet, der Plan wird nicht
   zugeordnet, Hinweis `order_unknown`.
 
+## Nachtrag: Offene Punkte nach Inkrement 14 (2026-12-23)
+
+Nicht entschieden, zur Klärung mit dem Auftraggeber (keine Änderung ohne Spec-Anpassung):
+
+- **AC-71/81/67:** Eine nach dem Laufende neu geladene Karte zeigt den abgeschlossenen Lauf nicht mehr
+  (Verlaufsfenster beginnt beim Andocken).
+- **AC-82:** Bei `docked` und ladendem Verlauf erscheint kein Platzhalter (die Fläche springt beim Laden).
+- **AC-119:** Der Stopp-Dialog erscheint nur bei `idle`, Phase `aborted` und vorhandenem Plan. Offen:
+  Raumlauf ohne Auftrags-Helfer (kein Plan), Fehler-Abbruch mit Ende in `idle`; außerdem startet ein Start
+  während `history === "loading"` (direkt nach dem Öffnen der Karte) ohne Dialog als Ganzreinigung.
+- **AC-120:** Bei `paused` ohne abrufbaren Verlauf erscheint kein „Unterbrochen“, weil es sich dann nicht von
+  einer normalen Pause unterscheiden lässt.
+- **AC-84:** Breites Layout teilt Karte und Auftrag 1fr/1fr (statt 3fr/2fr); Alternative: Auftrag in der
+  rechten Spalte unter der Steuerung. Sichtprüfung im Browser und HA-E2E stehen aus.
+
 ## Quellen
 
 - HA Core: `roborock/vacuum.py`, `roborock/services.py`, `roborock/sensor.py`, `roborock/select.py`,

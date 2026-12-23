@@ -1192,6 +1192,322 @@ export const statusViewStyles = css`
     cursor: progress;
   }
 
+  /* Job area (increment 14): summary above an inset list of rooms; status is never only a color. */
+  .job {
+    --rc-accent: color-mix(in srgb, var(--rc-fill) 60%, var(--primary-text-color, #1c1c1e));
+    /* Secondary text mixed towards the primary text: the plain color is below 4.5:1 on the tint. */
+    --rc-job-muted: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
+    display: grid;
+    gap: 12px;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    padding: 16px;
+    border-radius: 14px;
+    background: var(--rc-track);
+  }
+
+  .job-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+  }
+
+  .job-title {
+    margin: 0;
+    color: var(--primary-text-color, #1c1c1e);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .job-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .job-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 6%, transparent);
+    color: var(--primary-text-color, #1c1c1e);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .job-pill .icon {
+    inline-size: 16px;
+    block-size: 16px;
+  }
+
+  .job-pill[data-kind="done"] {
+    background: color-mix(in srgb, var(--rc-fill) 12%, transparent);
+  }
+
+  .job-pill[data-kind="done"] .icon {
+    color: var(--rc-fill);
+  }
+
+  .job-summary {
+    display: grid;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+
+  .job-summary p {
+    margin: 0;
+  }
+
+  .job-active {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--primary-text-color, #1c1c1e);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .job-active .icon {
+    inline-size: 20px;
+    block-size: 20px;
+    color: var(--rc-accent);
+  }
+
+  .job-active-name {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .job-progress,
+  .job-next,
+  .job-hint {
+    color: var(--rc-job-muted);
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .job-next-name {
+    color: var(--primary-text-color, #1c1c1e);
+    font-weight: 500;
+  }
+
+  .job-hint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .job-hint .icon {
+    inline-size: 16px;
+    block-size: 16px;
+  }
+
+  .job-bar {
+    block-size: 4px;
+    margin-block: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 12%, transparent);
+  }
+
+  .job-list {
+    position: relative;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: job-position;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--rc-track);
+  }
+
+  .job-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    min-block-size: 48px;
+    padding: 8px 16px;
+    counter-increment: job-position;
+    transition: background-color 200ms ease-out;
+  }
+
+  .job-row + .job-row {
+    border-block-start: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+  }
+
+  .job-list[data-plan] .job-row::before {
+    content: counter(job-position) / "";
+    flex: none;
+    inline-size: 22px;
+    color: var(--rc-job-muted);
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .job-row-name {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    color: var(--primary-text-color, #1c1c1e);
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  .job-row-status {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    color: var(--rc-job-muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .job-row-status .icon {
+    inline-size: 20px;
+    block-size: 20px;
+    transition: color 200ms ease-out;
+  }
+
+  .job-row[data-status="open"] .icon {
+    color: var(--secondary-text-color, #5c5c60);
+  }
+
+  .job-row[data-status="running"] {
+    background: color-mix(in srgb, var(--rc-accent) 12%, transparent);
+  }
+
+  .job-row[data-status="running"] .job-row-name {
+    font-weight: 600;
+  }
+
+  .job-row[data-status="running"] .icon {
+    color: var(--rc-accent);
+  }
+
+  .job-row[data-status="running"] .job-row-word {
+    color: var(--primary-text-color, #1c1c1e);
+  }
+
+  .job-row[data-status="done"] .icon {
+    color: var(--rc-fill);
+  }
+
+  /* Loading: the reserved area is static, never pulsing. */
+  .job-skeleton {
+    display: grid;
+    gap: 8px;
+  }
+
+  .job .skeleton {
+    animation: none;
+  }
+
+  .job-skeleton-summary {
+    block-size: 20px;
+    inline-size: 60%;
+  }
+
+  .job-skeleton-row {
+    block-size: 48px;
+    border-radius: 14px;
+  }
+
+  .error-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* Stop dialog (AC-119): the padding sits on .dialog-body, so a hit on the dialog itself is the backdrop. */
+  .stop-dialog {
+    --rc-fill: color-mix(in srgb, var(--primary-color, #0a64c8) 75%, var(--primary-text-color, #1c1c1e));
+    --rc-accent: color-mix(in srgb, var(--rc-fill) 60%, var(--primary-text-color, #1c1c1e));
+    --rc-on-accent: var(--card-background-color, #fff);
+    box-sizing: border-box;
+    inline-size: min(100% - 32px, 360px);
+    max-block-size: calc(100dvh - 32px);
+    overflow-y: auto;
+    padding: 0;
+    border: 1px solid var(--divider-color, transparent);
+    border-radius: 20px;
+    background: var(--card-background-color, #fff);
+    color: var(--primary-text-color, #1c1c1e);
+    font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+    box-shadow: 0 8px 32px color-mix(in srgb, var(--primary-text-color, #1c1c1e) 20%, transparent);
+    animation: dialog-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .stop-dialog::backdrop {
+    /* A fixed value on purpose: a theme-dependent mix would lighten the page in dark themes. */
+    background: rgb(0 0 0 / 0.4);
+  }
+
+  @supports (backdrop-filter: blur(8px)) {
+    .stop-dialog::backdrop {
+      backdrop-filter: blur(8px);
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .stop-dialog::backdrop {
+      backdrop-filter: none;
+    }
+  }
+
+  .dialog-body {
+    display: grid;
+    gap: 8px;
+    padding: 24px;
+  }
+
+  .stop-dialog h2 {
+    min-height: 0;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 22px;
+  }
+
+  .stop-dialog p {
+    margin: 0 0 8px;
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .stop-dialog button {
+    flex-direction: row;
+    min-block-size: 50px;
+    font-size: 17px;
+  }
+
+  .stop-dialog .dialog-dock {
+    background: var(--rc-accent);
+    color: var(--rc-on-accent);
+  }
+
+  .stop-dialog .dialog-start-all {
+    background: color-mix(in srgb, var(--rc-accent) 12%, transparent);
+    color: var(--rc-accent);
+  }
+
+  .stop-dialog button:focus-visible {
+    outline: 3px solid var(--rc-accent);
+    outline-offset: 2px;
+  }
+
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+
   .visually-hidden {
     position: absolute;
     width: 1px;
@@ -1249,11 +1565,27 @@ export const statusViewStyles = css`
     .rooms {
       display: none;
     }
+
+    /* Very small card (AC-85): only active room, progress and next room stay. */
+    .job {
+      padding: 12px;
+    }
+
+    .job-list,
+    .job-title,
+    .job-bar {
+      display: none;
+    }
   }
 
   @container (max-width: 239px) {
     .map-hint {
       display: none;
+    }
+
+    .job-active {
+      font-size: 15px;
+      font-weight: 400;
     }
   }
 
@@ -1367,6 +1699,28 @@ export const statusViewStyles = css`
       grid-row: 5;
     }
 
+    /* Job area next to the map (AC-84); the list scrolls inside, the summary stays on top. */
+    .view:has(.controls:not(:empty)):has(> .job) > .map {
+      grid-column: 1;
+    }
+
+    .view:has(.controls:not(:empty)) > .job {
+      grid-column: 2;
+      grid-row: 1;
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      min-block-size: 240px;
+      contain: size;
+    }
+
+    .view:has(.controls:not(:empty)) > .job > .job-list {
+      flex: 1;
+      min-block-size: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
     .placeholder {
       grid-column: 1 / -1;
     }
@@ -1438,6 +1792,15 @@ export const statusViewStyles = css`
     .map[data-state="loading"] {
       animation: none;
       opacity: 0.8;
+    }
+
+    .job-row,
+    .job-row-status .icon {
+      transition: none;
+    }
+
+    .stop-dialog {
+      animation: none;
     }
 
     .map[data-state="ready"] img {
@@ -1524,6 +1887,28 @@ export const statusViewStyles = css`
 
     .progress,
     .map {
+      border: 1px solid var(--primary-text-color, #1c1c1e);
+    }
+
+    .job,
+    .job-list {
+      border: 1px solid var(--primary-text-color, #1c1c1e);
+      background: none;
+    }
+
+    .job-list {
+      border-color: var(--primary-text-color, #1c1c1e);
+    }
+
+    .job-row + .job-row {
+      border-block-start-color: var(--primary-text-color, #1c1c1e);
+    }
+
+    .job-row[data-status="running"] {
+      border-inline-start: 2px solid var(--primary-text-color, #1c1c1e);
+    }
+
+    .stop-dialog {
       border: 1px solid var(--primary-text-color, #1c1c1e);
     }
   }
@@ -1652,6 +2037,44 @@ export const statusViewStyles = css`
     }
 
     select:focus-visible {
+      outline-color: Highlight;
+    }
+
+    .job,
+    .job-list,
+    .job-pill,
+    .stop-dialog {
+      background: Canvas;
+      border: 1px solid CanvasText;
+    }
+
+    .job-row + .job-row {
+      border-block-start-color: GrayText;
+    }
+
+    .job-row[data-status] .icon,
+    .job-active .icon,
+    .job-pill .icon {
+      color: CanvasText;
+    }
+
+    .job-row[data-status="running"] {
+      background: none;
+      border-inline-start: 3px solid Highlight;
+    }
+
+    .job-skeleton .skeleton {
+      background: none;
+      border: 1px solid CanvasText;
+    }
+
+    .stop-dialog button {
+      background: ButtonFace;
+      color: ButtonText;
+      border: 1px solid ButtonText;
+    }
+
+    .stop-dialog button:focus-visible {
       outline-color: Highlight;
     }
   }

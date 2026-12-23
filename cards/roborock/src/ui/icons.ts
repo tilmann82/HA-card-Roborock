@@ -54,6 +54,35 @@ export const chevronUpIcon = () =>
 export const chevronDownIcon = () =>
   svg`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
 
+const strokeIcon = (body: ReturnType<typeof svg>) =>
+  svg`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+
+/** Hollow circle: a room that is still open. */
+export const circleIcon = () => strokeIcon(svg`<circle cx="12" cy="12" r="9" />`);
+
+/** Circle with a dot: the room the robot is cleaning. */
+export const circleDotIcon = () =>
+  strokeIcon(
+    svg`<circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" fill="currentColor" />`,
+  );
+
+/** Filled circle with a check mark: a finished room. */
+export const circleCheckIcon = () =>
+  svg`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10" /><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="var(--rc-on-fill, var(--card-background-color, #fff))" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
+
+/** Check mark: a completed run. */
+export const checkIcon = () => strokeIcon(svg`<path d="M5 12.5l4.5 4.5L19 7.5" />`);
+
+/** Cross: an aborted run. */
+export const crossIcon = () => strokeIcon(svg`<path d="M6 6l12 12M18 6L6 18" />`);
+
+/** Clock: data that is not up to date. */
+export const clockIcon = () =>
+  strokeIcon(svg`<circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />`);
+
+/** Arrow: the robot only passes through a room. */
+export const arrowIcon = () => strokeIcon(svg`<path d="M5 12h14M13 6l6 6-6 6" />`);
+
 /** Material Design Icons "cloud-off-outline" style: a slashed circle for "not available". */
 export const unavailableIcon = () =>
   icon(

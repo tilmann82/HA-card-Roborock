@@ -57,7 +57,7 @@ function humanize(raw: string): string {
 }
 
 /** Localized label when the adapter has a real translation, otherwise a readable form of the raw state. */
-function textOf(reading: EntityReading): string {
+export function textOf(reading: EntityReading): string {
   const label = reading.label?.trim();
   return label && label !== reading.state ? label : humanize(reading.state);
 }

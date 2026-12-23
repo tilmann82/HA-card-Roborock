@@ -31,10 +31,20 @@ function progressBar(progress: PercentValue | null, t: Translate) {
   </div>`;
 }
 
-const errorBanner = (error: string | null) =>
-  error === null
+/** Content of the error banner: the "Interrupted" label (AC-120) and/or the error text. */
+export interface BannerContent {
+  label: string | null;
+  text: string | null;
+}
+
+const errorBanner = (banner: BannerContent | null) =>
+  banner === null || (banner.label === null && banner.text === null)
     ? nothing
-    : html`<div class="error-banner" role="alert">${alertIcon()}<span>${error}</span></div>`;
+    : html`<div class="error-banner" role="alert">${alertIcon()}<span>${
+        banner.label === null
+          ? banner.text
+          : html`<span class="error-label">${banner.label}</span>${banner.text === null ? nothing : html` ${banner.text}`}`
+      }</span></div>`;
 
 /** The controls slot: the given controls (own `.controls` element) or an empty slot. */
 const controlsSlot = (controls?: TemplateResult) => controls ?? html`<div class="controls"></div>`;
@@ -47,23 +57,32 @@ export interface StatusSlots {
   mapBar?: TemplateResult | typeof nothing;
   /** Room area below the controls; the ready and the unavailable view show it (AC-124). */
   rooms?: TemplateResult;
+  /** Job area (increment 14): between progress/error and the controls. */
+  job?: TemplateResult | typeof nothing;
+  /** Replaces the plain error text of the view model (interrupted run, AC-120). */
+  banner?: BannerContent | null;
 }
 
-function ready(vm: StatusViewModel, t: Translate, { controls, map, mapBar, rooms }: StatusSlots) {
+function ready(
+  vm: StatusViewModel,
+  t: Translate,
+  { controls, map, mapBar, rooms, job, banner }: StatusSlots,
+) {
+  const shown = banner === undefined ? { label: null, text: vm.error } : banner;
   return html`
     ${map}
     <div class="status-header">
       <h2 aria-live="polite">${vm.status}</h2>
       ${metrics(vm, t)} ${mapBar}
     </div>
-    ${progressBar(vm.progress, t)} ${errorBanner(vm.error)} ${controlsSlot(controls)} ${rooms}
+    ${progressBar(vm.progress, t)} ${errorBanner(shown)} ${job} ${controlsSlot(controls)} ${rooms}
   `;
 }
 
 function unavailable(
   vm: StatusViewModel,
   t: Translate,
-  { controls, map, mapBar, rooms }: StatusSlots,
+  { controls, map, mapBar, rooms, job }: StatusSlots,
 ) {
   const hasValues = [vm.battery, vm.progress].some((value) => value?.percent != null);
   return html`
@@ -73,7 +92,7 @@ function unavailable(
       <p class="hint">${t(hasValues ? "unavailable_stale_hint" : "unavailable_hint")}</p>
       ${metrics(vm, t)} ${mapBar}
     </div>
-    ${progressBar(vm.progress, t)} ${controlsSlot(controls)} ${rooms}
+    ${progressBar(vm.progress, t)} ${job} ${controlsSlot(controls)} ${rooms}
   `;
 }
 

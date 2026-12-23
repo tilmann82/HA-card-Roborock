@@ -386,7 +386,11 @@ describe("map view: no own position polling (AC-32)", () => {
     await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
 
     expect(hass.callService).not.toHaveBeenCalled();
-    expect(extra.callWS).not.toHaveBeenCalled();
+    // Since increment 14 the run controller reads the state history once per vacuum (ADR 0006):
+    // exactly that one-off read, no repetition over time.
+    expect(extra.callWS.mock.calls.map(([message]) => (message as { type?: string }).type)).toEqual(
+      ["history/history_during_period"],
+    );
     expect(extra.callApi).not.toHaveBeenCalled();
     expect(extra.fetchWithAuth).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();

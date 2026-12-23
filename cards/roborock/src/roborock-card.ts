@@ -32,7 +32,7 @@ import {
   toggleRoom,
 } from "./core/room-selection";
 import { buildRoomList, type RoomListModel, selectedMap } from "./core/rooms";
-import { buildStatusViewModel, type StatusViewModel } from "./core/view-model";
+import { buildStatusViewModel, type StatusViewModel, textOf } from "./core/view-model";
 import { type ConfigForm, configForm } from "./editor-schema";
 import { mapEntityIds, toMapCandidates, toMapReading, toMapSelectReading } from "./ha/map-input";
 import { toModeEntity } from "./ha/mode-input";
@@ -51,13 +51,16 @@ import { LoadingTimeout } from "./loading-timeout";
 import { readAlpha } from "./map-pixels";
 import { ModeStartRunner, type StartSource } from "./mode-start-runner";
 import { RoomsLoader } from "./rooms-loader";
+import { RunController } from "./run-controller";
 import { SettingsDisclosure } from "./settings-disclosure";
 import type { Hass, RoborockCardConfig } from "./types";
 import { renderControls } from "./ui/controls-view";
 import { renderMapBar } from "./ui/map-select-view";
 import { renderMap } from "./ui/map-view";
 import { renderRooms } from "./ui/rooms-view";
-import { renderStatusView } from "./ui/status-view";
+import { renderRunList } from "./ui/run-list-view";
+import { type BannerContent, renderStatusView } from "./ui/status-view";
+import { renderStopDialog } from "./ui/stop-dialog-view";
 import { statusViewStyles } from "./ui/styles";
 
 interface GridOptions {
@@ -101,6 +104,9 @@ export class RoborockCard extends LitElement {
       this.modeStart.cancel();
       this.jobReadback.cancel();
       this.discardSelection();
+      this.stopDialogOpen = false;
+      this.announcedRoom = undefined;
+      this.runAnnouncement = "";
     }
     this._config = next;
   }
@@ -154,6 +160,16 @@ export class RoborockCard extends LitElement {
   /** Checks for 5 seconds that the job helper shows the written text (AC-118). */
   private readonly jobReadback = new JobReadback(this);
   private readonly roomsLoader = new RoomsLoader(this);
+  /** Follows the cleaning run: history, live events and the plan of the job helper (AC-67 to AC-87). */
+  private readonly runController = new RunController(this);
+  /** Active room as last seen once the history was read; `undefined` until then (no announcement at load). */
+  private announcedRoom: string | null | undefined;
+  /** Text of the polite live region of the job area (AC-87). */
+  private runAnnouncement = "";
+  /** The dialog after a stopped room run is open (AC-119). */
+  private stopDialogOpen = false;
+  /** The active room changed: the next update scrolls its row into view. */
+  private scrollActiveRow = false;
   /** Open state of the settings area; remembered per vacuum (AC-128 to AC-133). */
   private readonly settings = new SettingsDisclosure(this);
   private readonly idBase = `map-bar-${++cardCount}`;
@@ -269,7 +285,36 @@ export class RoborockCard extends LitElement {
     return active instanceof HTMLButtonElement && active.closest(".controls") ? active : null;
   }
 
+  /** The dialog element exists only while it is open; it is shown modally when it appears (AC-119). */
+  private stopDialog(): HTMLDialogElement | null {
+    return this.shadowRoot?.querySelector<HTMLDialogElement>("dialog.stop-dialog") ?? null;
+  }
+
+  /** Opens the freshly rendered dialog; the initial focus is "Zum Dock" (AC-119). */
+  private syncStopDialog(): void {
+    const dialog = this.stopDialog();
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    dialog.querySelector<HTMLElement>("[data-dialog-initial]")?.focus();
+  }
+
+  /** Keeps the active row of an internally scrolling list in view without scrolling the page. */
+  private keepActiveRowVisible(): void {
+    const list = this.shadowRoot?.querySelector<HTMLElement>(".job-list");
+    const row = list?.querySelector<HTMLElement>('.job-row[data-status="running"]');
+    if (!list || !row || list.scrollHeight <= list.clientHeight) return;
+    const bottom = row.offsetTop + row.offsetHeight;
+    if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+    else if (bottom > list.scrollTop + list.clientHeight)
+      list.scrollTop = bottom - list.clientHeight;
+  }
+
   protected override updated(): void {
+    this.syncStopDialog();
+    if (this.scrollActiveRow) {
+      this.scrollActiveRow = false;
+      this.keepActiveRowVisible();
+    }
     // An invalid default shows no option (no placeholder option: the options stay exactly the valid ones).
     const invalid = this.shadowRoot?.querySelector<HTMLSelectElement>(
       ".rooms-mode select[data-invalid]",
@@ -330,6 +375,39 @@ export class RoborockCard extends LitElement {
     if (config.job_helper !== undefined) {
       this.jobReadback.observe(hass?.states[config.job_helper]?.state);
     }
+    this.updateRun(hass, config, resolution);
+  }
+
+  /** Feeds the run controller and derives the announcement of the active room (AC-87). */
+  private updateRun(
+    hass: Hass | undefined,
+    config: RoborockCardConfig,
+    resolution: RoleResolution,
+  ): void {
+    const { roomsLoader, runController } = this;
+    runController.sync(hass, {
+      vacuum: config.entity,
+      current_room: resolution.roles.current_room,
+      status: resolution.roles.status,
+      error: resolution.roles.error,
+      selected_map: resolution.roles.selected_map,
+      job_helper: config.job_helper ?? null,
+      maps: roomsLoader.load.status === "loaded" ? (roomsLoader.load.maps ?? null) : null,
+    });
+    // A robot that moved on (start from the app) takes the question away.
+    if (this.vacuumState !== "idle") this.stopDialogOpen = false;
+    if (runController.history === "loading") {
+      this.announcedRoom = undefined;
+      return;
+    }
+    const current = runController.view.current;
+    if (this.announcedRoom !== undefined && current !== this.announcedRoom && current !== null) {
+      this.runAnnouncement = fill(translator(hass?.language)("job_active_announce"), {
+        room: current,
+      });
+      this.scrollActiveRow = true;
+    }
+    this.announcedRoom = current;
   }
 
   private modeInput(hass: Hass | undefined, config: RoborockCardConfig): DefaultModeInput {
@@ -537,21 +615,64 @@ export class RoborockCard extends LitElement {
     const { hass, _config: config, controls } = this;
     if (!hass || !config || !controls?.actions.some((a) => a.id === action && a.enabled)) return;
     this.modeStart.clearError("controls");
-    const launch = () =>
-      this.actionRunner.trigger(action, this.vacuumState, () =>
-        callVacuumAction(hass, config.entity, action),
-      );
     // Resuming a paused run never touches the cleaning mode (AC-116).
     const startsNewRun = action === "start" && ["docked", "idle"].includes(this.vacuumState ?? "");
     if (!startsNewRun) {
-      launch();
+      this.actionRunner.trigger(action, this.vacuumState, () =>
+        callVacuumAction(hass, config.entity, action),
+      );
     } else if (
-      this.modeStart.pending === null &&
-      this.actionRunner.pending === null &&
-      !this.jobWriting
+      this.vacuumState === "idle" &&
+      this.runController.view.phase === "aborted" &&
+      this.runController.view.has_plan
     ) {
-      this.startWithDefaultMode("controls", launch);
+      // The robot does not resume a stopped room run: ask first (AC-119).
+      if (this.idleForStart()) this.stopDialogOpen = true;
+      this.requestUpdate();
+    } else {
+      this.startWholeHome();
     }
+  };
+
+  /** No start waits for the mode, the job helper or an answer of the robot. */
+  private idleForStart(): boolean {
+    return (
+      this.modeStart.pending === null && this.actionRunner.pending === null && !this.jobWriting
+    );
+  }
+
+  /** Start with the default mode (AC-113, AC-116). */
+  private startWholeHome(): void {
+    const { hass, _config: config } = this;
+    if (!hass || !config || !this.idleForStart()) return;
+    this.startWithDefaultMode("controls", () =>
+      this.actionRunner.trigger("start", this.vacuumState, () =>
+        callVacuumAction(hass, config.entity, "start"),
+      ),
+    );
+  }
+
+  /** Closes the stop dialog without a command and hands the focus back to the Start button. */
+  private readonly onStopDialogDismiss = (): void => {
+    this.stopDialogOpen = false;
+    this.stopDialog()?.close();
+    this.shadowRoot?.querySelector<HTMLElement>(".controls button.primary")?.focus();
+    this.requestUpdate();
+  };
+
+  private readonly onStopDialogStartAll = (): void => {
+    this.onStopDialogDismiss();
+    this.modeStart.clearError("controls");
+    this.startWholeHome();
+  };
+
+  private readonly onStopDialogDock = (): void => {
+    const { hass, _config: config } = this;
+    this.onStopDialogDismiss();
+    if (!hass || !config) return;
+    this.actionRunner.trigger("return_home", this.vacuumState, () =>
+      callVacuumAction(hass, config.entity, "return_home"),
+    );
   };
 
   private readonly onMapSelect = (option: string): void => {
@@ -857,7 +978,41 @@ export class RoborockCard extends LitElement {
       this.onMapSelect,
     );
     const rooms = this.renderRoomArea(t);
-    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms })}</ha-card>`;
+    const job = renderRunList(
+      {
+        view: this.runController.view,
+        history: this.runController.history,
+        stale: this.runController.stale,
+        active: ["cleaning", "paused", "returning", "error"].includes(this.vacuumState ?? ""),
+        announcement: this.runAnnouncement,
+      },
+      t,
+    );
+    const banner = this.interruptionBanner(t);
+    const dialog = this.stopDialogOpen
+      ? renderStopDialog(t, {
+          onDismiss: this.onStopDialogDismiss,
+          onStartAll: this.onStopDialogStartAll,
+          onDock: this.onStopDialogDock,
+        })
+      : nothing;
+    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, job, banner })}</ha-card>${dialog}`;
+  }
+
+  /**
+   * The error banner: the sensor text, or the remembered text of the run after the sensor was
+   * cleared; "Interrupted" in front while the robot reports an error or a pause (AC-120).
+   */
+  private interruptionBanner(t: Translate): BannerContent {
+    const interrupted = this.vacuumState === "error" || this.vacuumState === "paused";
+    const remembered = this.runController.view.error;
+    const text =
+      this.viewModel?.error ?? (remembered === null ? null : textOf({ state: remembered }));
+    const known = text !== null;
+    return {
+      label: interrupted && (known || this.vacuumState === "error") ? t("error_interrupted") : null,
+      text,
+    };
   }
 }
 
