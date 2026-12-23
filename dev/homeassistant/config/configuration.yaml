@@ -40,6 +40,11 @@ input_text:
   robert_auftrag:
     name: Robert Auftrag
     max: 255
+  # Roborock-Karte (E2E v0.3.2, AC-158 bis AC-160): Quelle für den Template-Sensor
+  # "Robert Letztes Reinigungsende"; leer = Sensor nicht verfügbar.
+  robert_reinigungsende:
+    name: Robert Reinigungsende
+    max: 255
 input_number:
   robert_akku:
     name: Robert Akku
@@ -95,6 +100,12 @@ template:
       - name: "Robert Raum"
         unique_id: robert_current_room
         state: "{{ states('input_select.robert_raum_auswahl') }}"
+      # Endzeit-Rolle `last_clean_end` (E2E v0.3.2): gibt den Text des Helfers unverändert weiter, damit
+      # auch ungültige Werte testbar sind; ein leerer Helfer macht den Sensor nicht verfügbar.
+      - name: "Robert Letztes Reinigungsende"
+        unique_id: robert_last_clean_end
+        state: "{{ states('input_text.robert_reinigungsende') }}"
+        availability: "{{ states('input_text.robert_reinigungsende') | length > 0 }}"
   # Kartenwahl (E2E, AC-28, AC-29): Template-Select, der den Wert des input_select spiegelt und beim
   # Wählen setzt. Template-Entitäten hängen an keinem Gerät, daher gibt es für das Bild je Karte
   # (AC-31) keine E2E-Abdeckung; AC-31 ist über Komponententests abgedeckt.

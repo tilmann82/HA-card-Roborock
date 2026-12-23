@@ -8,6 +8,7 @@ import {
   type RunState,
   type RunView,
   reduce,
+  START_GRACE_SECONDS,
   selectRunView,
   type VacuumState,
 } from "./core/run-reducer";
@@ -204,7 +205,9 @@ export class RunController implements ReactiveController {
     if (key !== this.key) {
       this.restart(key, hass, sources);
     } else if (this.historyState === "loading") {
-      this.buffer.push(...this.changes(hass, sources));
+      const events = this.changes(hass, sources);
+      this.buffer.push(...events);
+      this.spendLaunch(events);
     } else {
       this.follow(hass, sources);
     }
@@ -224,6 +227,19 @@ export class RunController implements ReactiveController {
     this.feed(event);
     this.refreshView();
     this.commit();
+  }
+
+  /**
+   * Forgets the own launch once its job is done: a run began after it (`cleaning` seen live) or the start
+   * grace period is over. Otherwise a replay would bring the waiting state back (AC-145, AC-166).
+   */
+  private spendLaunch(events: readonly RunEvent[]): void {
+    const launch = this.ownLaunch;
+    if (launch === null) return;
+    const began = events.some(
+      (event) => event.type === "vacuum" && event.state === "cleaning" && event.at >= launch.at,
+    );
+    if (began || this.serverNow() >= launch.at + START_GRACE_SECONDS) this.ownLaunch = null;
   }
 
   hostConnected(): void {
@@ -310,6 +326,7 @@ export class RunController implements ReactiveController {
 
   private follow(hass: Hass, sources: RunSources): void {
     const events = this.changes(hass, sources);
+    this.spendLaunch(events);
     const plan = this.historyState === "ready" ? this.planEvent(hass, sources, true) : null;
     if (events.length === 0 && plan === null) return;
     for (const event of events) this.feed(event);
@@ -401,6 +418,7 @@ export class RunController implements ReactiveController {
 
   /** Feeds history, plan and the live events buffered meanwhile to a fresh reducer state. */
   private replay(rows: HistoryRows, sources: RunSources): void {
+    this.spendLaunch([]);
     const events: RunEvent[] = [...this.buffer];
     for (const role of ROLES) {
       const id = roleIds(sources)[role];
@@ -448,6 +466,7 @@ export class RunController implements ReactiveController {
   private fallBack(): void {
     const { latest } = this;
     this.historyState = "unavailable";
+    this.spendLaunch([]);
     this.buffer = [];
     this.resetMachine();
     if (latest) {

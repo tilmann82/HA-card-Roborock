@@ -32,6 +32,14 @@ bestimmt die Roborock-App; die Karte kann sie derzeit weder lesen noch setzen. W
 alle gewählten Räume. Gespeicherte Aufträge aus v0.3.0 bleiben gültig. Bekannte Grenzen: siehe
 „Bekannte Grenzen“ in der Kartendokumentation (`cards/roborock/README.md`).
 
+### Änderungen in v0.3.2
+
+Auftragsanzeige: Nach dem Start zeigt die Karte einen Wartehinweis, bis der Roboter loslegt, und am Ende
+die Pille „Lauf beendet“. Das Ergebnis des letzten Laufs bleibt bis zum nächsten Lauf sichtbar, auch nach
+dem Neuladen. Neu ist eine Endzeit-Zeile über die optionale Entität `entities.last_clean_end` (wird
+automatisch erkannt). Die Auftragsliste sortiert sich mit kurzer Animation um. Bekannte Grenzen: siehe
+„Bekannte Grenzen“ in der Kartendokumentation (`cards/roborock/README.md`).
+
 Details je Version: [cards/roborock/README.md](cards/roborock/README.md).
 
 ## Installation über HACS

@@ -393,3 +393,76 @@ describe("RunController.launch: kept across the history replay (ADR risk 4)", ()
     expect(controller.view.phase).toBe("running");
   });
 });
+
+describe("RunController.launch: the own launch is spent after the run start or the grace period (AC-145, AC-166)", () => {
+  function pendingHistory() {
+    let release!: (rows: History) => void;
+    let fail!: (reason: Error) => void;
+    const promise = new Promise<History>((resolve, reject) => {
+      release = resolve;
+      fail = reject;
+    });
+    return { promise, release, fail };
+  }
+
+  it("AC-145: a live run start after the launch is not replaced by the old launch when the history then fails", async () => {
+    const history = pendingHistory();
+    const { controller, hass, src } = await start({ history: history.promise });
+    launchNow(controller);
+    await pass(20);
+    const startedAt = Math.floor(Date.now() / 1000);
+    controller.sync(
+      withLive(hass, {
+        vacuum: ["cleaning", startedAt],
+        status: ["segment_cleaning", startedAt],
+      }),
+      src,
+    );
+
+    history.fail(new Error("no history"));
+    await flush();
+
+    expect(controller.view.phase).not.toBe("starting");
+  });
+
+  it("AC-145: a run that began and ended after the launch does not bring the waiting state back when the history then fails", async () => {
+    const history = pendingHistory();
+    const { controller, hass, src } = await start({ history: history.promise });
+    launchNow(controller);
+    await pass(20);
+    const startedAt = Math.floor(Date.now() / 1000);
+    controller.sync(withLive(hass, { vacuum: ["cleaning", startedAt] }), src);
+    await pass(10);
+    const endedAt = Math.floor(Date.now() / 1000);
+    controller.sync(withLive(hass, { vacuum: ["docked", endedAt] }), src);
+
+    history.fail(new Error("no history"));
+    await flush();
+
+    expect(controller.view.phase).not.toBe("starting");
+  });
+
+  it("AC-166: after the grace period the old launch is not fed again when the history then fails", async () => {
+    const history = pendingHistory();
+    const { controller } = await start({ history: history.promise });
+    launchNow(controller);
+    await pass(100);
+
+    history.fail(new Error("no history"));
+    await flush();
+
+    expect(controller.view.phase).not.toBe("starting");
+  });
+
+  it("AC-166: after the grace period the old launch is not fed again when the history is replayed", async () => {
+    const history = pendingHistory();
+    const { controller } = await start({ history: history.promise });
+    launchNow(controller);
+    await pass(100);
+
+    history.release(HISTORY_DONE);
+    await flush();
+
+    expect(controller.view.phase).not.toBe("starting");
+  });
+});

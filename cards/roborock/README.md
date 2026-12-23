@@ -24,7 +24,7 @@ entities: # optional: Rollen von Hand zuordnen
 - `entity` (Pflicht): die `vacuum.*`-Entität des Roborock-Geräts.
 - `name`: optionaler Titel.
 - `entities`: optionale Überschreibungen je Rolle (`status`, `battery`, `error`, `progress`, `current_room`,
-  `selected_map`, `map_image`, `cleaning_mode`, `mop_mode`, `mop_intensity`, `dock_error`, `dnd`). Ohne Angabe
+  `selected_map`, `map_image`, `cleaning_mode`, `mop_mode`, `mop_intensity`, `dock_error`, `dnd`, `last_clean_end`). Ohne Angabe
   ordnet die Karte die Entitäten des Geräts automatisch zu (Hilfetext „automatisch“ im Editor).
 - `cleaning_mode_helper`: optionale `input_select.*`-Entität mit dem Standard-Reinigungsmodus (siehe v0.3).
 - `job_helper`: optionale `input_text.*`-Entität als Auftrags-Speicher (siehe v0.3).
@@ -44,6 +44,18 @@ Zusätzlich zu v0.2: **Raumreinigung**.
 - Standardmodus über den Helfer `cleaning_mode_helper`: Die Karte liest und setzt ihn.
 - Geräteübergreifendes Teilen des Plans über den Helfer `job_helper`: Der Plan liegt als Text im Helfer,
   sodass jedes Gerät denselben Auftrag zeigt.
+- Seit v0.3.2: Das Ergebnis des letzten Laufs bleibt bis zum nächsten Lauf sichtbar, auch nach dem Neuladen
+  der Seite (mit Plan im Helfer).
+- Seit v0.3.2: Eine Endzeit-Zeile zeigt, wann der letzte Lauf endete. Sie nutzt die neue optionale Entität
+  `entities.last_clean_end` (Zeitstempel-Sensor „Letztes Reinigungsende“). Die Karte erkennt sie automatisch;
+  bei Bedarf lässt sie sich von Hand zuordnen:
+
+```yaml
+type: custom:roborock-card
+entity: vacuum.robert
+entities:
+  last_clean_end: sensor.robert_last_clean_end
+```
 
 ### Helfer einrichten
 
@@ -77,9 +89,19 @@ job_helper: input_text.roborock_auftrag
 - Home Assistant liefert kein Endesignal: Ein Abbruch im letzten Raum kann wie ein reguläres Ende aussehen.
 - Das Gerät springt am Laufende immer auf `vac_and_mop` zurück; die Karte setzt den Standardmodus vor
   jedem Start.
-- Eine nach Laufende neu geladene Karte zeigt den abgeschlossenen Lauf nicht mehr.
 - Ein Start, während der Verlauf noch lädt (direkt nach dem Öffnen), startet nach einem gestoppten
   Raumlauf ohne Dialog als Ganzreinigung.
+
+Grenzen ab v0.3.2:
+
+- Läuft die Uhr des Browsers 15–80 s vor, läuft die Vorwert-Frist (85 s) live zu früh ab. Auch ein Neuladen
+  der Seite heilt das nicht (ADR 0006, Risiko 2).
+- Der Wartezustand geht beim Neuladen der Seite innerhalb der 90-s-Startfrist verloren. Ein anderes Gerät
+  sieht den Wechsel dann erst mit Laufbeginn.
+- Ohne Auftrags-Helfer (`job_helper`) bzw. ohne Plan gibt es keine Raumliste, und nach dem Neuladen zeigt
+  die Karte keine Ergebnisanzeige.
+- Die Sortierung der Auftragsliste zeigt keine Reihenfolge des Roboters; er folgt der Reihenfolge der App.
+- Die Frist von 85 s und die Startfrist von 90 s sind Schätzungen und werden am Gerät bestätigt.
 
 ## Funktionsumfang v0.2
 
