@@ -8,6 +8,7 @@ import {
   type ModePicker,
   resolveDefaultMode,
 } from "./core/default-mode";
+import { endTimeOf, formatEndTime } from "./core/end-time";
 import { parseFeatures } from "./core/features";
 import { checkJobLength, encodeJob, type Job } from "./core/job-codec";
 import {
@@ -218,6 +219,7 @@ export class RoborockCard extends LitElement {
   private modeChangeRun = 0;
   private vacuumState: string | null = null;
   private focusedControlBeforeUpdate: HTMLButtonElement | null = null;
+  private rowTopsBeforeUpdate: Map<string, number> | null = null;
 
   private resolution(hass: Hass, config: RoborockCardConfig): RoleResolution {
     const cache = this.resolutionCache;
@@ -277,6 +279,7 @@ export class RoborockCard extends LitElement {
       ...statusEntityIds(resolution, config.entity),
       ...mapEntityIds(resolution),
       ...modeIds.filter((id): id is string => id !== null),
+      ...[this.endSensorId(next, config)].filter((id): id is string => id !== null),
       ...(config.job_helper === undefined ? [] : [config.job_helper]),
     ];
     return ids.some((id) => previous.states[id] !== next.states[id]);
@@ -318,6 +321,10 @@ export class RoborockCard extends LitElement {
       this.scrollActiveRow = false;
       this.keepActiveRowVisible();
     }
+    if (this.rowTopsBeforeUpdate !== null) {
+      this.animateRows(this.rowTopsBeforeUpdate);
+      this.rowTopsBeforeUpdate = null;
+    }
     // An invalid default shows no option (no placeholder option: the options stay exactly the valid ones).
     const invalid = this.shadowRoot?.querySelector<HTMLSelectElement>(
       ".rooms-mode select[data-invalid]",
@@ -339,6 +346,7 @@ export class RoborockCard extends LitElement {
 
   protected override willUpdate(): void {
     this.focusedControlBeforeUpdate = this.focusedControl();
+    this.rowTopsBeforeUpdate = this.rowTops();
     const config = this._config;
     if (!config) return;
     const hass = this.hass;
@@ -970,6 +978,7 @@ export class RoborockCard extends LitElement {
         stale: this.runController.stale,
         active: ["cleaning", "paused", "returning", "error"].includes(this.vacuumState ?? ""),
         announcement: this.runAnnouncement,
+        end_text: this.endText(),
       },
       t,
     );
@@ -982,6 +991,53 @@ export class RoborockCard extends LitElement {
         })
       : nothing;
     return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, job, banner })}</ha-card>${dialog}`;
+  }
+
+  /** The end sensor role; an override without registry entry resolves to null (no line, no error). */
+  private endSensorId(hass: Hass, config: RoborockCardConfig): string | null {
+    return this.resolution(hass, config).roles.last_clean_end;
+  }
+
+  /** The end time line of a finished run, or null without a valid sensor value (AC-158 to AC-161). */
+  private endText(): string | null {
+    const { hass, _config: config } = this;
+    const { phase, started_at } = this.runController.view;
+    if (!hass || !config || !["completed", "aborted", "ended"].includes(phase)) return null;
+    const sensor = this.endSensorId(hass, config);
+    const end = endTimeOf(sensor === null ? undefined : hass.states[sensor]?.state, started_at);
+    if (end === null || !hass.locale) return null;
+    return formatEndTime(end, {
+      locale: hass.locale,
+      serverTimeZone: hass.config?.time_zone,
+      now: Date.now() / 1000,
+    });
+  }
+
+  /** Remembers the row positions before a render for the reorder animation (AC-152). */
+  private rowTops(): Map<string, number> {
+    const list = this.shadowRoot?.querySelector<HTMLElement>(".job-list");
+    // A hidden list (smallest sizes) has no layout: nothing to measure.
+    if (!list || list.getClientRects().length === 0) return new Map();
+    const rows = list.querySelectorAll<HTMLElement>(".job-row[data-key]");
+    return new Map(
+      [...rows].map((row) => [row.dataset.key ?? "", row.getBoundingClientRect().top]),
+    );
+  }
+
+  /** FLIP: moves rows from their old to their new place, only without a reduced-motion preference. */
+  private animateRows(before: Map<string, number>): void {
+    if (typeof window.matchMedia !== "function") return;
+    if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+    const rows = this.shadowRoot?.querySelectorAll<HTMLElement>(".job-row[data-key]") ?? [];
+    for (const row of rows) {
+      const old = before.get(row.dataset.key ?? "");
+      const delta = old === undefined ? 0 : old - row.getBoundingClientRect().top;
+      if (Math.abs(delta) < 1 || typeof row.animate !== "function") continue;
+      row.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }], {
+        duration: 200,
+        easing: "ease-out",
+      });
+    }
   }
 
   /**

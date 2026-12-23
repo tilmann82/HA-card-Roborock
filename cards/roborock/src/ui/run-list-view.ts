@@ -11,6 +11,7 @@ import {
   circleIcon,
   clockIcon,
   crossIcon,
+  flagIcon,
   infoIcon,
 } from "./icons";
 
@@ -25,6 +26,8 @@ export interface RunListState {
   active: boolean;
   /** Text of the polite live region; changes only when the active room changes (AC-87). */
   announcement: string;
+  /** "Beendet am 15.01. um 08:05" for a finished run with a valid end time, else null (AC-158 to AC-160). */
+  end_text: string | null;
 }
 
 const STATUS_TEXT: Record<RowStatus, TextKey> = {
@@ -42,7 +45,7 @@ const STATUS_ICON: Record<RowStatus, () => TemplateResult> = {
 function row(item: RoomRow, t: Translate) {
   const status = t(STATUS_TEXT[item.status]);
   const label = fill(t("job_item_label"), { room: item.name, status });
-  return html`<li class="job-row" data-status=${item.status} aria-label=${label}>
+  return html`<li class="job-row" data-key=${item.segment_id ?? item.name} data-status=${item.status} aria-label=${label}>
     <span class="job-row-icon" aria-hidden="true">${STATUS_ICON[item.status]()}</span>
     <span class="job-row-name">${item.name}</span>
     <span class="job-row-word">${status}</span>
@@ -65,9 +68,12 @@ function summary(state: RunListState, t: Translate) {
     view.current === null &&
     !view.has_plan &&
     view.passing === null &&
-    view.notice !== "plan_unknown";
+    view.notice !== "plan_unknown" &&
+    !view.waiting;
   if (empty) return nothing;
   return html`<div class="job-summary">
+    ${state.end_text === null ? nothing : html`<p class="job-end">${state.end_text}</p>`}
+    ${view.waiting ? hint(clockIcon(), t("job_starting")) : nothing}
     ${view.current === null ? nothing : html`<p class="job-active">${circleDotIcon()}<span class="job-active-name">${view.current}</span></p>`}
     ${
       view.has_plan
@@ -86,6 +92,7 @@ function pills(state: RunListState, t: Translate) {
   const { phase } = state.view;
   return html`${phase === "completed" ? pill("done", checkIcon(), t("job_done_label")) : nothing}
     ${phase === "aborted" ? pill("aborted", crossIcon(), t("job_aborted_label")) : nothing}
+    ${phase === "ended" ? pill("ended", flagIcon(), t("job_ended_label")) : nothing}
     ${state.stale ? pill("stale", clockIcon(), t("job_stale")) : nothing}`;
 }
 

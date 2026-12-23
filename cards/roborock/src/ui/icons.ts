@@ -76,6 +76,9 @@ export const crossIcon = () => strokeIcon(svg`<path d="M6 6l12 12M18 6L6 18" />`
 export const clockIcon = () =>
   strokeIcon(svg`<circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />`);
 
+/** Flag: a run that ended without a known plan. */
+export const flagIcon = () => strokeIcon(svg`<path d="M6 21V4M6 5h12l-2.5 4 2.5 4H6" />`);
+
 /** Arrow: the robot only passes through a room. */
 export const arrowIcon = () => strokeIcon(svg`<path d="M5 12h14M13 6l6 6-6 6" />`);
 

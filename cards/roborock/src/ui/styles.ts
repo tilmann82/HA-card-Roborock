@@ -1217,16 +1217,27 @@ export const statusViewStyles = css`
   }
 
   .job-progress,
-  .job-hint {
+  .job-hint,
+  .job-end {
     color: var(--rc-job-muted);
     font-size: 15px;
     font-variant-numeric: tabular-nums;
+  }
+
+  .job-end {
+    overflow-wrap: break-word;
+  }
+
+  .job-pill[data-kind="ended"] .icon {
+    color: var(--rc-job-muted);
   }
 
   .job-hint {
     display: flex;
     align-items: center;
     gap: 8px;
+    /* As tall as the active-room line that replaces it: no jump on the first room report. */
+    min-block-size: 20px;
   }
 
   .job-hint .icon {
@@ -1733,6 +1744,10 @@ export const statusViewStyles = css`
   }
 
   @media (prefers-contrast: more) {
+    .job {
+      --rc-job-muted: var(--primary-text-color, #1c1c1e);
+    }
+
     ha-card {
       border: 1px solid var(--primary-text-color, #1c1c1e);
     }
@@ -1975,7 +1990,14 @@ export const statusViewStyles = css`
 
     .job-row[data-status] .icon,
     .job-active .icon,
-    .job-pill .icon {
+    .job-hint .icon,
+    .job-pill .icon,
+    .job-pill[data-kind="ended"] .icon {
+      color: CanvasText;
+    }
+
+    .job-hint,
+    .job-end {
       color: CanvasText;
     }
 
