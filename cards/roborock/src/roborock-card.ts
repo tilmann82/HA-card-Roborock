@@ -113,6 +113,12 @@ export class RoborockCard extends LitElement {
     this._config = next;
   }
 
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    // A call that was running no longer locks the Start button after re-attach.
+    this.controlStartCalling = false;
+  }
+
   /** The panel of the settings area, if the room area is rendered (host of the disclosure). */
   settingsPanel(): HTMLElement | null {
     return this.shadowRoot?.querySelector<HTMLElement>(".rooms-settings-panel") ?? null;
@@ -492,7 +498,7 @@ export class RoborockCard extends LitElement {
       this.modeStart.pending !== null ||
       this.jobWriting ||
       this.starting ||
-      (this.controlStartCalling && this.actionRunner.pending !== null)
+      this.controlStartCalling
     );
   }
 
