@@ -14,13 +14,23 @@ Stop, Zum Dock).
 
 ## Funktionsumfang
 
-- **v0.3:** Raumreinigung: Räume wählen, Reihenfolge per Tasten und Drag & Drop, Wiederholungen,
-  Standardmodus- und Auftrags-Helfer (Plan geräteübergreifend teilen), Auftragsliste mit Zuständen,
-  Stopp-Dialog, zusammenklappbarer Einstellungsbereich.
+- **v0.3:** Raumreinigung: Räume wählen (die Reihenfolge bestimmt die Roborock-App), Wiederholungen für
+  alle gewählten Räume, Standardmodus- und Auftrags-Helfer (Plan geräteübergreifend teilen),
+  Auftragsliste mit Zuständen (enthalten / läuft / erledigt), Stopp-Dialog, zusammenklappbarer
+  Einstellungsbereich.
+
 - **v0.2:** Kartenbild des Roboters mit Lade-, Leer- und Fehlerzustand, Kartenwahl bei mehreren Karten
   (während der Reinigung gesperrt), Anzeige des aktuellen Raums.
 - **v0.1:** Status mit Akku, Reinigungsfortschritt und Roboterfehler; Steuerung mit Start/Fortsetzen,
   Pause, Stop und Zum Dock; Layout nach Kartenbreite, Hell/Dunkel über HA-Themes.
+
+### Änderungen in v0.3.1
+
+Räume ohne Reihenfolge: Die Karte lässt keine Reihenfolge mehr festlegen (kein Drag & Drop, keine
+Tasten) und zeigt in der Auftragsliste je Raum nur noch enthalten, läuft oder erledigt. Die Reihenfolge
+bestimmt die Roborock-App; die Karte kann sie derzeit weder lesen noch setzen. Wiederholungen gelten für
+alle gewählten Räume. Gespeicherte Aufträge aus v0.3.0 bleiben gültig. Bekannte Grenzen: siehe
+„Bekannte Grenzen“ in der Kartendokumentation (`cards/roborock/README.md`).
 
 Details je Version: [cards/roborock/README.md](cards/roborock/README.md).
 

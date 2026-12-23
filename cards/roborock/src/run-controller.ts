@@ -112,7 +112,7 @@ interface Latest {
 }
 
 /**
- * Follows the cleaning run of one vacuum for the card (ADR 0006, decision 3, F-4, F-7, F-9): reads the
+ * Follows the cleaning run of one vacuum for the card (ADR 0006, decision 3, N-2, F-7, F-9): reads the
  * history once per vacuum, feeds the pure run reducer with history and live events (HA server clock),
  * and adopts the plan of the job helper. The view changes only with `hass` updates; there is no timer.
  *

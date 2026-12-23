@@ -35,9 +35,8 @@ Der visuelle Editor bietet dieselben Felder; die Überschreibungen liegen im Auf
 
 Zusätzlich zu v0.2: **Raumreinigung**.
 
-- Räume wählen und die Reihenfolge festlegen, per Tasten (nach oben/unten) oder per Drag & Drop mit
-  Einfügemarke. Pro Raum lassen sich Wiederholungen einstellen.
-- Auftragsliste mit Zuständen je Raum (offen / läuft / erledigt) und Gesamtstatus „Abgeschlossen“ oder
+- Räume wählen (ohne Reihenfolge festzulegen). Wiederholungen gelten für alle gewählten Räume.
+- Auftragsliste mit Zuständen je Raum (enthalten / läuft / erledigt) und Gesamtstatus „Abgeschlossen“ oder
   „Abgebrochen“.
 - Stopp-Dialog: Er erscheint nicht vor dem Abbruch, sondern wenn nach einem gestoppten Raumlauf (Zustand
   `idle`, Plan vorhanden) „Start“ gedrückt wird. Auswahl: „Ganze Reinigung starten“ oder „Zum Dock“.
@@ -68,8 +67,14 @@ job_helper: input_text.roborock_auftrag
 
 - Den Fortschritt je Raum rekonstruiert die Karte aus dem Verlauf (History) und Live-Ereignissen. Dabei kann
   ein Zeitversatz entstehen, etwa bei Lücken im Update-Strom; Zustände erscheinen dann etwas verzögert.
-- Lässt sich die Reihenfolge aus dem Verlauf nicht ermitteln, fällt die Karte auf „Reihenfolge nicht
-  bekannt“ zurück und zeigt die Räume ohne Reihenfolge.
+- Die Reihenfolge der Räume bestimmt die Roborock-App (Ablauf in der App, gilt für die Reinigung per
+  Karte). Die Karte kann sie derzeit weder lesen noch setzen und zeigt die Räume ohne Reihenfolge.
+- Der Raum-Sensor ist eine Stichprobe: Bei sehr kurzen Aufenthalten kann die Erkennung „besucht“ fehlen.
+  Sehr kurz gemeldete Räume können dann fehlen, und der Lauf kann als „Abgebrochen“ erscheinen.
+- Durchfahrten können Räume des Plans vorzeitig als besucht markieren.
+- „x von n erledigt“ kann kurz um eins zurückgehen: Meldet das Gerät einen bereits erledigten Raum erneut,
+  steht er wieder auf „läuft“.
+- Home Assistant liefert kein Endesignal: Ein Abbruch im letzten Raum kann wie ein reguläres Ende aussehen.
 - Das Gerät springt am Laufende immer auf `vac_and_mop` zurück; die Karte setzt den Standardmodus vor
   jedem Start.
 - Eine nach Laufende neu geladene Karte zeigt den abgeschlossenen Lauf nicht mehr.

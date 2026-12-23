@@ -100,6 +100,12 @@ Auslieferung in fünf Releases; v0.1 ist das MVP.
   gespeicherte Ablauf-Reihenfolge liefert (Antwort im Debug-Log der Integration, Vergleich nach zwei
   verschiedenen App-Reihenfolgen) und ob ein Setzbefehl existiert. Das Ergebnis entscheidet, ob eine
   spätere Version die Reihenfolge wieder anzeigt (nur lesend) oder setzt; bis dahin gilt AC-144.
+  Hinweis: `get_clean_sequence` über `vacuum.send_command` ist kein Rückkanal (die Antwort erreicht den
+  Aufrufer nicht); für das Lesen ist ein neuer Weg aus der Integration nötig.
+- **Backlog, Aufräumarbeit:** wirkungslosen Zeitversatz-Code im RunController entfernen (`skew`, `minAge`,
+  `minLiveAge`, `serverNow`, `lastSyncAt`, `gapUntil`, `MAX_SYNC_GAP_SECONDS`, `GAP_GRACE_SECONDS`); braucht
+  einen ADR-Nachtrag zu N-4.
+- **Issue-Kandidat:** Ohne Plan zeigt eine Meldung „Raum null/unavailable“ alle Zeilen als „erledigt“ (AC-83).
 - **v0.4 Reinigungseinstellungen:** Reinigungsmodus, Saugstärke (Optionen aus dem Gerät gelesen),
   Wisch-Modus, Wisch-Intensität; zuerst global, danach je Raum (abhängig von Spike-Gate G-2). Der
   Reinigungsmodus gilt am Gerät nur für einen Lauf; in v0.4 wählt der Nutzer daher den „Modus für den

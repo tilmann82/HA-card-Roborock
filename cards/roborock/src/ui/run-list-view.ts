@@ -61,6 +61,7 @@ function hints(state: RunListState, t: Translate) {
 
 function summary(state: RunListState, t: Translate) {
   const { view } = state;
+  // Nothing to summarise: no active room, no plan, no passing hint and no notice or history hint.
   const empty =
     view.current === null &&
     !view.has_plan &&

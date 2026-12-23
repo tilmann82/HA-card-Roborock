@@ -473,7 +473,7 @@ describe("fallback without a plan (AC-77, AC-78, AC-80, AC-141)", () => {
     expect(v.current).toBe("Kitchen");
   });
 
-  it("AC-77: the room reported before the start is the first row and running", () => {
+  it("AC-77: the room reported before the start is the first row and done", () => {
     const v = view([
       vac(T - 300, "docked"),
       room(T - 50, "Kitchen"),

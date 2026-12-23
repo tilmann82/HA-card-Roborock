@@ -342,7 +342,7 @@ async function runPlan(ha: Ha, segments: string, room: string): Promise<void> {
   await selectOption(ha, ROOM_SOURCE, room);
 }
 
-test("AC-68 job list: a running plan shows all rooms in order and the room the robot is in as running", async ({
+test("AC-68 job list: a running plan shows all rooms in room list order and the room the robot is in as running", async ({
   ha,
   haPage,
   openView,
@@ -356,6 +356,58 @@ test("AC-68 job list: a running plan shows all rooms in order and the room the r
   await expect(card.locator(".job-row .job-row-name")).toHaveText(["Küche", "Wohnzimmer"]);
   await expect(card.locator('.job-row[data-status="running"] .job-row-name')).toHaveText("Küche");
   await expect(card.locator(".job-progress")).toContainText("0 von 2");
+});
+
+test("AC-143 legacy job: a v0.3.0 job with descending ids shows the same rows in room list order", async ({
+  ha,
+  haPage,
+  openView,
+  cardConfig,
+}) => {
+  const card = await open(haPage, openView, cardConfig.element);
+
+  await runPlan(ha, "17,16", "Küche");
+
+  await expect(card.locator(".job-row .job-row-name")).toHaveText(["Küche", "Wohnzimmer"]);
+  await expect(card.locator('.job-row[data-status="running"] .job-row-name')).toHaveText("Küche");
+  await expect(card.locator(".job-progress")).toContainText("0 von 2");
+  await expect(card.locator('.job-pill[data-kind="unknown"], .job-hint')).toHaveCount(0);
+});
+
+test("AC-84 job list: the plan is an unordered list whose rows carry the room and a status word", async ({
+  ha,
+  haPage,
+  openView,
+  cardConfig,
+}) => {
+  const card = await open(haPage, openView, cardConfig.element);
+
+  await runPlan(ha, "16,17", "Küche");
+
+  await expect(card.locator("ul.job-list .job-row")).toHaveCount(2);
+  await expect(card.locator("ol")).toHaveCount(0);
+  await expect(card.locator(".job-row").first()).toHaveAttribute("aria-label", /^Küche, \S+/);
+  await expect(card.locator(".job-row .job-row-word").first()).not.toHaveText("");
+});
+
+test("AC-144 no order: neither chips nor job rows show numbers, order controls or a next room", async ({
+  ha,
+  haPage,
+  openView,
+  cardConfig,
+}) => {
+  const card = await open(haPage, openView, cardConfig.element);
+  await chip(card, "Wohnzimmer").click();
+  await chip(card, "Küche").click();
+  await expect(card.getByText(/Reihenfolge|Nächster/)).toHaveCount(0);
+  await expect(card.getByRole("button", { name: /nach vorn|nach hinten/i })).toHaveCount(0);
+  await expect(card.locator(".room-chip").filter({ hasText: /\d/ })).toHaveCount(0);
+
+  await runPlan(ha, "16,17", "Küche");
+
+  await expect(card.locator(".job-row")).toHaveCount(2);
+  await expect(card.getByText(/Reihenfolge|Nächster/)).toHaveCount(0);
+  await expect(card.locator(".job-row").filter({ hasText: /\d/ })).toHaveCount(0);
 });
 
 test("AC-70 room change: when the robot moves to the next room the first one is done and the next runs", async ({

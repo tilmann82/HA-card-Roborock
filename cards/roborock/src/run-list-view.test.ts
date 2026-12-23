@@ -42,9 +42,9 @@ import { byRole, deepText, filledAlerts, mountCard, queryAllDeep, settle } from 
  *   Without a plan (fallback) the item label is the same.
  * - Summary (outside the list, so that a very small card can hide the list only, AC-85): "x von n
  *   erledigt" and the active room (no "next room", AC-144).
- *   Labels: "Abgeschlossen" (AC-71), "Abgebrochen" (AC-76), hint "abweichend von der Reihenfolge"
- *   (AC-73), "unterwegs: <Raum>" (AC-74), "Reihenfolge nicht bekannt" (AC-77), the hint that done
- *   rooms cannot be determined (AC-80, /nicht ermittelt/), "nicht aktuell" for stale data (AC-83).
+ *   Labels: "Abgeschlossen" (AC-71), "Abgebrochen" (AC-76), "unterwegs: <Raum>" (AC-74), the hint
+ *   that the plan is unknown (AC-77, v0.3.1: no order, no "abweichend"), the hint that done rooms
+ *   cannot be determined (AC-80, /nicht ermittelt/), "nicht aktuell" for stale data (AC-83).
  * - Loading: the region carries aria-busy="true" while the history loads and a run is active (AC-82).
  * - Announcements (AC-87): one polite live region inside the job area (aria-live="polite" or
  *   role="status") that changes its text only when the active room changes.

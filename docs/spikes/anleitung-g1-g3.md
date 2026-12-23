@@ -210,7 +210,7 @@ Dann:
    ```
    Erwartet: Fehler oder unveränderter Wert? Notiere die Fehlermeldung wörtlich.
 3. Kann der **Benutzer ohne Adminrechte** den Wert schreiben (Karte bzw. Konsole mit
-   `callService("input_text", "set_value", { value: "x" }, { entity_id: "input_text.robert_auftrag" })`)?
+   `document.querySelector("home-assistant").hass.callService("input_text", "set_value", { value: "x" }, { entity_id: "input_text.robert_auftrag" })`)?
 
 Den Helfer kannst du danach behalten; die Karte nutzt ihn später.
 
