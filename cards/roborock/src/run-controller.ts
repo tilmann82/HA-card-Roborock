@@ -28,7 +28,12 @@ export interface RunSources {
   selected_map: string | null;
   job_helper: string | null;
   maps: readonly RoomMap[] | null;
+  /** True while `maps` is still being loaded (not after an error or timeout). */
+  maps_loading?: boolean;
 }
+
+/** Most live events kept for a repeated replay while the maps load. */
+const MAX_WAIT_EVENTS = 500;
 
 type Role = "vacuum" | "room" | "status" | "error";
 type HistoryState = "loading" | "ready" | "unavailable";
@@ -155,6 +160,11 @@ export class RunController implements ReactiveController {
   private seen: Partial<Record<Role, string>> = {};
   /** Live events that arrived while the history loads. */
   private buffer: RunEvent[] = [];
+  /**
+   * History rows of a replay made while the maps were not loaded yet (get_maps is slower than the
+   * history): without rooms the plan cannot be built, so the replay is repeated once the maps arrive.
+   */
+  private rowsAwaitingMaps: HistoryRows | null = null;
   private lastAt = Number.NEGATIVE_INFINITY;
   private planSignature: string | null = null;
   private helperText: string | null = null;
@@ -259,6 +269,7 @@ export class RunController implements ReactiveController {
     this.historyState = "loading";
     this.seen = {};
     this.buffer = [];
+    this.rowsAwaitingMaps = null;
     this.ownLaunch = null;
     this.planSignature = null;
     this.helperText = null;
@@ -327,11 +338,34 @@ export class RunController implements ReactiveController {
   private follow(hass: Hass, sources: RunSources): void {
     const events = this.changes(hass, sources);
     this.spendLaunch(events);
+    if (this.rowsAwaitingMaps) {
+      if (sources.maps !== null) {
+        // The maps arrived: rebuild from the history and every live event since (the reducer is reset).
+        const rows = this.rowsAwaitingMaps;
+        this.rowsAwaitingMaps = null;
+        this.buffer.push(...events);
+        this.replay(rows, sources);
+        this.buffer = [];
+        return;
+      }
+      this.keepWaitingForMaps(events, sources);
+    }
     const plan = this.historyState === "ready" ? this.planEvent(hass, sources, true) : null;
     if (events.length === 0 && plan === null) return;
     for (const event of events) this.feed(event);
     if (plan) this.feed(plan);
     this.refreshView();
+  }
+
+  /**
+   * While the maps load, live events also go into a copy for the later replay (the reducer gets them
+   * as usual). The copy is dropped when the maps stop loading (error, timeout) or it grows too large.
+   */
+  private keepWaitingForMaps(events: readonly RunEvent[], sources: RunSources): void {
+    this.buffer.push(...events);
+    if (sources.maps_loading === true && this.buffer.length <= MAX_WAIT_EVENTS) return;
+    this.rowsAwaitingMaps = null;
+    this.buffer = [];
   }
 
   /** Plan event when helper text, selected map or rooms differ from the last one given to the reducer. */
@@ -372,6 +406,7 @@ export class RunController implements ReactiveController {
   private async load(generation: number, hass: Hass, sources: RunSources): Promise<void> {
     const ids = Object.values(roleIds(sources));
     let start = this.windowStart(hass, sources);
+    let lastRows: HistoryRows = {};
     for (let widened = false; ; widened = true) {
       let rows: HistoryRows;
       try {
@@ -385,12 +420,17 @@ export class RunController implements ReactiveController {
         this.fallBack();
         return;
       }
-      this.replay(rows, sources);
+      lastRows = rows;
+      if (this.latest === null) return;
+      this.replay(rows, this.latest.sources);
       if (widened || !this.runMissing()) break;
       start -= WIDEN_SECONDS;
     }
     this.historyState = "ready";
     this.buffer = [];
+    const current = this.latest?.sources;
+    const waits = current?.job_helper != null && current.maps === null && current.maps_loading;
+    this.rowsAwaitingMaps = waits ? lastRows : null;
     this.commit();
   }
 

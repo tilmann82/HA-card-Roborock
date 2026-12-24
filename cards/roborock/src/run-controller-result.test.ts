@@ -58,6 +58,9 @@ async function flush(): Promise<void> {
 
 const DAY = 86_400;
 
+/** The card opened while get_maps is still running. */
+const LOADING = { maps: null, maps_loading: true };
+
 function windowed(history: History): (message: Record<string, unknown>) => Promise<unknown> {
   return async (message) => {
     const start = Date.parse(String(message.start_time)) / 1000;
@@ -135,6 +138,26 @@ const LIVE_FOREIGN: Live = {
   room: ["Bathroom", T + 1100],
   status: ["charging", T + 1331],
 };
+
+/**
+ * `count` live vacuum changes, one per sync, dated just after the history. The first one is dated inside
+ * the replayed run: a replay sorts it there, so the run ends as completed; the live view is `running`.
+ */
+function floodVacuum(
+  controller: RunController,
+  hass: RunHass,
+  src: ReturnType<typeof sourcesOf>,
+  count: number,
+): RunHass {
+  let current = hass;
+  for (let i = 0; i < count; i += 1) {
+    const state = i % 2 === 0 ? "cleaning" : "returning";
+    const at = i === 0 ? T + 100 : T + DAY + i;
+    current = withLive(current, { vacuum: [state, at] });
+    controller.sync(current, src);
+  }
+  return current;
+}
 
 describe("RunController: window from the plan start (AC-67, AC-155)", () => {
   it("AC-67: the window starts 60 s before the plan time of a finished run, however long ago", async () => {
@@ -219,6 +242,136 @@ describe("RunController: result of a finished run after reloading (AC-155, AC-71
     );
 
     expect(controller.view.phase).toBe("completed");
+  });
+
+  it("AC-155: maps that load after the replay (get_maps is slower than the history) still give the result", async () => {
+    const { controller, hass, src } = await start({ now: NEXT_DAY, sources: LOADING });
+
+    controller.sync(hass, { ...src, maps: MAPS, maps_loading: false });
+
+    expect([controller.view.phase, rowsOf(controller)]).toEqual([
+      "completed",
+      ["Kitchen:done", "Hallway:done", "Dining room:done"],
+    ]);
+  });
+
+  it("AC-155: maps that never arrive do not hold back a live run", async () => {
+    const { controller, hass, src } = await start({ now: NEXT_DAY, sources: LOADING });
+
+    controller.sync(withLive(hass, { vacuum: ["cleaning", NEXT_DAY + 5] }), src);
+
+    expect(controller.view.phase).toBe("running");
+  });
+
+  it("AC-155: live events while the maps load arrive once, in order, after the maps came", async () => {
+    const { controller, hass, src } = await start({ now: NEXT_DAY, sources: LOADING });
+    const running = withLive(hass, { vacuum: ["cleaning", NEXT_DAY + 5] });
+    controller.sync(running, src);
+    const before = controller.view;
+
+    controller.sync(running, { ...src, maps: MAPS, maps_loading: false });
+
+    expect([controller.view.phase, controller.view.started_at]).toEqual([
+      "running",
+      before.started_at,
+    ]);
+  });
+
+  it("AC-155: 300 live events while the maps load are all kept, so the replay still happens", async () => {
+    const { controller, hass, src } = await start({ now: NEXT_DAY, sources: LOADING });
+    const last = floodVacuum(controller, hass, src, 300);
+
+    const live = controller.view.phase;
+    controller.sync(last, { ...src, maps: MAPS, maps_loading: false });
+
+    expect([live, controller.view.phase]).toEqual(["running", "completed"]);
+  });
+
+  it("AC-155: more than 500 live events while the maps load give up the replay, the live view stays", async () => {
+    const { controller, hass, src } = await start({ now: NEXT_DAY, sources: LOADING });
+    const last = floodVacuum(controller, hass, src, 501);
+    const live = controller.view.phase;
+
+    controller.sync(last, { ...src, maps: MAPS, maps_loading: false });
+
+    expect([live, controller.view.phase, rowsOf(controller)]).toEqual(["running", "running", []]);
+  });
+
+  it("AC-155: an own launch while the maps load stays after the replay", async () => {
+    const { controller, hass, src } = await start({ now: NEXT_DAY, sources: LOADING });
+    controller.launch(null, []);
+
+    controller.sync(hass, { ...src, maps: MAPS, maps_loading: false });
+
+    expect(controller.view.waiting).toBe(true);
+  });
+
+  it("AC-155: disconnecting while the maps load clears the state", async () => {
+    const { controller, hass, src } = await start({ now: NEXT_DAY, sources: LOADING });
+
+    controller.hostDisconnected();
+    controller.hostConnected();
+    controller.sync(hass, { ...src, maps: MAPS, maps_loading: false });
+    await flush();
+
+    expect(controller.history).toBe("ready");
+  });
+
+  it("AC-155: after reconnecting, maps do not replay the history of the disconnected session", async () => {
+    let requests = 0;
+    const answer = async (message: Record<string, unknown>): Promise<unknown> => {
+      requests += 1;
+      if (requests > 1) throw new Error("history not readable");
+      return windowed(HISTORY_DONE)(message);
+    };
+    const { controller, hass, src } = await start({ now: NEXT_DAY, answer, sources: LOADING });
+    controller.hostDisconnected();
+    controller.hostConnected();
+    controller.sync(hass, src);
+    await flush();
+    const unavailable = controller.view;
+
+    controller.sync(hass, { ...src, maps: MAPS, maps_loading: false });
+
+    expect([controller.history, controller.view.phase, controller.view.rows]).toEqual([
+      "unavailable",
+      unavailable.phase,
+      [],
+    ]);
+  });
+
+  it("AC-155: a failed maps load ends the waiting, later maps do not replay", async () => {
+    const { controller, hass, src } = await start({ now: NEXT_DAY, sources: LOADING });
+    controller.sync(hass, { ...src, maps_loading: false });
+
+    controller.sync(hass, { ...src, maps: MAPS, maps_loading: false });
+
+    expect(controller.view.phase).toBe("none");
+  });
+
+  it("AC-155: without a job helper nothing waits for the maps", async () => {
+    const { controller, hass, src } = await start({
+      now: NEXT_DAY,
+      sources: { ...LOADING, job_helper: null },
+    });
+
+    controller.sync(hass, { ...src, maps: MAPS, maps_loading: false });
+
+    expect(controller.view.phase).toBe("none");
+  });
+
+  it("AC-155: without a job helper a live event of the loading time is not replayed in history order", async () => {
+    const { controller, hass, src } = await start({
+      now: NEXT_DAY,
+      sources: { ...LOADING, job_helper: null },
+    });
+    // dated inside the replayed run: a replay would sort it there and end the run as docked
+    const running = withLive(hass, { vacuum: ["cleaning", T + 100] });
+    controller.sync(running, src);
+
+    controller.sync(running, { ...src, maps: MAPS, maps_loading: false });
+
+    expect(controller.view.phase).toBe("running");
   });
 
   it("AC-155: while the history loads no result appears", async () => {

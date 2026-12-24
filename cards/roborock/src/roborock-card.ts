@@ -395,6 +395,7 @@ export class RoborockCard extends LitElement {
       selected_map: resolution.roles.selected_map,
       job_helper: config.job_helper ?? null,
       maps: roomsLoader.load.status === "loaded" ? (roomsLoader.load.maps ?? null) : null,
+      maps_loading: roomsLoader.load.status === "loading",
     });
     // A robot that moved on (start from the app) takes the question away.
     if (this.vacuumState !== "idle") this.stopDialogOpen = false;
