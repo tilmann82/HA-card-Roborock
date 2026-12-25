@@ -1500,6 +1500,240 @@ eine neue Entität der Integration. Weitere Fristen sollten über `nextDeadline`
 zusätzliche Zeitgeber. Eine Speicherung von Ergebnissen ohne Plan erforderte einen neuen Helfer und eine
 Spec-Änderung.
 
+## Nachtrag: v0.3.3 – Plan „Ganzes Haus“ beim Start ohne Auswahl (2026-12-25)
+
+- **Status:** angenommen für W-1 bis W-3 (AC-167 bis AC-176, AC-180). W-4 (Laufende, AC-177 bis AC-179)
+  ist **vorbereitet, nicht entschieden**, bis der Gerätetest G-1 der Spec vorliegt (Achtung: G-1 der
+  v0.3.3-Spec ist nicht der Spike G-1 aus Entscheidung 4).
+- **Spec:** `docs/specs/roborock-card-v0.3.3-entwurf.md` (vom Nutzer freigegeben; A-2, A-5 und OE-6 als
+  empfohlen bestätigt).
+- **Warum ein Nachtrag:** Reducer als reine Funktion, ein `RunController`, `launch`/Startfrist (V-1),
+  Sortierung (V-4) und die Grenzermittlung (F-5) bleiben. Neu sind ein Kennzeichen im Auftrag, eine
+  Ausnahme von der Status-Regel F-8 und ein zweiter Startweg, der einen Auftrag schreibt.
+- **Befund im Code (entscheidend für W-2):** Der Reducer verwirft heute jeden Plan, sobald der
+  Status-Sensor `cleaning` meldet (`buildPlan`: `cleaning_status_at >= job.started_at`; `onStatus`:
+  `plan: null`). Genau das meldet das Gerät bei `vacuum.start` (G-3e). Ohne Änderung fiele jeder
+  Ganz-Haus-Plan sofort in den Rückfall.
+
+### Überholte Aussagen in diesem ADR
+
+Text bleibt stehen, gilt ab v0.3.3 als ersetzt bzw. ergänzt:
+
+- **Entscheidung 3, Dekodierung** („falsche … Feldanzahl … ergeben ‚ungültig‘“): Gültig sind 5 Felder
+  (Raumplan) oder 6 Felder mit Kennzeichen `h` (W-1).
+- **F-8 bzw. Reducer-Vertrag** („the status sensor did not report `cleaning`“): gilt nur noch für
+  Raumpläne (W-2).
+- **V-1** („`job` = geschriebener Auftrag oder `null`, wenn der Helfer nicht geschrieben wurde“): Beim
+  Start ohne Auswahl übergibt die Karte den Ganz-Haus-Auftrag auch ungeschrieben, nur zur Anzeige im
+  Wartezustand (W-3, AC-168). Für Raumstarts bleibt es bei `null` (AC-166).
+- **Spec AC-119 / Karte** (Dialog bei `phase === "aborted" && has_plan`): zusätzlich `!whole_home` (W-3).
+
+### W-1 Kennzeichnung „Ganzes Haus“ im Auftrag (AC-167, AC-173, AC-175, AC-180, AC-143, AC-79)
+
+Rahmen: `input_text`, Grenze `min(max ?? 100, 255)`; Format 1 kann einen Ganz-Haus-Plan nicht von einem
+Raumplan mit allen Räumen unterscheiden; OE-6 verlangt genau diese Unterscheidung.
+
+- **A: Kein Kennzeichen, Ableitung** („Plan enthält alle Räume der Karte = Ganzes Haus“). Vorteile: kein
+  Formatwechsel, keine Zeichen mehr. Nachteile: widerspricht OE-6/AC-173 (Raumplan mit allen Räumen trüge
+  die Kennzeichnung); hängt von der Raumliste des lesenden Geräts ab (nach Neuladen der Räume kippt die
+  Kennzeichnung). **Verworfen.**
+- **B: Optionales sechstes Feld `h` in Format 1:** `1|<map_flag>|<started_at>|1|<ids>|h`. Fünf Felder
+  bleiben ein Raumplan (alle Inhalte v0.3.0 bis v0.3.2 gültig, AC-143), sechs Felder nur mit exakt `h`,
+  sonst ungültig (streng wie bisher). Vorteile: kleinste Änderung, Version 2 bleibt für v0.4-Sequenzen
+  frei, F-5-Rücklesen unverändert (Textvergleich). Nachteile: Eine v0.3.0- bis v0.3.2-Karte lehnt den
+  Text ab (strenger Parser, 6 Felder) und zeigt den Rückfall „Auftrag nicht bekannt“ – kein Absturz
+  (AC-79, NFA erfüllt). Länge +2 Zeichen. Aufwand S.
+- **C: Neue Formatversion** (z. B. `3|…`). Gleiche Abwärtswirkung wie B, bindet aber eine Versionsnummer
+  für ein einziges Bit und macht die Versionsfolge zu v0.4 unklar. **Verworfen.**
+- **D: Platzhalter statt IDs** (`1|0|<t>|1|*`). Vorteile: konstante Länge, nie „Helfer zu kurz“.
+  Nachteile: widerspricht AC-167 („Auftrag mit allen n Räumen“), AC-175 (zweiter Fall erwartet den
+  Hinweis) und der Spec-Festlegung „Räume zum Zeitpunkt des Auslösens“; der Lesende müsste die Raumliste
+  einsetzen. **Verworfen** (wäre eine Spec-Änderung).
+
+**Entscheidung: B.** Abwärtsvergleich: Auch ohne Kennzeichen (A) zeigte eine v0.3.2-Karte keinen
+Ganz-Haus-Plan, weil ihre F-8-Regel ihn beim Status `cleaning` verwirft (ggf. nach kurzem Aufflackern
+der Liste); B fällt dort sauber und sofort in den Rückfall. Ältere Karten im Haushalt verlieren also
+nichts, was sie vorher konnten.
+
+**Schnittstelle (`core/job-codec.ts`):** `Job` erhält `whole_home?: boolean`. `encodeJob` hängt `|h` genau
+bei `whole_home === true` an; `decodeJob` setzt `whole_home: true` nur beim Kennzeichen und lässt das Feld
+sonst weg (bestehende Gleichheitstests bleiben gültig). Wiederholung im Ganz-Haus-Auftrag immer 1 (A-4);
+ein Text mit `h` und anderer Wiederholung ist trotzdem gültig (Lesen bleibt tolerant wie bei der
+Reihenfolge, Schreiben ist kanonisch). Keine neue Längenlogik: `checkJobLength` unverändert (A-6).
+
+**Länge:** Raumplan exakt `16 + 3n` Zeichen (Kartenflag einstellig, Zeitstempel 10 Stellen, zweistellige
+IDs), Ganz-Haus-Plan `18 + 3n`. Bei 100 Zeichen passen n ≤ 27 (99 Zeichen), bei 255 n ≤ 79 (255
+Zeichen). **Die Zahlen in AC-180 (rund 27 bzw. 79) bleiben gültig**; die Spec-Angabe „ca. 17 + 3n“ ist
+für den Ganz-Haus-Auftrag um ein Zeichen zu knapp, ohne Folgen für die genannten Raumzahlen. Tests prüfen
+die Grenzen 27/28 bei fehlendem `max` und 79/80 bei `max` = 255.
+
+### W-2 Reducer und Ansicht (AC-167, AC-169, AC-173, AC-174, AC-176)
+
+- **A: Kennzeichen durchreichen, F-8 nur für Raumpläne.** `buildPlan` und `openRows` übernehmen
+  `job.whole_home` in den Lauf (`Run.whole_home`) bzw. in `Machine.launch`; `RunView.whole_home: boolean`
+  (Wartezustand, Lauf, Ergebnis; `false` ohne Plan). Die Status-Regel (`cleaning_status_at` in
+  `buildPlan`, Verwerfen in `onStatus`) gilt nur für Raumpläne. Sortierung, Zählung, Vorwert, Spätplan
+  und Zuordnung nach AC-78 bleiben unverändert und gelten damit automatisch (AC-150 über V-4, AC-174).
+  Vorteile: eine Wahrheit für alle Geräte und das Nachspielen (der Plan kommt wie bisher als
+  `plan`-Ereignis aus dem Helfer, AC-67/AC-148/AC-155); kleiner Eingriff. Nachteile: Ein Fremdstart per App
+  als Raumreinigung innerhalb von 120 s nach einem eigenen Ganz-Haus-Auftrag würde als Ganzes Haus
+  angezeigt (Spiegelfall zu F-8; selten, siehe Risiken). Aufwand S.
+- **B: Kennzeichnung im Controller über die Ansicht legen** (Helfer lesen, `view` dekorieren). Verworfen:
+  zweite Regelstelle; die F-8-Ausnahme muss ohnehin in den Reducer, sonst gibt es keinen Plan.
+- **C: Ganz-Haus-Lauf als Rückfall mit synthetischen Zeilen aus der Raumliste.** Verworfen: verletzt
+  AC-176 („nie von sich aus ein Ganz-Haus-Plan“) und wäre auf anderen Geräten nicht gleich.
+
+**Entscheidung: A.** Ergänzend, ausdrücklich **nicht** umgesetzt: die Spiegelregel „Ganz-Haus-Plan beim
+Status `segment_cleaning` verwerfen“ (nicht in der Spec; Erweiterungspunkt, falls die Abnahme den
+Spiegelfall zeigt). AC-176: Läufe ohne passenden Auftrag bleiben ohne Plan, `whole_home` ist dann
+`false`; „Fortsetzen“ aus `paused` erzeugt kein `launch` (unverändert).
+
+### W-3 Ablauf beim Start ohne Auswahl (AC-167 bis AC-172, AC-175, AC-170, AC-119)
+
+Ablauf (Starttaste und „Ganze Reinigung starten“ im Dialog nutzen denselben Weg `startWholeHome`):
+
+1. Sperre und Moduswahl wie bisher (`ModeStartRunner`, AC-113/AC-116). Scheitert der Modus (AC-114) oder
+   ist der Roboter bei der Bestätigung nicht bereit (AC-127), wird **nichts** geschrieben (AC-171).
+2. Auftrag bilden aus der Raumliste der gewählten Karte (dieselbe Quelle wie die Chips, nur bei
+   `rooms.state === "rooms"` und n ≥ 1): `{ map_flag, started_at: jetzt, repeat: 1, segments: alle,
+   whole_home: true }`. Sonst kein Auftrag (AC-172).
+3. Teilen über dieselbe Schreiblogik wie beim Raumstart: Helfer fehlt (AC-168) → nicht schreiben, kein
+   Hinweis; Helfer `unavailable`/`unknown` oder Auftrag nicht kodierbar → Hinweis `job_not_shared`;
+   `checkJobLength` scheitert → Hinweis `job_too_long` (AC-175); sonst `input_text.set_value`, Rücklesen
+   (F-5). Schreibfehler → Hinweis `job_not_shared` (AC-66), außer der Roboter ist inzwischen nicht bereit.
+4. Unmittelbar vor dem Aufruf erneut `startBlockReason` prüfen; nicht bereit → kein `vacuum.start`,
+   geschriebenen Helfer leeren, Meldung „Start abgebrochen …“ in `.controls` (AC-127, AC-171).
+5. `vacuum.start` genau einmal (AC-14) über `actionRunner.trigger("start", …)`, damit Rückmeldung,
+   Zeitgrenze (AC-90) und Fehleranzeige wie bisher bleiben. Schreibfehler lassen den Trigger nie scheitern;
+   nur die Ablehnung von `vacuum.start` tut das.
+6. Erfolg → `runController.launch(job, rooms)`: mit Ganz-Haus-Auftrag, **auch wenn er nicht geschrieben
+   wurde** (AC-168, AC-175: Wartezustand nur auf diesem Gerät; der Reducer baut den Lauf beim Laufbeginn
+   ausschließlich aus dem Helfer, die `launch`-Zeilen sind reine Anzeige); ohne Auftrag (AC-172)
+   `launch(null, [])` → Wartezustand „Auftrag nicht bekannt“. Fehler → Helfer leeren (wie AC-117),
+   vorherige Anzeige bleibt, Fehlermeldung wie bisher (AC-169).
+
+Dialog nach Stopp (AC-119/AC-170): `onStopDialogStartAll` ruft weiter `startWholeHome`, damit gilt der
+Plan ohne Zusatzcode. Die Dialog-Bedingung in `onAction` wird `phase === "aborted" && has_plan &&
+!whole_home`: Nach einem gestoppten **Ganz-Haus**-Lauf erscheint kein Dialog (AC-119 verlangt ihn nur nach
+einem Raumlauf; sein Text „setzt die Raumreinigung nicht fort“ wäre dort falsch), „Start“ startet direkt
+einen neuen Ganz-Haus-Plan. Ohne diese Bedingung würde v0.3.3 AC-119 brechen, weil Ganz-Haus-Läufe jetzt
+`has_plan` tragen.
+
+Optionen für den Zuschnitt in der Karte:
+
+- **A: Schreibschritt des Raumstarts parametrisieren** (`launchRoomsStart`/`afterJobWrite`/`releaseJob`
+  zu einem gemeinsamen Schritt „Auftrag teilen“ mit Ergebnis `written | not_shared | too_long |
+  no_helper | blocked`, Hinweisziel `rooms` oder `controls`). Vorteile: eine Stelle für AC-64/AC-66/
+  AC-117/AC-127/F-5, kein neues Modul, bestehende Raumstart-Tests sichern das Refactoring ab. Nachteile:
+  `roborock-card.ts` wächst weiter; der Raumstart arbeitet mit Rückrufen und `startRun`, der Ganz-Haus-
+  Start mit `actionRunner` – der gemeinsame Schritt muss beide Abbruchmarken respektieren. Aufwand M.
+- **B: Eigener `JobStartRunner` (ReactiveController)** für Schreiben, Rücklesen, Freigeben und erneute
+  Bereitschaftsprüfung, von beiden Starts genutzt. Vorteile: kleinere Karte, isoliert testbar. Nachteile:
+  verschiebt in v0.3.2 frisch geprüfte Logik samt Lebenszyklus (Trennen, Kartenwechsel) in einem
+  Patch-Release; höheres Regressionsrisiko. Aufwand M–L.
+- **C: Auftrag erst nach erfolgreichem `vacuum.start` schreiben** (Spätplan, AC-141/AC-163). Vorteile: kein
+  Schreiben bei abgebrochenem Start. Nachteile: widerspricht der geänderten AC-116 („zwischen Moduswechsel
+  und `vacuum.start`“) und AC-167; andere Geräte sähen den Plan später. **Verworfen.**
+- **D: Zweiter, kopierter Schreibweg für das Ganze Haus.** Verworfen: doppelte Fehlerregeln.
+
+**Entscheidung: A**, Parametrisierung im Refactoring-Schritt des Inkrements 14q (Raumstart-Tests bleiben
+grün, keine Verhaltensänderung am Raumstart). B ist der Erweiterungspunkt, sobald v0.4 (Sequenzen) einen
+dritten Startweg bringt. Abbruchmarke des Ganz-Haus-Starts: eigener Zähler; ein Kartenwechsel nach dem
+Auslösen bricht ihn nicht ab (Spec-Randfall: AC-78 führt dann zum Rückfall). Neuer Zustand
+`controlsHint` (Werte wie `roomsHint`, Anzeige in `.controls`, Platzierung durch den ui-designer); er
+verschwindet mit der nächsten Aktion an der Steuerung.
+
+### W-4 Laufende bei Ganz-Haus-Plänen (AC-177 bis AC-179, Gate G-1) – vorbereitet, nicht entschieden
+
+Bis G-1 gilt für Ganz-Haus-Läufe das bestehende Ende nach AC-76 (alle Räume besucht und `returning` →
+`docked` = „Abgeschlossen“, sonst „Abgebrochen“). Das ist bei einem Ganz-Haus-Lauf mit nie gemeldeten
+Räumen meist „Abgebrochen“ und deshalb **nicht release-fähig** (siehe Rückfrage im Bericht).
+
+- **A: Nur vorbereiten.** `Run.whole_home` liegt ab 14p im Zustand; `finish(run, completes)` bleibt die
+  einzige Stelle der Endbewertung; `rowsOf` die einzige Stelle der Sortierung (AC-179 verlangt am Ende eine
+  andere Gruppenfolge als AC-150: erledigt zuerst). Nach G-1 kommen ein Zweig in `finish` für
+  `whole_home`, ggf. `RowStatus` `"not_reported"` (TypeScript-Vollständigkeitsprüfung zeigt alle Leser:
+  `SORT_RANK`, `run-list-view.ts`, Ansage) und eine phasenabhängige Rangfolge in `rowsOf`.
+- **B: Vorläufige Umsetzung jetzt** nach dem Spec-Wortlaut, hinter Konstanten. Verworfen: Die Spec erklärt
+  AC-177 bis AC-179 ausdrücklich für nicht umsetzbar; Nacharbeit an Reducer, UI und Tests wahrscheinlich.
+- **C: Ganz-Haus-Ende bis G-1 wie „ohne Plan“ behandeln** („Lauf beendet“ ohne Zeilen). Verworfen: nimmt
+  AC-177 vorweg und verletzt AC-173 (Zeilen gelten bis zum Ende).
+
+**Entscheidung: A.** Nach G-1 folgt ein kurzer Nachtrag W-4 mit Entscheidung und Zuschnitt von 14u.
+
+### Modulzuschnitt (Änderungen)
+
+| Ort | Änderung |
+|---|---|
+| `src/core/job-codec.ts` | `Job.whole_home?`, sechstes Feld `h` beim Kodieren/Dekodieren (W-1). |
+| `src/core/run-reducer.ts` | `Run.whole_home`, `launch.whole_home`, `RunView.whole_home`; F-8-Regel nur für Raumpläne; Vertragskommentar (W-2). Nach G-1: `finish`, `rowsOf`, ggf. `RowStatus` (W-4). |
+| `src/roborock-card.ts` | Ganz-Haus-Auftrag bilden, gemeinsamer Schritt „Auftrag teilen“, erneute Bereitschaftsprüfung, `launch` nach `vacuum.start`, `controlsHint`, Dialog-Bedingung (W-3). |
+| `src/ui/run-list-view.ts`, `src/ui/controls-view.ts`, `src/ui/styles.ts`, `src/i18n.ts` | Kennzeichnung „Ganzes Haus“/„Whole home“ im Kopf und im zugänglichen Namen der Liste (keine Live-Region); Hinweise `job_too_long`/`job_not_shared` in `.controls`. |
+| `src/run-controller.ts` | keine Änderung (Signatur `launch(job, rooms)` reicht). |
+| `cards/roborock/README.md` | Abschnitt Auftrags-Helfer: `max` = 255, sonst 100; rund 27 bzw. 79 Räume (AC-180). |
+
+`packages/` bleibt unberührt. Keine neue Abhängigkeit.
+
+### Datenfluss und Zustand (Änderungen)
+
+Gelesene `hass`-Entitäten wie v0.3.2: Vacuum, „Aktueller Raum“, Status-Sensor, Fehler-Sensor, Select
+„Ausgewählte Karte“, Auftrags-Helfer (`state`, `attributes.max`), Modus-Select/-Helfer; die Raumliste
+stammt aus dem bereits geladenen `get_maps`-Ergebnis (kein zusätzlicher Abruf, NFA). Startendes Gerät:
+Klick → Modus → `input_text.set_value` (Ganz-Haus-Text) → `vacuum.start` → `launch` (Wartezustand mit
+`whole_home`). Alle Geräte: Helferänderung → `plan`-Ereignis (dekodiert inkl. `whole_home`) → Laufbeginn
+`docked`/`idle` → `cleaning` → `buildPlan` (AC-78, ohne F-8-Verwerfen) → `selectRunView`. Neuladen:
+unverändert V-3 (Fenster ab `started_at` des Helfers).
+
+### Teststrategie (Änderungen)
+
+| Schicht | Inhalt |
+|---|---|
+| Unit (Codec) | Rundreise mit `h`; v0.3.0–v0.3.2-Texte unverändert dekodiert (ohne `whole_home`-Schlüssel); ungültig: sechstes Feld ≠ `h`, sieben Felder, leeres sechstes Feld; IDs aufsteigend/eindeutig auch mit `h` (AC-143); Längengrenzen 27/28 ohne `max`, 79/80 bei `max` = 255, `max` > 255 (AC-175). |
+| Unit (Reducer) | Messbares Beispiel der Spec (A, B, C, D; C und A gemeldet → A, B, D, C; „1 von 4“) als Ereignisfolge (AC-174); Status `cleaning` vor und nach dem Laufbeginn verwirft den Ganz-Haus-Plan **nicht**, den Raumplan weiterhin (F-8); `whole_home` in Wartezustand, Lauf und Ergebnis, `false` im Rückfall; Raumplan mit allen Räumen ohne Kennzeichnung (OE-6); `launch`-Zeilen gehen nicht in den Lauf über, wenn der Helfer einen anderen Inhalt hat (AC-168); Fremdstart ohne Auftrag bleibt Rückfall (AC-176). |
+| Komponente (Karte) | Reihenfolge Modus → Schreiben → `vacuum.start` genau einmal (AC-167, Aufrufprotokoll des Fake-`hass`); kein Schreiben bei Modusfehler/AC-127 (AC-171); ohne Helfer, Helfer zu kurz, Helfer `unavailable`, Schreibfehler (AC-168, AC-175, AC-66) jeweils mit Wartezustand nur lokal; Raumliste nicht geladen/leer/Fehler → kein Schreiben, „Auftrag nicht bekannt“ (AC-172); `vacuum.start` scheitert → Helfer geleert, alte Anzeige bleibt (AC-169); Dialog „Ganze Reinigung starten“ schreibt den Plan (AC-170); kein Dialog nach gestopptem Ganz-Haus-Lauf, weiterhin nach gestopptem Raumlauf (AC-119). Ansicht: Kennzeichnung sichtbar und im zugänglichen Namen, nicht in einer Live-Region, nie bei Raumplan; keine Nummern/Reihenfolgetexte (AC-144); 15 Räume ohne horizontales Scrollen (AC-84), de/en. |
+| E2E (HA-Layer, `e2e-ha/`) | (1) Start ohne Auswahl mit Helfer `max` = 255: Helfer enthält `…|h`, Wartezustand mit allen Räumen und „Ganzes Haus“; (2) zweite Seite/Neuladen während des Laufs zeigt dieselben Zeilen und die Kennzeichnung (AC-173, Messbarkeits-Beispiel der Spec); (3) Helfer ohne `max` mit vielen Räumen: Hinweis „Helfer zu kurz“, Start trotzdem (AC-175). Nach G-1: Ende und Neuladen nach Ende (AC-177 bis AC-179). |
+| Bewusst nicht | Tatsächliche Raumauswahl des Geräts beim ganzen Haus (Sperrzonen, App-Ausschlüsse, Reihenfolge) – Gerätetest G-1; Verhalten von v0.3.2-Karten im Cache (nur „kein Absturz“, per Codec-Test des alten Parsers nicht nachstellbar; Begründung W-1); README-Inhalt über eine Textprüfung hinaus. |
+
+### Risiken
+
+1. **Gemischte Kartenversionen:** v0.3.0–v0.3.2-Karten zeigen Ganz-Haus-Läufe als Rückfall (W-1). Bewertung:
+   gewollt (NFA verlangt nur „kein Absturz“); README-Hinweis „alle Geräte neu laden“.
+2. **Spiegelfall zu F-8:** App-Raumstart kurz nach eigenem Ganz-Haus-Auftrag erscheint als Ganzes Haus mit
+   offenen Räumen. Selten; Erweiterungspunkt in W-2.
+3. **Zwischenstand vor G-1:** Ganz-Haus-Läufe enden bis 14u nach AC-76 (meist „Abgebrochen“ mit
+   Fehlerfarbe) – widerspricht dem verbindlichen Ziel „nie als Fehler“. Gegenmittel: Version 0.3.3 erst
+   mit 14u (Rückfrage).
+4. **Lokaler Wartezustand ohne geteilten Auftrag (AC-168, AC-175):** Die Liste erscheint bis zum
+   Laufbeginn und weicht danach dem Rückfall. Für den Nutzer ein sichtbarer Wechsel; von der Spec so
+   gewollt (A-2). Test stellt sicher, dass `launch`-Zeilen nie in den Lauf übergehen.
+5. **Raumliste anderer Geräte abweichend** (Räume neu geladen, Karte in der App geändert): `openRows`
+   verlangt jedes Segment in der Raumliste, sonst Rückfall (wie bei Raumplänen).
+6. **Gemeinsamer Schreibschritt (W-3 A):** Refactoring berührt den Raumstart. Gegenmittel: Parametrisierung
+   nur im Refactoring-Schritt, bestehende Raumstart-Tests unverändert grün.
+
+### Inkremente v0.3.3
+
+Nummern 14p ff. setzen die v0.3.x-Reihe fort (v0.4-Inkrement 15 bleibt unberührt). Jede Änderung am
+`RunView`-Vertrag passt die betroffene Ansicht im selben Inkrement mechanisch an.
+
+| Nr. | Inhalt | AC | Abhängig von | ui-designer |
+|---|---|---|---|---|
+| 14p | Codec (`whole_home`, Feld `h`, Längengrenzen) und Reducer (`Run.whole_home`, `RunView.whole_home`, F-8 nur für Raumpläne) | AC-143 (mit `h`), AC-167 (Format), AC-173 (Reducer), AC-174, AC-175 (Grenzen), AC-176 | – | nein |
+| 14q | Karte: Ganz-Haus-Start mit Helfer (Modus → Schreiben → Bereitschaft → `vacuum.start` → `launch`), Abbruch und Fehler; Refactoring „Auftrag teilen“ | AC-167, AC-169, AC-171 | 14p | nein |
+| 14r | Karte: ohne Helfer, Helfer zu kurz/nicht verfügbar/Schreibfehler, Raumliste nicht geladen; Dialog „Ganze Reinigung starten“, Dialog-Bedingung `!whole_home` | AC-168, AC-170, AC-172, AC-175, AC-119 (erhalten) | 14q | nein |
+| 14s | Anzeige: Kennzeichnung „Ganzes Haus“ im Kopf und zugänglichen Namen, Hinweise in `.controls`, i18n de/en, 15 Räume/kleinste Größe | AC-173 (UI), AC-174 (keine Reihenfolgetexte), AC-175 (Hinweis sichtbar), AC-84/AC-85 | 14p, 14r | ja (Vorgabe vor Rot, Sichtprüfung Hell/Dunkel) |
+| 14t | E2E (1)–(3), README Auftrags-Helfer (AC-180) und „Bekannte Grenzen“ (gemischte Versionen) | AC-180, AC-173/AC-175 (E2E) | 14p–14s | nein |
+| 14u | **Nach G-1:** Laufende Ganzes Haus (`finish`, Sortierung am Ende, ggf. „nicht gemeldet“ inkl. Symbol), E2E Ende/Neuladen, Version 0.3.3 | AC-177 bis AC-179 | 14t, Gate G-1, Nachtrag W-4 | ja |
+
+Reihenfolge: 14p → 14q → 14r → 14s → 14t → (G-1) → 14u. 14q/14r wegen Schreib- und Abbruchpfaden
+aufmerksam prüfen; Abnahme mit `opus` beim letzten Inkrement der Spec (14u, bzw. 14t, falls der Nutzer
+eine Freigabe vor G-1 wählt).
+
+**Teuer später:** Eine dritte Startart (v0.4-Sequenzen, Format 2) sollte den Schreibschritt in einen
+`JobStartRunner` ziehen (W-3 B). Weitere Plan-Arten nicht über weitere Kennzeichen in Format 1, sondern über
+Format 2. Räume für das ganze Haus auszuschließen (OE-2 C) bräuchte Config und eine Ausschlussliste im
+Auftrag – die Länge wird dann knapp.
+
 ## Quellen
 
 - HA Core: `roborock/vacuum.py`, `roborock/services.py`, `roborock/sensor.py`, `roborock/select.py`,
