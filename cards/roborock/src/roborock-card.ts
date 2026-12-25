@@ -30,7 +30,7 @@ import {
   startBlockReason,
   toggleRoom,
 } from "./core/room-selection";
-import { buildRoomList, type RoomListModel, selectedMap } from "./core/rooms";
+import { buildRoomList, type Room, type RoomListModel, selectedMap } from "./core/rooms";
 import { buildStatusViewModel, type StatusViewModel, textOf } from "./core/view-model";
 import { type ConfigForm, configForm } from "./editor-schema";
 import { mapEntityIds, toMapCandidates, toMapReading, toMapSelectReading } from "./ha/map-input";
@@ -61,6 +61,12 @@ import { renderRunList } from "./ui/run-list-view";
 import { type BannerContent, renderStatusView } from "./ui/status-view";
 import { renderStopDialog } from "./ui/stop-dialog-view";
 import { statusViewStyles } from "./ui/styles";
+
+/** The job and the rooms for the waiting state after a start without selection. */
+interface WholeHomePlan {
+  job: Job;
+  rooms: readonly Room[];
+}
 
 interface GridOptions {
   columns: number;
@@ -102,6 +108,7 @@ export class RoborockCard extends LitElement {
       this.mapSelectRunner.reset();
       this.modeStart.cancel();
       this.jobReadback.cancel();
+      this.wholeHomeRun = ++this.runSeq;
       this.discardSelection();
       this.stopDialogOpen = false;
       this.announcedRoom = undefined;
@@ -189,13 +196,20 @@ export class RoborockCard extends LitElement {
   /** The service call of the control start is in flight (locks the room start, AC-127). */
   private controlStartCalling = false;
   private startFailed = false;
+  /** Source of unique start ids; the two counters below hold the id of the live start of each kind. */
+  private runSeq = 0;
+  /** Live room start; every map change discards it. */
   private startRun = 0;
+  /** Live whole-home start; only a new entity (or a detached card) discards it (ADR 0006 W-3). */
+  private wholeHomeRun = 0;
   /** The start that wrote the job helper last; only it may empty the helper again. */
   private jobWriter = 0;
   /** The job helper is being written: the start waits and both start buttons are locked (AC-113). */
   private jobWriting = false;
   /** Why the job was not shared (AC-64, AC-66, AC-118), or why the start was cancelled (AC-127). */
   private roomsHint: TextKey | null = null;
+  /** Same for the start of the controls (plan "whole home"). */
+  private controlsHint: TextKey | null = null;
   private viewModel?: StatusViewModel;
   private controls?: ControlsModel;
   private mapModel?: MapViewModel;
@@ -538,11 +552,14 @@ export class RoborockCard extends LitElement {
   private discardSelection(): void {
     this.selection = [];
     this.repeat = 1;
-    this.starting = false;
-    this.jobWriting = false;
+    // A running whole-home write keeps its lock; only a room start's write is dropped (AC-113).
+    if (!(this.jobWriting && this.jobWriter === this.wholeHomeRun)) {
+      this.starting = false;
+      this.jobWriting = false;
+    }
     this.startFailed = false;
     this.roomsHint = null;
-    this.startRun++;
+    this.startRun = ++this.runSeq;
     if (this.modeStart.pending === "rooms") this.modeStart.cancel();
     this.modeStart.clearError("rooms");
   }
@@ -624,6 +641,7 @@ export class RoborockCard extends LitElement {
     const { hass, _config: config, controls } = this;
     if (!hass || !config || !controls?.actions.some((a) => a.id === action && a.enabled)) return;
     this.modeStart.clearError("controls");
+    this.controlsHint = null;
     // Resuming a paused run never touches the cleaning mode (AC-116).
     const startsNewRun = action === "start" && ["docked", "idle"].includes(this.vacuumState ?? "");
     if (!startsNewRun) {
@@ -652,17 +670,66 @@ export class RoborockCard extends LitElement {
   private startWholeHome(): void {
     const { hass, _config: config } = this;
     if (!hass || !config || !this.idleForStart()) return;
-    this.startWithDefaultMode("controls", () =>
-      this.actionRunner.trigger("start", this.vacuumState, async () => {
-        this.controlStartCalling = true;
-        try {
-          await callVacuumAction(hass, config.entity, "start");
-        } finally {
-          this.controlStartCalling = false;
-          this.requestUpdate();
-        }
-      }),
+    const run = ++this.runSeq;
+    this.wholeHomeRun = run;
+    this.controlsHint = null;
+    this.jobReadback.cancel();
+    this.startWithDefaultMode("controls", () => this.launchWholeHome(run));
+  }
+
+  /** The plan "whole home": all rooms of the selected map, shared through the helper (AC-167). */
+  private launchWholeHome(run: number): void {
+    const { hass, _config: config } = this;
+    if (!hass || !config || run !== this.wholeHomeRun) return;
+    const map = selectedMap(this.roomsLoader.load.maps ?? [], this.roomsMapState);
+    const rooms = map?.rooms ?? [];
+    const send = (helperId: string | null, plan: WholeHomePlan | null) =>
+      this.sendWholeHomeStart(run, hass, config.entity, helperId, plan);
+    if (map === undefined || rooms.length === 0 || config.job_helper === undefined) {
+      send(null, null);
+      return;
+    }
+    const job: Job = {
+      map_flag: map.flag,
+      started_at: Math.floor(Date.now() / 1000),
+      repeat: 1,
+      segments: rooms.map((room) => room.id).sort((a, b) => a - b),
+      whole_home: true,
+    };
+    this.shareJob(
+      run,
+      hass,
+      config.job_helper,
+      job,
+      (hint) => {
+        this.controlsHint = hint;
+      },
+      (helperId) => send(helperId, { job, rooms }),
     );
+  }
+
+  /** vacuum.start once; only after its success the run view waits for the robot (AC-169). */
+  private sendWholeHomeStart(
+    run: number,
+    hass: Hass,
+    entityId: string,
+    helperId: string | null,
+    plan: WholeHomePlan | null,
+  ): void {
+    this.actionRunner.trigger("start", this.vacuumState, async () => {
+      this.controlStartCalling = true;
+      try {
+        await callVacuumAction(hass, entityId, "start");
+      } catch (error) {
+        if (helperId !== null) this.releaseJob(run, hass, helperId);
+        throw error;
+      } finally {
+        this.controlStartCalling = false;
+        this.requestUpdate();
+      }
+      if (plan !== null && run === this.wholeHomeRun)
+        this.runController.launch(plan.job, plan.rooms);
+    });
   }
 
   /** Closes the stop dialog without a command and hands the focus back to the Start button. */
@@ -682,6 +749,7 @@ export class RoborockCard extends LitElement {
   private readonly onStopDialogDock = (): void => {
     const { hass, _config: config } = this;
     this.onStopDialogDismiss();
+    this.controlsHint = null;
     if (!hass || !config) return;
     this.actionRunner.trigger("return_home", this.vacuumState, () =>
       callVacuumAction(hass, config.entity, "return_home"),
@@ -733,7 +801,8 @@ export class RoborockCard extends LitElement {
     ) {
       return;
     }
-    const run = ++this.startRun;
+    const run = ++this.runSeq;
+    this.startRun = run;
     this.startFailed = false;
     this.roomsHint = null;
     this.jobReadback.cancel();
@@ -763,9 +832,31 @@ export class RoborockCard extends LitElement {
     if (!hass || !config || run !== this.startRun) return;
     this.starting = true;
     const job = this.currentJob();
-    const send = (helperId: string | null) =>
-      this.sendRoomsStart(run, hass, config.entity, selection, repeat, helperId, job);
-    const helperId = config.job_helper;
+    this.shareJob(
+      run,
+      hass,
+      config.job_helper,
+      job,
+      (hint) => {
+        this.roomsHint = hint;
+      },
+      (helperId) => this.sendRoomsStart(run, hass, config.entity, selection, repeat, helperId, job),
+    );
+  }
+
+  /**
+   * Shared step of both starts: writes the job into the helper and then calls `send` (with the helper id
+   * when the job was written, otherwise with null). `setHint` receives why a job was not shared or the
+   * start was cancelled.
+   */
+  private shareJob(
+    run: number,
+    hass: Hass,
+    helperId: string | undefined,
+    job: Job,
+    setHint: (hint: TextKey | null) => void,
+    send: (helperId: string | null) => void,
+  ): void {
     if (helperId === undefined) {
       send(null);
       return;
@@ -773,28 +864,28 @@ export class RoborockCard extends LitElement {
     const helper = hass.states[helperId];
     const text = encodeJob(job);
     if (text === null || !helper || helper.state === "unavailable" || helper.state === "unknown") {
-      this.roomsHint = "job_not_shared";
+      setHint("job_not_shared");
       send(null);
     } else if (!checkJobLength(text, helper.attributes.max).ok) {
-      this.roomsHint = "job_too_long";
+      setHint("job_too_long");
       send(null);
     } else {
       this.jobWriting = true;
       this.jobWriter = run;
       this.requestUpdate();
       callJobValue(hass, helperId, text).then(
-        () => this.afterJobWrite(run, hass, helperId, text, send),
+        () => this.afterJobWrite(run, hass, helperId, text, setHint, send),
         () => {
           if (this.abandoned(run)) return;
           this.jobWriting = false;
           // A rejected write may not have reached the helper; a blocked robot must not start (AC-127).
           if (startBlockReason(this.vacuumState) !== null) {
             this.starting = false;
-            this.roomsHint = "mode_not_ready_error";
+            setHint("mode_not_ready_error");
             this.requestUpdate();
             return;
           }
-          this.roomsHint = "job_not_shared";
+          setHint("job_not_shared");
           send(null);
         },
       );
@@ -810,7 +901,7 @@ export class RoborockCard extends LitElement {
 
   /** True when the start was discarded or the card removed; the latter releases the buttons. */
   private abandoned(run: number): boolean {
-    if (run !== this.startRun) return true;
+    if (run !== this.startRun && run !== this.wholeHomeRun) return true;
     if (this.isConnected) return false;
     this.starting = false;
     this.jobWriting = false;
@@ -823,6 +914,7 @@ export class RoborockCard extends LitElement {
     hass: Hass,
     helperId: string,
     text: string,
+    setHint: (hint: TextKey | null) => void,
     send: (helperId: string | null) => void,
   ): void {
     if (this.abandoned(run)) {
@@ -832,13 +924,13 @@ export class RoborockCard extends LitElement {
     this.jobWriting = false;
     if (startBlockReason(this.vacuumState) !== null) {
       this.starting = false;
-      this.roomsHint = "mode_not_ready_error";
+      setHint("mode_not_ready_error");
       this.releaseJob(run, hass, helperId);
       this.requestUpdate();
       return;
     }
     this.jobReadback.watch(text, this.hass?.states[helperId]?.state, () => {
-      this.roomsHint = "job_not_shared";
+      setHint("job_not_shared");
       this.requestUpdate();
     });
     send(helperId);
@@ -938,7 +1030,9 @@ export class RoborockCard extends LitElement {
                 (this.modeStart.pending === "controls" ? "start" : null),
               failed: this.actionRunner.failed,
               timedOut: this.actionRunner.timedOut,
-              modeError: this.modeStartError("controls", t),
+              modeError:
+                this.modeStartError("controls", t) ??
+                (this.controlsHint === null ? null : t(this.controlsHint)),
               startLocked: this.startLocked,
             },
             t,

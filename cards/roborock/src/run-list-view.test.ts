@@ -463,6 +463,19 @@ describe("stop dialog (AC-119)", () => {
     expect(dialogOf(ctx.root)).toBeUndefined();
   });
 
+  it("AC-170: 'Ganze Reinigung starten' writes a whole-home job carrying the field h", async () => {
+    const ctx = await stoppedThenStart();
+    expect(dialogOf(ctx.root)).toBeDefined();
+
+    dialogButton(ctx.root, "Ganze Reinigung starten")?.click();
+    await flush(ctx.card);
+
+    const writes = callsOf(ctx.hass, "input_text", "set_value");
+    expect(writes).toHaveLength(1);
+    const data = writes[0]?.[2] as { value?: string } | undefined;
+    expect(data?.value?.split("|").at(-1)).toBe("h");
+  });
+
   it("AC-119: 'Ganze Reinigung starten' first sets the default cleaning mode (AC-116)", async () => {
     const ctx = await stoppedThenStart({
       config: { job_helper: JOB_ID, cleaning_mode_helper: HELPER_ID },
@@ -475,7 +488,11 @@ describe("stop dialog (AC-119)", () => {
     await ctx.update(ctx.hass);
     await flush(ctx.card);
 
-    expect(callOrder(ctx.hass)).toEqual(["select.select_option", "vacuum.start"]);
+    expect(callOrder(ctx.hass)).toEqual([
+      "select.select_option",
+      "input_text.set_value",
+      "vacuum.start",
+    ]);
   });
 
   it("AC-119: 'Zum Dock' sends vacuum.return_to_base once and no start", async () => {
