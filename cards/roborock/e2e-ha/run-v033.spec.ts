@@ -373,11 +373,15 @@ test("AC-170 stop dialog: after Ganze Reinigung starten the card shows the whole
   openView,
   cardConfig,
 }) => {
+  test.setTimeout(90_000);
   const card = await open(haPage, openView, cardConfig.element);
   await runPlan(ha, "16,17", "Küche");
   await expect(rowOfStatus(card, "running")).toHaveText("Küche");
   await card.getByRole("button", { name: "Stop", exact: true }).click();
   await expect.poll(async () => (await stateOf(ha, VACUUM)).state).toBe("idle");
+  // A plan is dropped when another run began within 30 s before it (AC-78), and the mounted card keeps
+  // the start of the room run in memory. Wait until that run is more than 30 s in the past.
+  await haPage.waitForTimeout(32_000);
   await startButton(card).click();
 
   await card.locator("dialog.stop-dialog .dialog-start-all").click();
