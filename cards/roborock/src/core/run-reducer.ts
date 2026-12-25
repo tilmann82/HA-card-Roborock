@@ -22,7 +22,8 @@
  * - Plan: accepted when `job` is valid, `job.map_flag === map_flag`, every segment is in `rooms`,
  *   `-30 <= run start - job.started_at <= 120`, no other run began in
  *   `[job.started_at - 30, run start)`, and the status sensor did not report `cleaning` (whole
- *   cleaning, F-8). Otherwise fallback without plan (AC-78).
+ *   cleaning, F-8; not for a whole home plan, W-2: `vacuum.start` causes that status). Otherwise
+ *   fallback without plan (AC-78). `RunView.whole_home` marks a whole home plan (AC-173).
  * - Late plan (AC-141): a plan event during an active run without plan is checked against the start of
  *   that run and adopted; rooms reported so far are replayed with their timestamps. Contract for the
  *   controller (increment 13): it must deliver the helper content as `plan` event whenever it changes,
@@ -99,6 +100,8 @@ export interface RunView {
   waiting: boolean;
   /** Server time of the run start, or null (AC-159). */
   started_at: number | null;
+  /** The plan is a whole home plan (AC-173); false for a room plan, without plan and when empty. */
+  whole_home: boolean;
 }
 
 /** Seconds of vacuum state `cleaning` after the run start until the prior room value counts. */
@@ -138,6 +141,8 @@ type Run = {
   ended: "completed" | "ended" | "aborted" | null;
   /** Planned rows; null in the fallback. */
   plan: readonly PlanRow[] | null;
+  /** The plan is a whole home plan (W-2); false without plan. */
+  whole_home: boolean;
   error: string | null;
   /** Name of the room reported now; null = no room. */
   reported: string | null;
@@ -167,7 +172,7 @@ type Machine = {
    * Own start call without run start yet (AC-166): covers `run` (kept untouched) until the run starts
    * or the start grace period expires. `plan` holds the rows of the written job, null without helper.
    */
-  launch: { at: number; plan: readonly PlanRow[] | null } | null;
+  launch: { at: number; plan: readonly PlanRow[] | null; whole_home: boolean } | null;
 };
 
 /** RunState is opaque to callers; only this module creates it, so the narrowing is safe. */
@@ -209,9 +214,15 @@ function buildPlan(
   const age = started - job.started_at;
   if (age < -MAX_PLAN_LEAD_SECONDS || age > MAX_PLAN_AGE_SECONDS) return null;
   if (beforeStart !== null && beforeStart >= job.started_at - MAX_PLAN_LEAD_SECONDS) return null;
-  if (cleaningStatusAt !== null && cleaningStatusAt >= job.started_at) return null;
+  if (!job.whole_home && cleaningStatusAt !== null && cleaningStatusAt >= job.started_at) {
+    return null;
+  }
   return openRows(job, helper.rooms);
 }
+
+/** Whether the plan taken from this helper content is a whole home plan (W-2). */
+const isWholeHome = (helper: PlanInput | null, plan: readonly PlanRow[] | null): boolean =>
+  plan !== null && helper?.job?.whole_home === true;
 
 /** One open row per job segment, in room list order; null when a segment is unknown or none is given. */
 function openRows(job: Job, rooms: readonly Room[]): readonly PlanRow[] | null {
@@ -246,13 +257,15 @@ const hasOtherOpenRoom = (run: Run): boolean =>
 
 /** The room value at the run start is only the prior value (AC-146); it does not count yet. */
 function startRun(machine: Machine, at: number): Machine {
+  const plan = buildPlan(machine.helper, at, machine.last_start, machine.cleaning_status_at);
   const run: Run = {
     started: at,
     before_start: machine.last_start,
     log: [],
     paused: false,
     ended: null,
-    plan: buildPlan(machine.helper, at, machine.last_start, machine.cleaning_status_at),
+    plan,
+    whole_home: isWholeHome(machine.helper, plan),
     error: null,
     reported: null,
     prior: machine.room_now,
@@ -268,7 +281,10 @@ function startRun(machine: Machine, at: number): Machine {
 function onLaunch(machine: Machine, event: Extract<RunEvent, { type: "launch" }>): Machine {
   if (isActive(machine.run)) return machine;
   const plan = event.job ? openRows(event.job, event.rooms) : null;
-  return { ...machine, launch: { at: event.at, plan } };
+  return {
+    ...machine,
+    launch: { at: event.at, plan, whole_home: plan !== null && !!event.job?.whole_home },
+  };
 }
 
 /** End of the prior grace period, or null when no prior value is waiting or the clock is held. */
@@ -357,7 +373,7 @@ function onStatus(machine: Machine, at: number, status: string): Machine {
   if (status !== "cleaning") return machine;
   const next: Machine = { ...machine, cleaning_status_at: at };
   const { run } = next;
-  if (!isActive(run) || !run.plan) return next;
+  if (!isActive(run) || !run.plan || run.whole_home) return next;
   return withRun(next, { ...run, plan: null });
 }
 
@@ -373,7 +389,12 @@ function adoptLatePlan(machine: Machine): Machine {
   if (!isActive(run) || run.plan) return machine;
   const plan = buildPlan(machine.helper, run.started, run.before_start, machine.cleaning_status_at);
   if (!plan) return machine;
-  let next = withRun(machine, { ...run, plan, reported: null });
+  let next = withRun(machine, {
+    ...run,
+    plan,
+    whole_home: isWholeHome(machine.helper, plan),
+    reported: null,
+  });
   for (const entry of run.log) {
     next = report(next, entry.at, entry.room);
   }
@@ -428,6 +449,7 @@ const EMPTY_VIEW: RunView = {
   error: null,
   waiting: false,
   started_at: null,
+  whole_home: false,
 };
 
 const SORT_RANK: Readonly<Record<RowStatus, number>> = { running: 0, open: 1, done: 2 };
@@ -439,19 +461,23 @@ function rowsOf(run: Run): RoomRow[] {
 }
 
 /** The display between own start call and run start (AC-166): waiting, written rooms all open. */
-const startingView = (plan: readonly PlanRow[] | null): RunView => ({
-  ...EMPTY_VIEW,
-  phase: "starting",
-  has_plan: plan !== null,
-  rows: plan ?? [],
-  total: plan?.length ?? 0,
-  notice: plan ? null : "plan_unknown",
-  waiting: true,
-});
+const startingView = (launch: NonNullable<Machine["launch"]>): RunView => {
+  const { plan, whole_home } = launch;
+  return {
+    ...EMPTY_VIEW,
+    whole_home,
+    phase: "starting",
+    has_plan: plan !== null,
+    rows: plan ?? [],
+    total: plan?.length ?? 0,
+    notice: plan ? null : "plan_unknown",
+    waiting: true,
+  };
+};
 
 export function selectRunView(state: RunState): RunView {
   const { run, vacuum, launch } = machineOf(state);
-  if (launch) return startingView(launch.plan);
+  if (launch) return startingView(launch);
   if (run === null) return EMPTY_VIEW;
   const rows = rowsOf(run);
   const active = run.ended === null;
@@ -469,5 +495,6 @@ export function selectRunView(state: RunState): RunView {
     error: active && vacuum !== null && keepsError(vacuum) ? run.error : null,
     waiting: active && !run.real,
     started_at: run.started,
+    whole_home: run.whole_home,
   };
 }
