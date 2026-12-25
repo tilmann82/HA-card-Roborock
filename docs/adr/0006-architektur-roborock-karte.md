@@ -1598,7 +1598,7 @@ Ablauf (Starttaste und „Ganze Reinigung starten“ im Dialog nutzen denselben 
    `rooms.state === "rooms"` und n ≥ 1): `{ map_flag, started_at: jetzt, repeat: 1, segments: alle,
    whole_home: true }`. Sonst kein Auftrag (AC-172).
 3. Teilen über dieselbe Schreiblogik wie beim Raumstart: Helfer fehlt (AC-168) → nicht schreiben, kein
-   Hinweis; Helfer `unavailable`/`unknown` oder Auftrag nicht kodierbar → Hinweis `job_not_shared`;
+   Hinweis; Helfer `unavailable`/`unknown` oder Helfer-Entität fehlt oder Auftrag nicht kodierbar → Hinweis `job_not_shared`;
    `checkJobLength` scheitert → Hinweis `job_too_long` (AC-175); sonst `input_text.set_value`, Rücklesen
    (F-5). Schreibfehler → Hinweis `job_not_shared` (AC-66), außer der Roboter ist inzwischen nicht bereit.
 4. Unmittelbar vor dem Aufruf erneut `startBlockReason` prüfen; nicht bereit → kein `vacuum.start`,

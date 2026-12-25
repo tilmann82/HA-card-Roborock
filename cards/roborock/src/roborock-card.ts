@@ -651,9 +651,10 @@ export class RoborockCard extends LitElement {
     } else if (
       this.vacuumState === "idle" &&
       this.runController.view.phase === "aborted" &&
-      this.runController.view.has_plan
+      this.runController.view.has_plan &&
+      !this.runController.view.whole_home
     ) {
-      // The robot does not resume a stopped room run: ask first (AC-119).
+      // The robot does not resume a stopped room run: ask first (AC-119, not after a whole home run).
       if (this.idleForStart()) this.stopDialogOpen = true;
       this.requestUpdate();
     } else {
@@ -685,7 +686,7 @@ export class RoborockCard extends LitElement {
     const rooms = map?.rooms ?? [];
     const send = (helperId: string | null, plan: WholeHomePlan | null) =>
       this.sendWholeHomeStart(run, hass, config.entity, helperId, plan);
-    if (map === undefined || rooms.length === 0 || config.job_helper === undefined) {
+    if (map === undefined || rooms.length === 0) {
       send(null, null);
       return;
     }
@@ -727,8 +728,10 @@ export class RoborockCard extends LitElement {
         this.controlStartCalling = false;
         this.requestUpdate();
       }
-      if (plan !== null && run === this.wholeHomeRun)
-        this.runController.launch(plan.job, plan.rooms);
+      if (run !== this.wholeHomeRun) return;
+      // Without a shared job the plan only serves the local display (AC-168); without rooms: AC-172.
+      if (plan === null) this.runController.launch(null, []);
+      else this.runController.launch(plan.job, plan.rooms);
     });
   }
 

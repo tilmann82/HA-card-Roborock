@@ -70,7 +70,9 @@ export function hassForRunCard(
     if (history === "unavailable") throw new Error("history not available");
     return historyAnswer(await history);
   });
-  return withRunLive(Object.assign(base, { callWS }), live);
+  // An explicit `options.job` (also null or "unavailable") wins over the helper state of `live`.
+  const { helper: _helper, ...runLive } = live;
+  return withRunLive(Object.assign(base, { callWS }), options.job === undefined ? live : runLive);
 }
 
 /** Run start and first states: the robot is docked since a while and nothing is running. */
