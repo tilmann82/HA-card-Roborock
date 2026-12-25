@@ -90,7 +90,8 @@ const pill = (kind: string, icon: TemplateResult, text: string) =>
 
 function pills(state: RunListState, t: Translate) {
   const { phase } = state.view;
-  return html`${phase === "completed" ? pill("done", checkIcon(), t("job_done_label")) : nothing}
+  return html`${state.view.whole_home ? html`<span class="job-pill" data-kind="scope">${t("job_whole_home")}</span>` : nothing}
+    ${phase === "completed" ? pill("done", checkIcon(), t("job_done_label")) : nothing}
     ${phase === "aborted" ? pill("aborted", crossIcon(), t("job_aborted_label")) : nothing}
     ${phase === "ended" ? pill("ended", flagIcon(), t("job_ended_label")) : nothing}
     ${state.stale ? pill("stale", clockIcon(), t("job_stale")) : nothing}`;
@@ -128,7 +129,10 @@ export function renderRunList(state: RunListState, t: Translate) {
   const loading = state.history === "loading" && state.active;
   if (!loading && state.view.phase === "none") return nothing;
   const title = t("job_title");
-  return html`<section class="job" role="region" aria-label=${title} aria-busy=${ifDefined(loading ? "true" : undefined)}>
+  const name = state.view.whole_home
+    ? fill(t("job_title_whole_home"), { title, scope: t("job_whole_home") })
+    : title;
+  return html`<section class="job" role="region" aria-label=${name} aria-busy=${ifDefined(loading ? "true" : undefined)}>
     <div class="job-head"><h3 class="job-title">${title}</h3><div class="job-pills">${loading ? nothing : pills(state, t)}</div></div>
     ${loading ? placeholder() : content(state, t)}
     <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">${state.announcement}</p>

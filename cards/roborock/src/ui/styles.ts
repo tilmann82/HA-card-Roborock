@@ -266,8 +266,10 @@ export const statusViewStyles = css`
   }
 
   .controls .notice.info span {
+    min-inline-size: 0;
     color: var(--primary-text-color, #1c1c1e);
     font-weight: 400;
+    overflow-wrap: anywhere;
   }
 
   /* Map bar (increment 8): current room, then map select with its messages; part of the status header. */
@@ -1159,6 +1161,8 @@ export const statusViewStyles = css`
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
   }
 
   .job-pill {
@@ -1171,6 +1175,8 @@ export const statusViewStyles = css`
     color: var(--primary-text-color, #1c1c1e);
     font-size: 13px;
     font-weight: 600;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   .job-pill .icon {
@@ -1499,6 +1505,11 @@ export const statusViewStyles = css`
 
     .rooms {
       display: none;
+    }
+
+    /* Multi-line hint: the symbol stays at the first line. */
+    .controls .notice {
+      align-items: flex-start;
     }
 
     /* Very small card (AC-85): only active room and progress stay. */

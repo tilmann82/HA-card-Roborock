@@ -1035,7 +1035,11 @@ export class RoborockCard extends LitElement {
               timedOut: this.actionRunner.timedOut,
               modeError:
                 this.modeStartError("controls", t) ??
-                (this.controlsHint === null ? null : t(this.controlsHint)),
+                (this.controlsHint === "mode_not_ready_error" ? t(this.controlsHint) : null),
+              hint:
+                this.controlsHint === null || this.controlsHint === "mode_not_ready_error"
+                  ? null
+                  : t(this.controlsHint),
               startLocked: this.startLocked,
             },
             t,
