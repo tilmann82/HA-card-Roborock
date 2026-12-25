@@ -57,6 +57,10 @@ entities:
   last_clean_end: sensor.robert_last_clean_end
 ```
 
+- Seit v0.3.3: Ein Start ohne Raumauswahl füllt die Auftragsliste mit allen Räumen der gewählten Karte
+  („Ganzes Haus“). Die Liste trägt eine Kennzeichnung, ist wie bei gewählten Räumen sortiert und kennt
+  kein „als Nächstes“.
+
 ### Helfer einrichten
 
 Beide Helfer sind optional und werden unter _Einstellungen → Geräte & Dienste → Helfer_ angelegt.
@@ -71,6 +75,11 @@ job_helper: input_text.roborock_auftrag
 1. `input_select` (`cleaning_mode_helper`) mit den Optionen des Selects „Reinigungsmodus“ deines Geräts,
    beim Referenzgerät z. B. `vacuum`, `vac_and_mop`, `mop`, `custom`, `smart_mode`.
 2. `input_text` (`job_helper`) mit der maximalen Länge **255** Zeichen (Höchstwert in Home Assistant).
+   Die maximale Länge muss ausdrücklich auf 255 eingestellt werden, sonst gilt die Standardlänge von 100
+   Zeichen. Das betrifft vor allem Aufträge für das ganze Haus mit vielen Räumen: Ein solcher Auftrag braucht
+   etwa 18 + 3 × n Zeichen (n = Anzahl der Räume), also bei 255 Zeichen rund 79 Räume, bei 100 Zeichen
+   rund 27. Ist der Helfer zu kurz, startet die Reinigung trotzdem, die Karte zeigt den Hinweis „Helfer zu
+   kurz“, und der Auftrag wird nicht geteilt: Die Anzeige erscheint nur auf dem startenden Gerät.
 3. Beim Referenzgerät wurde beobachtet, dass Nutzer ohne Administratorrechte die Helfer beschreiben können
    (Dienste `input_select.select_option` und `input_text.set_value`); das ist keine allgemeine Zusicherung.
    Sind die Dienste gesperrt, lässt sich der Plan dort nicht speichern.
@@ -102,6 +111,16 @@ Grenzen ab v0.3.2:
   die Karte keine Ergebnisanzeige.
 - Die Sortierung der Auftragsliste zeigt keine Reihenfolge des Roboters; er folgt der Reihenfolge der App.
 - Die Frist von 85 s und die Startfrist von 90 s sind Schätzungen und werden am Gerät bestätigt.
+
+Grenzen ab v0.3.3:
+
+- Fremdstarts (Roborock-App, Taste am Gerät, Automation) und „Fortsetzen“ bleiben ohne Plan.
+- Die Karten v0.3.0 bis v0.3.2 zeigen bei einem Ganz-Haus-Auftrag im Helfer den Rückfall (keine
+  Raumliste), aber keinen Absturz.
+- Nicht gereinigte oder nie gemeldete Räume: Wie sich das Laufende dann verhält, ist noch nicht festgelegt.
+  Der Gerätetest (G-1) steht aus; dieses Verhalten gilt nicht als fertig.
+- Restrisiko: Startet jemand innerhalb von 120 s nach einem eigenen Ganz-Haus-Auftrag in der App eine
+  Raumreinigung, kann sie dem alten Plan zugeordnet werden.
 
 ## Funktionsumfang v0.2
 

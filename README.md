@@ -40,6 +40,15 @@ dem Neuladen. Neu ist eine Endzeit-Zeile über die optionale Entität `entities.
 automatisch erkannt). Die Auftragsliste sortiert sich mit kurzer Animation um. Bekannte Grenzen: siehe
 „Bekannte Grenzen“ in der Kartendokumentation (`cards/roborock/README.md`).
 
+### Änderungen in v0.3.3
+
+Ganzes Haus: Ein Start ohne Raumauswahl füllt die Auftragsliste mit allen Räumen der gewählten Karte,
+mit Kennzeichnung und gleicher Sortierung wie bei gewählten Räumen. Der Auftrags-Helfer (`input_text`)
+muss auf höchstens 255 Zeichen Länge eingestellt werden (sonst gilt 100): bei 255 etwa 79 Räume, bei 100
+etwa 27. Ist der Helfer zu kurz, erscheint „Helfer zu kurz“ und die Anzeige nur auf dem startenden Gerät.
+Offen: Das Laufende bei nicht gereinigten Räumen ist bis zum Gerätetest G-1 nicht festgelegt. Bekannte
+Grenzen: siehe „Bekannte Grenzen“ in der Kartendokumentation (`cards/roborock/README.md`).
+
 Details je Version: [cards/roborock/README.md](cards/roborock/README.md).
 
 ## Installation über HACS
