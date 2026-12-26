@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="de" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roborock-Karte · Mock-up v0.4.0 Bedienung</title>
+<style>
+/* ---- Harness: simuliert das HA-Theme (nur im Mock-up, nicht Teil der Karte) ---- */
+:root{--primary-color:#0a64c8;--text-primary-color:#fff;--primary-text-color:#1c1c1e;--secondary-text-color:#5c5c61;
+--card-background-color:#fff;--divider-color:rgba(60,60,67,.18);--error-color:#c62828;--success-color:#2e7d32;
+--ha-card-border-radius:16px;--page:#f2f2f7}
+[data-theme=dark]{--primary-color:#5aa9ff;--text-primary-color:#001a33;--primary-text-color:#f2f2f7;--secondary-text-color:#a1a1a8;
+--card-background-color:#1c1c1e;--divider-color:rgba(255,255,255,.16);--error-color:#ff8a80;--success-color:#6fcf7f;--page:#000;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--primary-text-color);font:400 1rem/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+button{font-family:inherit}
+:focus-visible{outline:3px solid var(--primary-color);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.notice{margin:0;padding:10px 24px;font-size:.875rem;font-weight:600;text-align:center;background:color-mix(in srgb,var(--primary-color) 14%,var(--page));color:var(--primary-text-color)}
+
+/* Kontrollleiste (nur Mock-up) */
+.ctl{margin:16px auto 0;max-width:1032px;width:calc(100% - 32px);padding:12px 16px 16px;border:2px dashed var(--divider-color);border-radius:16px;display:grid;gap:12px}
+.ctl h1{margin:0;font-size:.8125rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--secondary-text-color)}
+.ctl .row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.seg{display:flex;gap:2px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--primary-text-color) 8%,transparent)}
+.seg button{min-height:44px;min-width:44px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--primary-text-color);font-size:.9375rem;cursor:pointer}
+.seg button:hover{background:color-mix(in srgb,var(--primary-text-color) 6%,transparent)}
+.seg button[aria-pressed=true]{background:var(--card-background-color);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.tbtn{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:color-mix(in srgb,var(--primary-text-color) 10%,transparent);color:var(--primary-text-color);font-size:.9375rem;font-weight:600;cursor:pointer}
+.tbtn:hover{background:color-mix(in srgb,var(--primary-text-color) 15%,transparent)}
+.chk{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:.9375rem;cursor:pointer}
+.chk input{width:22px;height:22px;margin:0;accent-color:var(--primary-color)}
+.dbg{margin:0;font:.8125rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--secondary-text-color)}
+.dbg ol{margin:4px 0 0;padding-left:20px}
+.stage{margin:16px auto 32px;max-width:calc(100% - 32px)}
+.stage.wide{width:1000px}
+.stage.narrow{width:320px}
+.note{margin:0 auto 32px;max-width:70ch;padding:0 16px;font-size:.8125rem;color:var(--secondary-text-color)}
+
+/* ---- Karte ---- */
+.card{container-type:inline-size;position:relative;overflow:hidden;
+--rc-accent:var(--primary-color,#0a64c8);--rc-on-accent:var(--text-primary-color,#fff);
+--rc-text:var(--primary-text-color,#1c1c1e);--rc-text2:var(--secondary-text-color,#5c5c61);
+--rc-line:var(--divider-color,rgba(60,60,67,.18));--rc-error:var(--error-color,#c62828);--rc-ok:var(--success-color,#2e7d32);
+--rc-bg:var(--card-background-color,#fff);
+--rc-fill:color-mix(in srgb,var(--rc-text) 6%,transparent);--rc-ease:cubic-bezier(.32,.72,0,1);
+background:var(--rc-bg);color:var(--rc-text);border-radius:var(--ha-card-border-radius,16px);box-shadow:0 0 0 1px var(--rc-line)}
+.inner{display:grid;gap:16px;padding:16px;grid-template-columns:minmax(0,1fr)}
+.col{display:grid;gap:16px;align-content:start;min-width:0}
+.hero{border-radius:12px;background:var(--rc-fill);overflow:hidden}
+.hero svg{display:block;width:100%;height:auto}
+.hero .rm{fill:color-mix(in srgb,var(--rc-text) 8%,var(--rc-bg));stroke:var(--rc-bg);stroke-width:3;transition:fill .25s var(--rc-ease)}
+.hero .rm.running{fill:color-mix(in srgb,var(--rc-accent) 38%,var(--rc-bg))}
+.hero .rm.done{fill:color-mix(in srgb,var(--rc-accent) 14%,var(--rc-bg))}
+.hero .sel{fill:none;stroke:var(--rc-accent);stroke-width:2.5;stroke-dasharray:5 4}
+.hero text{fill:var(--rc-text);font:600 11px -apple-system,system-ui,sans-serif}
+.hero .bot{fill:var(--rc-accent);stroke:var(--rc-bg);stroke-width:2.5;transition:cx .4s var(--rc-ease),cy .4s var(--rc-ease)}
+.hero .dock{fill:var(--rc-text2)}
+.status{display:grid;gap:4px}
+.status h2{margin:0;font-size:1.75rem;line-height:1.15;font-weight:700;letter-spacing:-.015em}
+.status p{margin:0;font-size:.9375rem;color:var(--rc-text2)}
+.bar{height:6px;border-radius:3px;background:var(--rc-fill);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--rc-accent);border-radius:3px;transition:width .3s var(--rc-ease)}
+.sec{display:grid;gap:8px;min-width:0}
+.sec>h3,.sechead{margin:0 0 0 16px;font-size:.8125rem;font-weight:400;text-transform:uppercase;letter-spacing:.04em;color:var(--rc-text2)}
+.sechead{display:flex;justify-content:space-between;gap:12px;margin-right:16px}
+.sechead h3{margin:0;font:inherit}
+
+/* Auftrag */
+.job{border-radius:14px;background:var(--rc-fill);overflow:hidden}
+.jobhead{padding:14px 16px;display:grid;gap:6px}
+.jobhead .t{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.jobhead b{font-size:1.0625rem;font-weight:600}
+.pill{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:12px;font-size:.8125rem;font-weight:600;color:var(--rc-accent);background:color-mix(in srgb,var(--rc-accent) 14%,var(--rc-bg))}
+.res{display:flex;align-items:center;gap:8px;font-size:.9375rem;font-weight:600}
+.res.ok{color:var(--rc-ok)}
+.res.err{color:var(--rc-error)}
+.sub{font-size:.9375rem;color:var(--rc-text2)}
+.jobs{list-style:none;margin:0;padding:0}
+.jobs li{position:relative;display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 16px}
+.jobs li::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--rc-line)}
+.jobs .nm{flex:1;font-size:1.0625rem;min-width:0}
+.jobs .st{display:inline-flex;align-items:center;gap:6px;font-size:.9375rem;color:var(--rc-text2);white-space:nowrap}
+.jobs li.running{background:color-mix(in srgb,var(--rc-accent) 12%,transparent)}
+.jobs li.running .nm{font-weight:600}
+.jobs li.running .st{color:var(--rc-accent);font-weight:600}
+.jobs li.done .nm{color:var(--rc-text2)}
+.jobs li.unreported .st{color:var(--rc-error);font-weight:600}
+.empty{padding:20px 16px;border-radius:14px;background:var(--rc-fill);color:var(--rc-text2);font-size:.9375rem}
+.empty b{display:block;color:var(--rc-text);font-size:1.0625rem;font-weight:600;margin-bottom:2px}
+
+/* Bedienung */
+.ctrl{display:grid;gap:12px}
+.start{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;padding:10px 20px;border:0;border-radius:14px;background:var(--rc-accent);color:var(--rc-on-accent);
+font-size:1.0625rem;font-weight:600;line-height:1.2;text-align:center;cursor:pointer;transition:transform .2s var(--rc-ease),filter .2s,background-color .2s}
+.start:hover{filter:brightness(1.06)}
+.start:active{transform:scale(.97)}
+.start[aria-disabled=true]{background:var(--rc-fill);color:var(--rc-text2);cursor:not-allowed;filter:none;transform:none}
+.start[aria-busy=true]{cursor:progress}
+.spin{flex:none;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.hintline{margin:-4px 16px 0;font-size:.8125rem;line-height:1.35;color:var(--rc-text2)}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sbtn{min-height:48px;padding:6px 4px;border:0;border-radius:14px;background:color-mix(in srgb,var(--rc-accent) 12%,var(--rc-bg));color:var(--rc-accent);font-size:.9375rem;font-weight:600;line-height:1.15;cursor:pointer;transition:transform .2s var(--rc-ease),background-color .2s}
+.sbtn:hover{background:color-mix(in srgb,var(--rc-accent) 18%,var(--rc-bg))}
+.sbtn:active{transform:scale(.97)}
+.sbtn:disabled{background:var(--rc-fill);color:var(--rc-text2);opacity:.7;cursor:not-allowed;transform:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--rc-fill);color:var(--rc-text);font-size:1rem;cursor:pointer;transition:background-color .2s,transform .2s var(--rc-ease)}
+.chip:hover{background:color-mix(in srgb,var(--rc-text) 10%,transparent)}
+.chip:active{transform:scale(.97)}
+.chip[aria-pressed=true]{background:color-mix(in srgb,var(--rc-accent) 16%,var(--rc-bg));color:var(--rc-accent);font-weight:600;box-shadow:inset 0 0 0 1.5px var(--rc-accent)}
+.chip[aria-disabled=true]{opacity:.5;cursor:not-allowed}
+.chip .no{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:11px;background:var(--rc-accent);color:var(--rc-on-accent);font-size:.8125rem;font-variant-numeric:tabular-nums}
+
+/* Einstellungen */
+.disc{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:52px;padding:0 16px;border:0;border-radius:14px;background:var(--rc-fill);color:var(--rc-text);font-size:1.0625rem;font-weight:600;text-align:left;cursor:pointer}
+.disc:hover{background:color-mix(in srgb,var(--rc-text) 10%,transparent)}
+.disc .sum{margin-left:auto;font-weight:400;font-size:.9375rem;color:var(--rc-text2);text-align:right}
+.disc .ic{flex:none;color:var(--rc-text2);transition:transform .2s var(--rc-ease)}
+.disc[aria-expanded=false] .ic{transform:rotate(-90deg)}
+.group{list-style:none;margin:8px 0 0;padding:0;border-radius:14px;background:var(--rc-fill);overflow:hidden}
+.set{position:relative;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
+.set+.set::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--rc-line)}
+.set.enter{animation:enter .2s var(--rc-ease)}
+@keyframes enter{from{opacity:0;transform:translateY(-4px)}}
+.lab{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-height:24px}
+.lab b{font-weight:600;font-size:1.0625rem}
+.lab span{font-size:.9375rem;color:var(--rc-text2);text-align:right}
+.hint{margin:0;font-size:.8125rem;line-height:1.35;color:var(--rc-text2)}
+.sc{display:flex;flex-wrap:wrap;gap:2px;padding:2px;border-radius:11px;background:color-mix(in srgb,var(--rc-text) 9%,transparent)}
+.sc button{flex:1 1 auto;min-width:64px;min-height:44px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:var(--rc-text);font-size:.9375rem;font-weight:500;cursor:pointer;transition:background-color .2s,box-shadow .2s}
+.sc button[aria-checked=true]{background:var(--rc-bg);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:8px}
+.tiles button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:6px 12px;border:0;border-radius:12px;background:var(--rc-bg);color:var(--rc-text);font-size:.9375rem;font-weight:500;line-height:1.15;text-align:left;cursor:pointer;transition:background-color .2s,transform .2s var(--rc-ease)}
+.tiles button:active{transform:scale(.97)}
+.tiles button[aria-checked=true]{background:color-mix(in srgb,var(--rc-accent) 16%,var(--rc-bg));color:var(--rc-accent);font-weight:600;box-shadow:inset 0 0 0 1.5px var(--rc-accent)}
+
+/* Stopp-Dialog */
+.scrim{position:absolute;inset:0;z-index:3;display:grid;place-items:center;padding:16px;background:color-mix(in srgb,var(--rc-bg) 55%,transparent);backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px) saturate(160%)}
+.dlg{width:min(100%,360px);padding:20px;border-radius:18px;background:var(--rc-bg);box-shadow:0 0 0 1px var(--rc-line),0 12px 40px rgba(0,0,0,.28);display:grid;gap:12px}
+.dlg h2{margin:0;font-size:1.0625rem;font-weight:700}
+.dlg p{margin:0;font-size:.9375rem;color:var(--rc-text2)}
+.dlg .acts{display:grid;gap:8px;margin-top:4px}
+.dlg .start{min-height:48px}
+
+@container (min-width:480px){.inner{padding:20px;gap:20px}.col{gap:20px}}
+@container (min-width:800px){.inner{padding:24px;gap:24px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}.col{gap:24px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+@media (prefers-contrast:more){.card{box-shadow:0 0 0 2px var(--rc-text)}}
+</style>
+</head>
+<body>
+<p class="notice">Mock-up, keine echte Karte; Daten erfunden.</p>
+
+<section class="ctl" aria-label="Mock-up-Steuerung">
+  <h1>Mock-up-Steuerung (nicht Teil der Karte)</h1>
+  <div class="row">
+    <div class="seg" id="c-theme" role="group" aria-label="Farbschema">
+      <button type="button" data-theme="light">Hell</button><button type="button" data-theme="dark">Dunkel</button>
+    </div>
+    <div class="seg" id="c-width" role="group" aria-label="Breite">
+      <button type="button" data-w="wide">Breit</button><button type="button" data-w="narrow">Handy 320 px</button>
+    </div>
+    <div class="seg" id="c-lang" role="group" aria-label="Sprache der Karte">
+      <button type="button" data-l="de">de</button><button type="button" data-l="en">en</button>
+    </div>
+  </div>
+  <div class="row">
+    <button type="button" class="tbtn" id="c-ff">Zeit vorspulen</button>
+    <button type="button" class="tbtn" id="c-reset">Zustand zurücksetzen</button>
+    <label class="chk"><input type="checkbox" id="c-skip"> Raum auslassen (Bad wird nie gemeldet)</label>
+    <label class="chk"><input type="checkbox" id="c-auto" checked> Zeit läuft automatisch</label>
+    <label class="chk"><input type="checkbox" id="c-unk"> Reinigungsmodus nicht ermittelbar</label>
+  </div>
+  <div class="dbg" id="c-dbg"></div>
+</section>
+
+<main class="stage wide" id="stage"><div class="card" id="card"></div></main>
+<p class="note">Interaktives Mock-up zur Spec v0.4.0 (AC-182 bis AC-209). Das Gerät wird simuliert; „Dienstaufrufe“ oben zeigen, was die echte Karte senden würde. Fehlerfälle beim Setzen der Stärken sind hier nicht simuliert.</p>
+<div class="sr" id="live" aria-live="polite"></div>
+
+<script>
+/* ---------- Daten (erfunden) ---------- */
+const ROOMS=[
+ {id:'kitchen',x:10,y:10,w:100,h:80},{id:'living',x:110,y:10,w:140,h:110},{id:'hall',x:10,y:90,w:100,h:30},
+ {id:'bath',x:250,y:10,w:60,h:60},{id:'study',x:250,y:70,w:60,h:50},{id:'bed',x:10,y:120,w:150,h:90},{id:'guest',x:160,y:120,w:150,h:90}];
+const MODES=['vacuum','mop','vac_and_mop','mop_after_vacuum','smart_mode','custom'];
+const FANS=['quiet','balanced','turbo','max'];
+const MOPS=['low','medium','high'];
+const T={
+ de:{
+  room:{kitchen:'Küche',living:'Wohnzimmer',hall:'Flur',bath:'Bad',bed:'Schlafzimmer',study:'Arbeitszimmer',guest:'Gästezimmer'},
+  mode:{vacuum:'Nur Saugen',mop:'Nur Wischen',vac_and_mop:'Saugen und Wischen',mop_after_vacuum:'Wischen nach Saugen',smart_mode:'Smart',custom:'Benutzerdefiniert'},
+  fan:{quiet:'Leise',balanced:'Ausgewogen',turbo:'Turbo',max:'Max'},mop:{low:'Niedrig',medium:'Mittel',high:'Hoch'},
+  all:'Alle Räume reinigen',sel:n=>`Ausgewählte Räume reinigen (${n})`,resume:'Fortsetzen',pause:'Pause',stop:'Stop',dock:'Zum Dock',
+  applyNext:'Auswahl gilt ab dem nächsten Start',running:'Läuft bereits',starting:'Roboter startet …',
+  rooms:'Räume',nSel:n=>`${n} gewählt`,settings:'Einstellungen',repeats:'Wiederholungen',repHint:'Wiederholungen gelten nur für ausgewählte Räume',
+  controls:'Steuerung',modeLab:'Standard-Reinigungsmodus',fanName:'Saugstärke',mopName:'Wisch-Intensität',
+  jobTitle:'Reinigungsauftrag',house:'Ganzes Haus',progress:(d,t)=>`${d} von ${t} erledigt`,
+  st:{open:'offen',running:'läuft',done:'erledigt',unreported:'nicht gemeldet'},
+  done:'Abgeschlossen',ended:'Lauf beendet',aborted:'Abgebrochen',at:r=>`bei ${r}`,unrep:n=>`${n} ${n===1?'Raum':'Räume'} nicht gemeldet`,
+  jobRooms:(n,r)=>`${n} ${n===1?'Raum':'Räume'}, ${r}×`,
+  vac:{docked:'Angedockt',idle:'Leerlauf',cleaning:'Reinigt',paused:'Pausiert',returning:'Kehrt zum Dock zurück',starting:'Roboter startet …'},
+  battery:'Akku 87 %',cur:'Aktueller Raum',now:r=>`Jetzt: ${r}`,
+  emptyT:'Noch kein Auftrag',emptyD:'Starte eine Reinigung, dann erscheint hier der Ablauf.',
+  mapAlt:'Beispielkarte',sum:(n,m)=>m?`${n}×, ${m}`:`${n}×`,
+  dlgT:'Raumreinigung wurde gestoppt',dlgB:'Der Roboter setzt die Raumreinigung nicht fort. Ein Start beginnt eine Reinigung der ganzen Wohnung.',dlgStart:'Ganze Reinigung starten',dlgDock:'Zum Dock'},
+ en:{
+  room:{kitchen:'Kitchen',living:'Living room',hall:'Hallway',bath:'Bathroom',bed:'Bedroom',study:'Study',guest:'Guest room'},
+  mode:{vacuum:'Vacuum only',mop:'Mop only',vac_and_mop:'Vacuum and mop',mop_after_vacuum:'Mop after vacuum',smart_mode:'Smart',custom:'Custom'},
+  fan:{quiet:'Quiet',balanced:'Balanced',turbo:'Turbo',max:'Max'},mop:{low:'Low',medium:'Medium',high:'High'},
+  all:'Clean all rooms',sel:n=>`Clean selected rooms (${n})`,resume:'Resume',pause:'Pause',stop:'Stop',dock:'Return to dock',
+  applyNext:'Selection applies to the next start',running:'Already running',starting:'Robot is starting …',
+  rooms:'Rooms',nSel:n=>`${n} selected`,settings:'Settings',repeats:'Repeats',repHint:'Repeats apply to selected rooms only',
+  controls:'Controls',modeLab:'Default cleaning mode',fanName:'Suction power',mopName:'Mop intensity',
+  jobTitle:'Cleaning job',house:'Whole home',progress:(d,t)=>`${d} of ${t} done`,
+  st:{open:'open',running:'running',done:'done',unreported:'not reported'},
+  done:'Completed',ended:'Run ended',aborted:'Aborted',at:r=>`at ${r}`,unrep:n=>`${n} ${n===1?'room':'rooms'} not reported`,
+  jobRooms:(n,r)=>`${n} ${n===1?'room':'rooms'}, ${r}×`,
+  vac:{docked:'Docked',idle:'Idle',cleaning:'Cleaning',paused:'Paused',returning:'Returning to dock',starting:'Robot is starting …'},
+  battery:'Battery 87 %',cur:'Current room',now:r=>`Now: ${r}`,
+  emptyT:'No job yet',emptyD:'Start a cleaning and the progress will show up here.',
+  mapAlt:'Sample map',sum:(n,m)=>m?`${n}×, ${m}`:`${n}×`,
+  dlgT:'Room cleaning was stopped',dlgB:'The robot does not resume the room cleaning. Starting begins a cleaning of the whole home.',dlgStart:'Start full cleaning',dlgDock:'Return to dock'}
+};
+
+/* ---------- Zustand ---------- */
+const UI={theme:'light',wide:true,lang:'de',auto:true,skip:false,unknown:false};
+let S,timer=null,startTimer=null,prevVisible={fan:false,mop:false};
+function fresh(){return{vac:'docked',sel:[],reps:1,defMode:'vac_and_mop',runMode:null,fan:'balanced',mop:'medium',open:false,
+ job:null,result:null,dialog:false,dialogJustOpened:false,startLabel:'',log:[]}}
+const t=()=>T[UI.lang];
+const rn=id=>t().room[id];
+function log(s){S.log.unshift(s);S.log=S.log.slice(0,6)}
+
+/* ---------- Abgeleitetes ---------- */
+function authMode(){ // maßgeblicher Modus (AC-206/207)
+ if(UI.unknown)return null;
+ return ['cleaning','paused','returning'].includes(S.vac)?(S.runMode||S.defMode):S.defMode}
+function visible(){const m=authMode();return{fan:m!=='mop',mop:m!=='vacuum'}}
+function startState(){
+ const n=S.sel.length,L=t();
+ const label=S.vac==='starting'?S.startLabel:S.vac==='paused'?L.resume:n?L.sel(n):L.all;
+ let disabled=false,hint='',busy=false;
+ if(S.vac==='starting')busy=true;
+ else if(S.vac==='paused'){if(n)hint=L.applyNext}
+ else if(S.vac==='cleaning'){disabled=true;hint=L.running}
+ else if(S.vac==='returning'&&n){disabled=true;hint=L.running}
+ return{label,disabled,hint,busy}}
+const isBusy=()=>S.vac==='starting';
+
+/* ---------- Ablauf ---------- */
+function advance(){ // nächster Raum; false = Plan fertig
+ const j=S.job,cur=j.rooms.find(r=>r.st==='running');if(cur)cur.st='done';
+ for(const r of j.rooms){
+  if(r.st!=='open')continue;
+  if(UI.skip&&r.id==='bath'){r.st='unreported';continue}
+  r.st='running';announceRoom(r.id);return true}
+ S.vac='returning';return false}
+function finish(){
+ S.vac='docked';S.runMode=null;
+ if(S.job){S.result=S.job.aborted?'aborted':S.job.rooms.some(r=>r.st==='unreported')?'ended':'done'}}
+function completeStart(){
+ clearTimeout(startTimer);startTimer=null;
+ if(S.vac!=='starting')return;
+ S.runMode=S.defMode;S.vac='cleaning';advance()}
+function begin(){
+ const n=S.sel.length;
+ S.startLabel=startState().label;S.vac='starting';S.result=null;S.runMode=null;
+ const ids=n?S.sel.slice():ROOMS.map(r=>r.id);
+ S.job={kind:n?'rooms':'house',reps:n?S.reps:1,rooms:ids.map(id=>({id,st:'open'})),aborted:false,stoppedAt:null};
+ log(`select.select_option → ${S.defMode}`);
+ log(n?`vacuum.send_command app_segment_clean {segments:[${S.sel.join(',')}], repeat:${S.reps}}`:'vacuum.start (Ganz-Haus-Plan)');
+ startTimer=setTimeout(()=>{completeStart();render()},1500)}
+function pressStart(){
+ const s=startState();if(s.disabled||s.busy)return;
+ if(S.vac==='paused'){S.vac='cleaning';log('vacuum.start (fortsetzen)');render();return}
+ if(S.vac==='idle'&&S.job&&S.job.aborted&&S.job.kind==='rooms'&&!S.sel.length){S.dialog=true;S.dialogJustOpened=true;render();return}
+ begin();render()}
+function abortJob(){
+ const j=S.job;if(!j)return;
+ const cur=j.rooms.find(r=>r.st==='running');
+ if(cur){j.stoppedAt=cur.id;cur.st='open'}
+ j.aborted=true;S.result='aborted'}
+function pressStop(){
+ if(!['cleaning','paused'].includes(S.vac))return;
+ abortJob();S.vac='idle';S.runMode=null;log('vacuum.stop');render()}
+function pressDock(){
+ if(!['cleaning','paused','idle'].includes(S.vac))return;
+ if(S.vac!=='idle')abortJob();
+ S.vac='returning';log('vacuum.return_to_base');render()}
+function pressPause(){if(S.vac!=='cleaning')return;S.vac='paused';log('vacuum.pause');render()}
+function tick(){
+ if(S.vac==='starting')completeStart();
+ else if(S.vac==='cleaning')advance();
+ else if(S.vac==='returning')finish();
+ else return;
+ render()}
+function resetAll(){clearTimeout(startTimer);startTimer=null;S=fresh();prevVisible={fan:false,mop:false};render()}
+function schedule(){clearInterval(timer);timer=setInterval(()=>{if(UI.auto&&['cleaning','returning'].includes(S.vac))tick()},2500)}
+
+/* ---------- Rendering ---------- */
+const $=id=>document.getElementById(id);
+const chev='<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const chkI='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const spinI='<svg class="spin" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9" opacity=".9"/></svg>';
+const sym={open:'○',running:'●',done:'✓',unreported:'⚠'};
+let lastAnnounce='';
+function announceRoom(id){lastAnnounce=t().now(rn(id))}
+
+function mapSvg(){
+ const j=S.job,L=t();
+ const stOf=id=>{const r=j&&j.rooms.find(x=>x.id===id);return r?r.st:'open'};
+ const run=ROOMS.find(r=>stOf(r.id)==='running');
+ const rects=ROOMS.map(r=>`<rect class="rm ${stOf(r.id)==='unreported'?'':stOf(r.id)}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="8"/>`).join('');
+ const sels=S.sel.map(id=>{const r=ROOMS.find(x=>x.id===id);return `<rect class="sel" x="${r.x+4}" y="${r.y+4}" width="${r.w-8}" height="${r.h-8}" rx="6"/>`}).join('');
+ const labels=ROOMS.map(r=>`<text x="${r.x+r.w/2}" y="${r.y+r.h/2+4}" text-anchor="middle">${rn(r.id)}</text>`).join('');
+ const bot=run?`<circle class="bot" cx="${run.x+run.w/2}" cy="${run.y+run.h/2-14}" r="8"/>`:'';
+ const dock=`<rect class="dock" x="16" y="96" width="14" height="18" rx="4"/>`;
+ return `<svg viewBox="0 0 320 220" role="img" aria-label="${L.mapAlt}">${rects}${sels}${labels}${dock}${bot}</svg>`}
+
+function statusBlock(){
+ const L=t(),j=S.job;
+ const run=j&&j.rooms.find(r=>r.st==='running');
+ const done=j?j.rooms.filter(r=>r.st==='done'||r.st==='unreported').length:0;
+ const bar=j&&['cleaning','paused','returning'].includes(S.vac)?
+  `<div class="bar" role="progressbar" aria-label="${L.jobTitle}" aria-valuemin="0" aria-valuemax="${j.rooms.length}" aria-valuenow="${done}"><i style="width:${done/j.rooms.length*100}%"></i></div>`:'';
+ const sub=run&&['cleaning','paused'].includes(S.vac)?`${L.cur}: ${rn(run.id)} · ${L.battery}`:L.battery;
+ return `<div class="status"><h2>${L.vac[S.vac]}</h2><p>${sub}</p>${bar}</div>`}
+
+function jobBlock(){
+ const L=t(),j=S.job;
+ if(!j)return `<section class="sec" aria-labelledby="h-job"><h3 id="h-job">${L.jobTitle}</h3><div class="empty"><b>${L.emptyT}</b>${L.emptyD}</div></section>`;
+ const total=j.rooms.length,done=j.rooms.filter(r=>r.st==='done'||r.st==='unreported').length;
+ const unrep=j.rooms.filter(r=>r.st==='unreported').length;
+ let line='';
+ if(S.vac==='starting')line=`<div class="res" style="color:var(--rc-accent)">${spinI}${L.starting}</div>`;
+ else if(S.result==='done')line=`<div class="res ok">${chkI}${L.done}</div>`;
+ else if(S.result==='ended')line=`<div class="res err">⚠ ${L.ended}</div><div class="sub">${L.unrep(unrep)}</div>`;
+ else if(S.result==='aborted')line=`<div class="res err">${L.aborted}</div>${j.stoppedAt?`<div class="sub">${L.at(rn(j.stoppedAt))}</div>`:''}`;
+ else line=`<div class="sub">${L.progress(done,total)}</div>`;
+ const pill=j.kind==='house'?`<span class="pill">${L.house}</span>`:`<span class="pill">${L.jobRooms(total,j.reps)}</span>`;
+ const items=j.rooms.map((r,i)=>{
+  const status=L.st[r.st];
+  return `<li class="${r.st}" aria-label="${rn(r.id)}, ${status}, ${i+1}/${total}"><span class="nm">${rn(r.id)}</span><span class="st"><span aria-hidden="true">${sym[r.st]}</span>${status}</span></li>`}).join('');
+ return `<section class="sec" aria-labelledby="h-job"><div class="job"><div class="jobhead"><div class="t"><b id="h-job">${L.jobTitle}</b>${pill}</div>${line}</div><ol class="jobs">${items}</ol></div></section>`}
+
+function radio(group,opts,labels,cur,cls,labelId){
+ return `<div class="${cls}" role="radiogroup" aria-labelledby="${labelId}">${opts.map(o=>{
+  const on=o===cur;
+  return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on||(!opts.includes(cur)&&o===opts[0])?0:-1}" data-act="${group}" data-v="${o}" data-f="${group}:${o}">${labels[o]}${cls==='tiles'&&on?chkI:''}</button>`}).join('')}</div>`}
+
+function settingsBlock(){
+ const L=t(),v=visible(),m=authMode(),n=S.sel.length;
+ const sum=L.sum(S.reps,m?L.mode[m]:'');
+ const enter=k=>v[k]&&!prevVisible[k]?' enter':'';
+ const repLabels={1:'1×',2:'2×',3:'3×'};
+ const rows=`
+  <li class="set"><div class="lab"><b id="l-mode">${L.modeLab}</b><span>${L.mode[S.defMode]}</span></div>
+   ${radio('mode',MODES,L.mode,S.defMode,'tiles','l-mode')}</li>
+  ${v.fan?`<li class="set${enter('fan')}"><div class="lab"><b id="l-fan">${L.fanName}</b><span>${L.fan[S.fan]}</span></div>${radio('fan',FANS,L.fan,S.fan,'sc','l-fan')}</li>`:''}
+  ${v.mop?`<li class="set${enter('mop')}"><div class="lab"><b id="l-mop">${L.mopName}</b><span>${L.mop[S.mop]}</span></div>${radio('mop',MOPS,L.mop,S.mop,'sc','l-mop')}</li>`:''}
+  <li class="set"><div class="lab"><b id="l-rep">${L.repeats}</b><span>${S.reps}×</span></div>
+   ${radio('reps',[1,2,3],repLabels,S.reps,'sc','l-rep')}
+   ${n?'':`<p class="hint" id="rep-hint">${L.repHint}</p>`}</li>`;
+ return `<section class="sec">
+  <button type="button" class="disc" data-act="disc" data-f="disc" aria-expanded="${S.open}" aria-controls="set-body"><span>${L.settings}</span><span class="sum">${sum}</span>${chev}</button>
+  <div id="set-body" ${S.open?'':'hidden'}><ul class="group">${rows}</ul></div></section>`}
+
+function controlBlock(){
+ const L=t(),s=startState(),n=S.sel.length;
+ const hintId=s.hint?'start-hint':'';
+ const startBtn=`<button type="button" class="start" data-act="start" data-f="start" aria-disabled="${s.disabled}" ${s.busy?'aria-busy="true"':''} ${hintId?`aria-describedby="${hintId}"`:''}>${s.busy?spinI:''}<span>${s.label}</span></button>`;
+ const dis=a=>!a?'disabled':'';
+ const canPause=S.vac==='cleaning',canStop=['cleaning','paused'].includes(S.vac),canDock=['cleaning','paused','idle'].includes(S.vac);
+ const lock=isBusy();
+ const chips=ROOMS.map(r=>{const i=S.sel.indexOf(r.id),on=i>=0;
+  return `<button type="button" class="chip" data-act="chip" data-id="${r.id}" data-f="chip:${r.id}" aria-pressed="${on}" aria-disabled="${lock}">${on?`<span class="no" aria-hidden="true">${i+1}</span>`:''}${rn(r.id)}</button>`}).join('');
+ return `<section class="sec" aria-label="${L.controls}">
+  <div class="ctrl">${startBtn}${s.hint?`<p class="hintline" id="start-hint">${s.hint}</p>`:''}
+   <div class="row3">
+    <button type="button" class="sbtn" data-act="pause" data-f="pause" ${dis(canPause)}>${L.pause}</button>
+    <button type="button" class="sbtn" data-act="stop" data-f="stop" ${dis(canStop)}>${L.stop}</button>
+    <button type="button" class="sbtn" data-act="dock" data-f="dock" ${dis(canDock)}>${L.dock}</button>
+   </div></div></section>
+  <section class="sec" aria-labelledby="h-rooms"><div class="sechead"><h3 id="h-rooms">${L.rooms}</h3><span aria-live="polite">${n?L.nSel(n):''}</span></div><div class="chips">${chips}</div></section>
+  ${settingsBlock()}`}
+
+function dialogBlock(){
+ if(!S.dialog)return '';
+ const L=t();
+ return `<div class="scrim"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlg-t" aria-describedby="dlg-b">
+  <h2 id="dlg-t">${L.dlgT}</h2><p id="dlg-b">${L.dlgB}</p>
+  <div class="acts"><button type="button" class="start" data-act="dlgStart" data-f="dlgStart">${L.dlgStart}</button>
+  <button type="button" class="sbtn" data-act="dlgDock" data-f="dlgDock">${L.dlgDock}</button></div></div></div>`}
+
+function render(){
+ const card=$('card'),ae=document.activeElement;
+ let f=ae&&card.contains(ae)?ae.dataset.f:null;
+ card.lang=UI.lang;
+ card.innerHTML=`<div class="inner"><div class="col">${`<div class="hero">${mapSvg()}</div>`}${statusBlock()}</div>
+  <div class="col">${jobBlock()}${controlBlock()}</div></div>${dialogBlock()}`;
+ const v=visible();prevVisible=v;
+ // Fokus erhalten (AC-209: ausgeblendeter Wähler -> Modus-Wähler bzw. Kopfzeile)
+ let target=null;
+ if(S.dialogJustOpened){target=card.querySelector('[data-f="dlgStart"]');S.dialogJustOpened=false}
+ else if(f){target=card.querySelector(`[data-f="${CSS.escape(f)}"]`);
+  if(!target&&/^(fan|mop):/.test(f))target=card.querySelector('[data-f^="mode:"][aria-checked="true"]')||card.querySelector('[data-f="disc"]');
+  if(!target&&f==='dlgStart'||!target&&f==='dlgDock')target=card.querySelector('[data-f="start"]')}
+ if(target&&target.disabled)target=card.querySelector('[data-f="start"]');
+ if(target)target.focus({preventScroll:true});
+ // Live-Region: nur Wechsel des aktiven Raums
+ if(lastAnnounce){$('live').textContent=lastAnnounce;lastAnnounce=''}
+ renderDbg()}
+
+function renderDbg(){
+ const m=authMode(),src=['cleaning','paused','returning'].includes(S.vac)?'Gerät (Select)':'Helfer';
+ $('c-dbg').innerHTML=`Gerätestatus: <b>${S.vac}</b> · Maßgeblicher Modus: <b>${m||'nicht ermittelbar'}</b> (${UI.unknown?'–':src}) · Helfer: ${S.defMode} · Select: ${S.runMode||'vac_and_mop (Dock)'} · fan_speed: ${S.fan} · Wisch-Intensität: ${S.mop}
+ <br>Dienstaufrufe (simuliert):<ol>${S.log.length?S.log.map(x=>`<li>${x}</li>`).join(''):'<li>–</li>'}</ol>`}
+
+/* ---------- Ereignisse der Karte ---------- */
+function setStrength(key,val,svc){if(S[key]===val)return;S[key]=val;log(svc);render()}
+function onAction(b){
+ const a=b.dataset.act,v=b.dataset.v;
+ switch(a){
+  case 'start':pressStart();break;
+  case 'pause':pressPause();break;
+  case 'stop':pressStop();break;
+  case 'dock':pressDock();break;
+  case 'chip':{if(isBusy())return;const id=b.dataset.id,i=S.sel.indexOf(id);if(i>=0)S.sel.splice(i,1);else S.sel.push(id);render();break}
+  case 'disc':S.open=!S.open;render();break;
+  case 'reps':S.reps=+v;render();break;
+  case 'mode':if(S.defMode!==v){S.defMode=v;log(`input_select.select_option (Standardmodus) → ${v}`)}render();break;
+  case 'fan':setStrength('fan',v,`vacuum.set_fan_speed → ${v}`);break;
+  case 'mop':setStrength('mop',v,`select.select_option (Wisch-Intensität) → ${v}`);break;
+  case 'dlgStart':S.dialog=false;begin();render();$('card').querySelector('[data-f="start"]')?.focus();break;
+  case 'dlgDock':S.dialog=false;render();pressDock();$('card').querySelector('[data-f="start"]')?.focus();break;
+ }}
+$('card').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
+ if(b.getAttribute('aria-disabled')==='true')return;onAction(b)});
+$('card').addEventListener('keydown',e=>{
+ if(S.dialog){
+  if(e.key==='Escape'){S.dialog=false;render();$('card').querySelector('[data-f="start"]')?.focus();return}
+  if(e.key==='Tab'){const bs=[...$('card').querySelectorAll('.dlg button')],i=bs.indexOf(document.activeElement);
+   e.preventDefault();bs[(i+(e.shiftKey?-1:1)+bs.length)%bs.length].focus();return}}
+ const r=e.target.closest('[role=radio]');
+ if(r&&['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(e.key)){
+  e.preventDefault();
+  const sibs=[...r.parentElement.querySelectorAll('[role=radio]')],i=sibs.indexOf(r);
+  const d=(e.key==='ArrowRight'||e.key==='ArrowDown')?1:-1;
+  const next=sibs[(i+d+sibs.length)%sibs.length];
+  next.focus();onAction(next)}});
+
+/* ---------- Kontrollleiste ---------- */
+function applyUI(){
+ document.documentElement.dataset.theme=UI.theme;
+ $('stage').className='stage '+(UI.wide?'wide':'narrow');
+ document.querySelectorAll('#c-theme button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.theme===UI.theme));
+ document.querySelectorAll('#c-width button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.w==='wide')===UI.wide));
+ document.querySelectorAll('#c-lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===UI.lang));}
+$('c-theme').onclick=e=>{const b=e.target.closest('button');if(b){UI.theme=b.dataset.theme;applyUI()}};
+$('c-width').onclick=e=>{const b=e.target.closest('button');if(b){UI.wide=b.dataset.w==='wide';applyUI()}};
+$('c-lang').onclick=e=>{const b=e.target.closest('button');if(b){UI.lang=b.dataset.l;applyUI();render()}};
+$('c-ff').onclick=tick;
+$('c-reset').onclick=resetAll;
+$('c-skip').onchange=e=>{UI.skip=e.target.checked};
+$('c-auto').onchange=e=>{UI.auto=e.target.checked};
+$('c-unk').onchange=e=>{UI.unknown=e.target.checked;render()};
+
+UI.theme=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
+S=fresh();applyUI();schedule();render();
+</script>
+</body>
+</html>
