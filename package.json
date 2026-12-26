@@ -23,7 +23,7 @@
     "ha:down": "docker compose -f dev/homeassistant/docker-compose.yml down"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "typescript": "^7.0.2"
   }
 }
