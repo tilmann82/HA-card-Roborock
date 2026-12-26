@@ -79,8 +79,9 @@ abends leiser oder bei empfindlichen Böden weniger Wasser, auch während einer 
   bleibt ohne Version im Backlog.
 - Stärken in der Zusammenfassung der Kopfzeile „Einstellungen“. **[Verbindlich]** (OE-3 B): Die
   Kopfzeile bleibt wie in AC-129.
-- Änderung der Kachelauswahl „Standard-Reinigungsmodus“ (AC-121 bleibt, inklusive Darstellung und ohne
-  Sende-Verzögerung).
+- Änderung des Wählers „Standard-Reinigungsmodus“ (AC-121 bleibt, inklusive Darstellung als natives
+  Auswahlfeld und ohne Sende-Verzögerung). **[Verbindlich, 2026-12-26]** Das Mock-up zeigt an dieser Stelle
+  eine Kachelauswahl; die Karte behält das Auswahlfeld (das Mock-up wird nicht geändert).
 - Sende-Verzögerung für Wiederholungen: Sie lösen keinen Dienstaufruf aus (der Wert ist lokal in der Karte
   und wird erst beim Start gesendet) und wirken daher sofort.
 - Eigene Standard-Helfer für Saugstärke und Wisch-Intensität. Sie kommen nur, wenn Gate G-4 zeigt, dass
@@ -124,7 +125,7 @@ bzw. FAN_SPEED vorhanden).
 
 ## Akzeptanzkriterien
 
-Neu sind AC-182 bis AC-216 (AC-204 entfallen). Änderungen an bestehenden AC stehen in der Übersicht am
+Neu sind AC-182 bis AC-218 (AC-204 entfallen). Änderungen an bestehenden AC stehen in der Übersicht am
 Ende.
 
 *Eine Start-Taste*
@@ -170,6 +171,14 @@ Ende.
   Auswahl „Wiederholungen“ nach AC-125 gesperrt. Die Taste zeigt den Wartezustand und behält die
   Beschriftung, die beim Auslösen galt. Ein zweites Auslösen sendet nichts. Die Prüfung des Zustands
   unmittelbar vor dem Absenden (AC-127) gilt für beide Startarten.
+  *(Präzisierung ADR 0006 X-1, 2026-12-26):* Der Wartezustand endet für **beide** Startarten erst, wenn
+  sich der Zustand der Vacuum-Entität ändert, der Aufruf scheitert oder die Startfrist nach AC-181 (90 s)
+  abläuft; bis dahin bleiben Taste, Chips und „Wiederholungen“ gesperrt und die Beschriftung eingefroren.
+  Given ein Raumstart ist erfolgreich zurückgekehrt (Auswahl nach AC-41 verworfen) und das Vacuum meldet
+  noch `docked`, When der Nutzer die Taste erneut antippt (Doppeltipp), Then sendet die Karte nichts
+  (insbesondere kein `vacuum.start` für alle Räume). Ändert sich der Zustand innerhalb von 90 s nicht,
+  erscheint wie beim Start ohne Auswahl die Meldung „Keine Rückmeldung“ (AC-90/AC-181), jetzt auch beim
+  Raumstart.
 - **AC-190:** Given ein Raumlauf wurde gestoppt (Anzeige „Abgebrochen“, Vacuum `idle`). When kein Raum
   ausgewählt ist und der Nutzer „Alle Räume reinigen“ auslöst, Then öffnet sich der Dialog nach AC-119
   unverändert. When mindestens ein Raum ausgewählt ist und der Nutzer „Ausgewählte Räume reinigen (n)“
@@ -269,8 +278,8 @@ Ende.
     Saugstärke mit der Referenzliste (8 Optionen, AC-44) genau zwei Zeilen.
   - Bei zugeklapptem Bereich sind die Segmente weder per Tab erreichbar noch für Screenreader auffindbar
     (AC-130).
-  - Der Wähler „Standard-Reinigungsmodus“ ist **keine** Segment-Auswahl; er bleibt die bisherige
-    Kachelauswahl nach AC-121.
+  - Der Wähler „Standard-Reinigungsmodus“ ist **keine** Segment-Auswahl; er bleibt das bisherige native
+    Auswahlfeld nach AC-121 (das Mock-up zeigt hier Kacheln; es gilt das Auswahlfeld).
 - **AC-204:** entfallen (ersetzt durch AC-206 bis AC-209, Nutzerentscheidung OE-5 vom 2026-12-26).
 - **AC-205:** Given die Version v0.4.0 wird veröffentlicht. When ein Nutzer `cards/roborock/README.md`
   liest, Then beschreibt sie die eine Start-Taste (beide Beschriftungen samt Raumanzahl, Wiederholungen nur
@@ -308,9 +317,26 @@ Ende.
 
 - **AC-210 [Verbindlich]:** Given der Bereich „Einstellungen“ ist aufgeklappt. When die Karte ihn
   anzeigt, Then stehen die vorhandenen Bedienelemente in dieser Reihenfolge, sowohl optisch als auch in
-  der Tab- und Lesereihenfolge: (1) „Standard-Reinigungsmodus“ (Kachelauswahl, AC-121), (2) „Saugstärke“,
+  der Tab- und Lesereihenfolge: (1) „Standard-Reinigungsmodus“ (Wähler, AC-121), (2) „Saugstärke“,
   (3) „Wisch-Intensität“, (4) „Wiederholungen“. Fehlende oder ausgeblendete Elemente (AC-115, AC-199,
   AC-206) lassen keine Lücke; die übrigen behalten ihre relative Reihenfolge.
+
+*Einstellungen unabhängig von der Raumliste (Nutzerentscheidung 2026-12-26)*
+
+- **AC-217 [Verbindlich]:** Given die Raumliste ist nicht geladen (Raumbereich ausgeblendet mangels
+  SEND_COMMAND, leer, fehlerhaft oder lädt noch, AC-34/AC-35), und mindestens eines der Elemente
+  „Standard-Reinigungsmodus“ (AC-121, inklusive Leer- und Hinweiszustand), „Saugstärke“ (AC-194) oder
+  „Wisch-Intensität“ (AC-196) ist vorhanden. When die Karte angezeigt wird, Then erscheint der Bereich
+  „Einstellungen“ (Kopfzeile mit Auf-/Zuklappen nach AC-128 bis AC-133) unterhalb des Raumbereichs bzw.,
+  ohne Raumbereich, an derselben Stelle der Bedienung, und die vorhandenen Elemente sind nach AC-210
+  bedienbar. Given keines dieser Elemente und keine Raumliste ist vorhanden, Then fehlt der Bereich samt
+  Kopfzeile, ohne Hinweis.
+- **AC-218 [Verbindlich]:** Given die Raumliste ist nicht geladen (wie AC-217). When der Bereich
+  „Einstellungen“ aufgeklappt ist, Then fehlt die Auswahl „Wiederholungen“ samt Hinweis nach AC-193 (keine
+  Lücke, AC-210), und die Zusammenfassung der Kopfzeile enthält nur den Modus-Teil nach AC-129 (ohne
+  „n×“); ohne Modus-Teil ist die Zusammenfassung leer. Given die Raumliste wird geladen bzw. neu geladen,
+  When das Laden mit Räumen endet, Then erscheint „Wiederholungen“ mit dem bisherigen Wert; während eines
+  Neuladens bleibt der zuletzt gezeigte Zustand stehen (kein Springen).
 
 *Sende-Verzögerung der Stärken (OE-6 C, Nutzerentscheidung 2026-12-26)*
 
@@ -339,7 +365,7 @@ Ende.
   Wisch-Intensität vor Ablauf der Sende-Verzögerung `unavailable` oder `unknown` wird, Then sendet die
   Karte nicht, verwirft den ausstehenden Wert, sperrt die Auswahl nach AC-199 und zeigt den Gerätewert,
   sobald er wieder verfügbar ist.
-- **AC-215 [Vorschlag, architect]:** Given ein ausstehender Wert W. When der Nutzer den Bereich
+- **AC-215 [Festgelegt, Machbarkeit im ADR 0006 X-4 bestätigt]:** Given ein ausstehender Wert W. When der Nutzer den Bereich
   „Einstellungen“ zuklappt, die Auswahl nach AC-206 ausgeblendet wird oder die Karte von der Seite
   entfernt wird (Wechsel der Dashboard-Ansicht, Schließen des Bearbeitungsdialogs, Navigation in HA),
   Then sendet die Karte W sofort genau einmal (ohne den Rest der Sende-Verzögerung abzuwarten), sofern W
@@ -350,6 +376,11 @@ Ende.
   sofortige Senden hält zugleich die Regel „genau ein Aufruf“ ein. Der architect prüft, ob das Senden
   beim Entfernen der Karte zuverlässig möglich ist; ist es das nicht, gilt dort Verwerfen und die
   Abweichung wird in der Spec nachgetragen.
+  *(Präzisierung nach ADR 0006 X-4):* Entfernen innerhalb der HA-Oberfläche (Ansicht wechseln,
+  Bearbeitungsdialog schließen, Navigation in HA) sendet W sofort; die Antwort wird nicht angezeigt.
+  Schließen oder Neuladen der Seite verwirft W (der Browser meldet das Entfernen dabei nicht
+  verlässlich). Meldet HA die Verbindung als getrennt, wird W verworfen. Wechselt die konfigurierte
+  Vacuum-Entität, wird W ohne Senden verworfen.
 - **AC-216 [Festgelegt]:** Given der Nutzer wählt mit Pfeiltasten nacheinander mehrere Werte einer
   Auswahl. When ein Screenreader aktiv ist, Then wird je Wahl nur das neu fokussierte, gewählte Segment
   einmal angesagt (Name und Zustand „ausgewählt“ über `role="radio"`/`aria-checked`, ohne zusätzliche
@@ -410,7 +441,8 @@ Ende.
   Zeilenumbruch auf Handybreite ist erlaubt (AC-184).
 - Reihenfolge im aufgeklappten Bereich „Einstellungen“: Standard-Reinigungsmodus, Saugstärke,
   Wisch-Intensität, Wiederholungen (AC-210). Saugstärke, Wisch-Intensität und Wiederholungen sind
-  Segment-Auswahlen (AC-203), der Standard-Reinigungsmodus bleibt die Kachelauswahl (AC-121). Zustände
+  Segment-Auswahlen (AC-203), der Standard-Reinigungsmodus bleibt der Wähler als natives Auswahlfeld
+  (AC-121; abweichend vom Mock-up, das Kacheln zeigt). Zustände
   (nicht verfügbar, Fehler) wie AC-121. Ein ausstehender Wert sieht aus wie ein gewählter Wert (keine
   eigene Lade-Anzeige). Die Kopfzeile bleibt unverändert (AC-202). Das Ein- und Ausblenden je Modus soll
   ruhig wirken (kein Springen der übrigen Elemente über das Nötige hinaus).
@@ -449,7 +481,8 @@ Offene Fragen für das Discover von v0.4.1:
 | Geändert | AC-49 | Präzisiert: Irrelevante Einstellungen werden ausgeblendet (nicht deaktiviert), nach der Zuordnung Modus → sichtbare Auswahlen. Ersetzt durch AC-206 bis AC-209. |
 | Wortlaut | AC-38, AC-113, AC-124, AC-125, AC-127, AC-128, AC-132 | „Räume reinigen“ wird zu „Start-Taste mit Auswahl (‚Ausgewählte Räume reinigen (n)‘)“; „Wiederholungsregler“ wird zu „Auswahl ‚Wiederholungen‘“. AC-128: Der Bereich „Einstellungen“ liegt nicht mehr vor „Räume reinigen“, sondern unter den Raum-Chips; seine Lage gegenüber der Start-Taste zeigt das Mock-up. Inhalt und Reihenfolge des Bereichs nach AC-210. |
 | Wortlaut | AC-14, AC-116, AC-119, AC-167 | „Start“ wird zu „Alle Räume reinigen“ (Start-Taste ohne Auswahl). |
-| Unverändert | AC-121, AC-129 | Kachelauswahl „Standard-Reinigungsmodus“ bleibt (AC-121, ohne Sende-Verzögerung). Die Zusammenfassung der Kopfzeile bleibt wie bisher, ohne Stärken (AC-202). Der Hinweis in den Annahmen zu AC-128 bis AC-133 („v0.4 erweitert die Zusammenfassung“) entfällt. |
+| Unverändert | AC-121, AC-129 | Wähler „Standard-Reinigungsmodus“ bleibt natives Auswahlfeld (AC-121, ohne Sende-Verzögerung; Mock-up zeigt Kacheln, es gilt das Auswahlfeld). Die Zusammenfassung der Kopfzeile bleibt wie bisher, ohne Stärken (AC-202). Der Hinweis in den Annahmen zu AC-128 bis AC-133 („v0.4 erweitert die Zusammenfassung“) entfällt. |
+| Neu | AC-217, AC-218 | Einstellungsbereich unabhängig von der Raumliste; „Wiederholungen“ nur mit geladener Raumliste (Nutzerentscheidung 2026-12-26, ADR 0006 X-7). Präzisiert: AC-189 (Wartezustand bis Zustandsänderung bzw. 90 s, Doppeltipp), AC-215 (Senden beim Entfernen, ADR X-4). |
 | Neu | AC-182 bis AC-216 (AC-204 entfallen) | Eine Start-Taste mit Raumanzahl, Fortsetzen mit Hinweis, Wiederholungen ohne Auswahl, Saugstärke, Wisch-Intensität, Segment-Auswahl, Sichtbarkeit nach Modus, Reihenfolge, Sende-Verzögerung, README. |
 | Backlog | Abschnitt „v0.4 Reinigungseinstellungen“ | „danach je Raum“ und Gate G-2 (Rest) gestrichen. |
 
@@ -471,6 +504,11 @@ Entscheidungen des Nutzers (2026-12-26):
 - **Konzept/Mock-up [Verbindlich]:** Reihenfolge Standard-Reinigungsmodus, Saugstärke, Wisch-Intensität,
   Wiederholungen (AC-210); Segment-Auswahl für Saugstärke, Wisch-Intensität und Wiederholungen (AC-203).
 
+- **Nachentscheidungen [Verbindlich] (2026-12-26, nach ADR-Rückfragen):** (1) Der Wähler
+  „Standard-Reinigungsmodus“ bleibt ein natives Auswahlfeld (AC-121), auch wenn das Mock-up Kacheln zeigt.
+  (2) Der Bereich „Einstellungen“ erscheint unabhängig von der Raumliste; „Wiederholungen“ nur bei
+  geladener Raumliste (AC-217, AC-218).
+
 Noch offen: nur Gate G-4.
 
 - **Gate G-4 (Gerätetest durch den Nutzer, vor der Abnahme):** (a) Bleiben Saugstärke und
@@ -485,9 +523,8 @@ Noch offen: nur Gate G-4.
 
 Für den architect:
 
-- **AC-215 [Vorschlag, architect]:** Ausstehenden Wert beim Zuklappen, Ausblenden oder Entfernen der
-  Karte sofort senden, nur bei nicht mehr möglicher Verbindung verwerfen. Machbarkeit beim Entfernen der
-  Karte im ADR bestätigen; Abweichung in die Spec zurückmelden.
+- **AC-215 (erledigt):** Machbarkeit in ADR 0006 X-4 bestätigt; Präzisierungen (Seite schließen/neu laden,
+  getrennte Verbindung, Wechsel der Vacuum-Entität = verwerfen) stehen in AC-215.
 
 Annahmen (mit der Freigabe bestätigt, sofern der Nutzer nichts anderes sagt):
 

@@ -1754,6 +1754,345 @@ eine Freigabe vor G-1 wählt).
 Format 2. Räume für das ganze Haus auszuschließen (OE-2 C) bräuchte Config und eine Ausschlussliste im
 Auftrag – die Länge wird dann knapp.
 
+## Nachtrag: v0.4.0 – Eine Start-Taste, Saugstärke und Wisch-Intensität (2026-12-26)
+
+- **Status:** angenommen (X-1 bis X-7; Rückfragen vom Nutzer am 2026-12-26 entschieden, X-7).
+  Gate G-4 (Gerätetest) vor der Abnahme.
+- **Spec:** `docs/specs/roborock-card-v0.4.0-entwurf.md` (AC-182 bis AC-216, freigegeben 2026-12-26),
+  Mock-up `docs/design/mockups/roborock-card/v0.4.0-bedienung.html`.
+- **Warum ein Nachtrag:** Reducer, `RunController`, Auftrags-Codec, `ModeStartRunner`, gemeinsamer Schritt
+  „Auftrag teilen“ (W-3 A) und `SettingsDisclosure` bleiben. Neu sind die Zusammenführung zweier
+  Start-Auslöser, zwei Geräte-Einstellungen mit Sende-Verzögerung und ein gemeinsames Bedienelement.
+- **Befunde im Code (entscheidend):**
+  1. Die Rolle `mop_intensity` (Select, `translation_key` `mop_intensity`) gibt es seit v0.1 in
+     `core/roles.ts`, `types.ts` (`ROLES`) und im Editor (`editor-schema.ts`, Filter `select`). Die
+     Config-Prüfung (`config.ts`) prüft bei `entities` aber nur „enthält einen Punkt“, nicht die Domain.
+  2. Der Raumstart sendet `app_segment_clean` direkt (`sendRoomsStart`) und gibt die Sperre frei, sobald
+     der **Aufruf** zurückkehrt; danach verwirft er die Auswahl. Der Ganz-Haus-Start läuft über
+     `actionRunner.trigger("start")` und bleibt bis zur **Zustandsänderung** (höchstens 90 s, AC-181) im
+     Wartezustand. Mit nur noch einer Taste stünde nach einem Raumstart sofort „Alle Räume reinigen“
+     bedienbar da, während der Roboter noch `docked` meldet (gemessene Startverzögerung bis 33 s, W-4):
+     Ein Doppeltipp startete dann das ganze Haus. Das entscheidet X-1.
+  3. `shouldUpdate` rendert nur bei Änderungen beobachteter Entitäten neu; die Wisch-Intensität muss in
+     diese Liste (sonst folgt die Anzeige dem Gerät nicht).
+  4. Der Einstellungsbereich wird heute nur im Zustand `rooms` der Raumliste gerendert (in
+     `rooms-view.ts`, vor „Räume reinigen“), Reihenfolge Wiederholungen → Modus. AC-210 verlangt Modus →
+     Saugstärke → Wisch-Intensität → Wiederholungen.
+  5. Der Wähler „Standard-Reinigungsmodus“ ist im Code ein natives `<select>`, die Spec nennt ihn
+     „Kachelauswahl“, das Mock-up zeichnet Kacheln (Rückfrage 1).
+
+### Überholte Aussagen in diesem ADR
+
+- **Umsetzungsreihenfolge, Punkte 15 bis 17** (v0.4: Selects inkl. Wisch-Modus, Saugstärke, Einstellungen
+  je Raum, Sequenzen/Format 2): ersetzt durch die Inkremente 16a bis 16g unten. Wisch-Modus und
+  Einstellungen je Raum entfallen für v0.4.0 (Spec, „Nicht enthalten“); Format 2 wird nicht gebraucht.
+- **W-3, „B ist der Erweiterungspunkt, sobald v0.4 (Sequenzen) einen dritten Startweg bringt“:** v0.4.0
+  bringt keinen dritten Startweg; der `JobStartRunner` bleibt Erweiterungspunkt (X-1).
+- **Nachtrag Einstellungsbereich (10c), „v0.4 erweitert die Zusammenfassung“:** entfällt (AC-202).
+- **W-4, AC-181 („Frist nur für den Ganz-Haus-Start“):** Die 90-s-Frist gilt ab v0.4.0 für jeden Start über
+  die eine Taste (X-1).
+
+### X-1 Eine Start-Taste: Zusammenführung der Startwege (AC-182 bis AC-192)
+
+- **A: Nur den Auslöser zusammenführen.** Die Taste in `.controls` ruft je nach Auswahl `onRoomsStart`
+  oder `startWholeHome`; beide Ausführungswege bleiben wie sie sind. Vorteile: kleinster Eingriff, kein
+  Verhaltenswechsel am Raumstart. Nachteile: Befund 2 – nach erfolgreichem Raumaufruf ist die Taste sofort
+  wieder frei und trägt „Alle Räume reinigen“; Doppelstart-Gefahr. Zwei Sperrlogiken an einer Taste
+  (`starting` vs. `actionRunner.pending`), zwei Fehlerbilder. Aufwand S. **Verworfen** (Risiko).
+- **B: Auslöser zusammenführen und den letzten Sendeschritt beider Wege über den `ActionRunner` führen.**
+  `sendRoomsStart` ruft `callSegmentClean` innerhalb von `actionRunner.trigger("start", …)`, genau wie
+  `sendWholeHomeStart` `vacuum.start`. Vorbereitung (Modus, Auftrag teilen, Bereitschaftsprüfung)
+  bleibt getrennt und unverändert. Vorteile: eine Wartezustands- und Sperrquelle für die Taste; die
+  90-s-Frist (AC-181) und „Keine Rückmeldung“ (AC-90) gelten für beide Startarten; kein Doppelstart, weil
+  die Taste bis zur Zustandsänderung wartet. Nachteile: Raumstart erhält eine Zeitgrenze, die er vorher
+  nicht hatte (neu: „Keine Rückmeldung“ nach 90 s ohne Zustandswechsel); der Fehler des Raumaufrufs muss
+  die allgemeine Meldung „Aktion fehlgeschlagen“ durch die Raum-Meldung mit „Neu laden“ (AC-117) ersetzen.
+  Aufwand M.
+- **C: Eigener `StartCoordinator`/`JobStartRunner` (ReactiveController)** für beide Wege samt
+  Schreiben, Rücklesen, Bereitschaft und Senden (W-3 B). Vorteile: kleinere Karte, isoliert testbar.
+  Nachteile: verschiebt frisch abgenommene Pfade (v0.3.3/v0.3.4) samt Lebenszyklus; größtes
+  Regressionsrisiko ohne fachlichen Gewinn in v0.4.0. Aufwand L.
+
+**Entscheidung: B.** C bleibt Erweiterungspunkt.
+
+**Beschriftung und Zustandsmatrix** als reine Funktion `buildStartButton` (`core/start-button.ts`), Eingang:
+Anzahl gewählter Räume n, Vacuum-Zustand, START-Feature, Wartezustand, eingefrorene Beschriftung.
+Ausgang: `label` (`all` | `selected(n)` | `resume`), `intent` (`whole_home` | `rooms` | `resume` | `plain` |
+`null`), `disabled` (nativ, nur n = 0 nach AC-91), `aria_disabled`, `hint` (Schlüssel oder `null`).
+
+| Vacuum-Zustand | n = 0 | n ≥ 1 |
+|---|---|---|
+| `docked`, `idle` | „Alle Räume reinigen“, bedienbar → `whole_home` (bzw. Stopp-Dialog, s. u.) | „Ausgewählte Räume reinigen (n)“, bedienbar → `rooms` |
+| `paused` | „Fortsetzen“ → `resume` (`vacuum.start`, kein Modus, kein Plan, AC-116) | „Fortsetzen“ → `resume`, Hinweis „Auswahl gilt ab dem nächsten Start“ per `aria-describedby` (AC-187) |
+| `returning`, `error` | „Alle Räume reinigen“, bedienbar → `plain` (`vacuum.start` ohne Modus/Plan, wie v0.3.4, AC-91) | „Ausgewählte Räume reinigen (n)“, `aria-disabled`, Hinweis „Läuft bereits“ bzw. „Roboter meldet einen Fehler“ (AC-188/AC-124) |
+| `cleaning` | „Alle Räume reinigen“, nativ `disabled` (AC-91) | wie oben, Hinweis „Läuft bereits“ |
+| `unavailable`, `unknown`, `null` | „Alle Räume reinigen“, nativ `disabled` | wie oben, Hinweis „Roboter nicht erreichbar“ |
+| Wartezustand (beliebig) | eingefrorene Beschriftung, `aria-busy`, `aria-disabled` (AC-189) | dito |
+
+- **Wartezustand** (AC-189) = `startLocked` (Modus, Helfer schreiben, Aufruf läuft) **oder**
+  `actionRunner.pending === "start"`. In dieser Zeit sind Taste, Raum-Chips und Wiederholungen gesperrt;
+  die Beschriftung beim Auslösen wird als `startLabel` in der Karte gespeichert und bis zum Ende des
+  Wartezustands verwendet. Festlegung: Die Sperre der Chips reicht bis zur Zustandsänderung bzw. Frist
+  (nicht nur bis zur Rückkehr des Aufrufs), sonst könnte die Beschriftung im Wartezustand wechseln.
+  Bei erfolgreichem Raumaufruf wird die Auswahl wie bisher verworfen (AC-41); die Taste zeigt bis zur
+  Zustandsänderung die eingefrorene Beschriftung mit Spinner.
+- **AC-127** gilt unverändert für beide Wege (Prüfung in `ModeStartRunner.confirm`, `afterJobWrite`,
+  Ablehnungspfad von `shareJob`); zusätzlich prüft `onStart` vor dem Auslösen `buildStartButton`.
+- **Stopp-Dialog** (AC-119/AC-190): Bedingung wird `n === 0 && idle && phase === "aborted" && has_plan &&
+  !whole_home`. Mit Auswahl startet die Taste direkt die Räume.
+- **Meldungen** (AC-192): `roomsHint` und `controlsHint` werden zu einem `startHint`; `startFailed`
+  (AC-117, mit „Neu laden“), Modusfehler beider Quellen (`ModeStartRunner`, `StartSource` bleibt intern für
+  das Verwerfen beim Kartenwechsel), AC-115-Hinweis, Sperrhinweis und AC-187-Hinweis stehen an der einen
+  Taste in `.controls`. Hat der Raumaufruf versagt, ersetzt `startFailed` die allgemeine Meldung des
+  `ActionRunner` (eine Meldung, nicht zwei).
+- **Layout** (AC-184): Start-Taste in eigener Zeile über Pause/Stopp/Zum Dock (wie Mock-up); damit springt
+  keine andere Taste, wenn die Beschriftung breiter wird. Umbruch der Beschriftung erlaubt, kein
+  Abschneiden.
+- **AC-191:** Ohne geladene Raumliste ist n = 0 (die Auswahl ist ohnehin leer bzw. wird nicht gezeigt);
+  `launchWholeHome` behandelt den Rückfall bereits (AC-172).
+- **Folge für AC-181:** `START_TIMEOUT_MS` gilt jetzt für beide Startarten (gewollt). Die bekannte Kopplung
+  an den Aktionsnamen „start“ bleibt (Backlog).
+
+### X-2 Saugstärke und Wisch-Intensität: Erkennung und Setzen (AC-194 bis AC-199, AC-201)
+
+**Erkennung der Wisch-Intensität**
+
+- **A: Bestehende Rolle `mop_intensity`** (Domain `select`, `translation_key` `mop_intensity`, Plattform
+  `roborock`, auf dem Vacuum-Gerät), überschreibbar per `entities.mop_intensity`. Vorteile: bereits
+  implementiert und getestet; gleiche Regel wie alle Rollen (Entscheidung 2); Editorfeld existiert.
+  Nachteile: Mock-Entitäten der Testinstanz sind keine `roborock`-Plattform (E2E nur per Überschreibung).
+- **B: Heuristik über Optionen** (Select mit Optionen wie `off`/`mild`/`intense`). Verworfen: rät, bricht
+  bei anderen Geräten und Sprachen.
+- **C: Nur Konfiguration.** Verworfen: widerspricht „Erkennung über das Gerät“.
+
+**Entscheidung: A.** Ergänzungen: (1) `config.ts` prüft für `entities.mop_intensity` die Domain `select`
+mit der Meldung nach AC-63 (`'entities.mop_intensity' muss eine Entität vom Typ select sein, gefunden: …`).
+Die übrigen Rollen bleiben ohne Domainprüfung, damit bestehende Configs nicht brechen (Erweiterungspunkt:
+`ROLE_DOMAIN` aus `editor-schema.ts` nach `types.ts` ziehen und für alle Rollen prüfen – dann eigener
+Hinweis im Changelog). (2) Editor-Beschriftung „Wischintensität“ → „Wisch-Intensität“ (AC-198).
+(3) `shouldUpdate` beobachtet `roles.mop_intensity` (Befund 3). Die Rolle `mop_mode` bleibt ungenutzt.
+
+**Saugstärke:** keine Rolle; Attribute `fan_speed`, `fan_speed_list` der Vacuum-Entität, Flag FAN_SPEED (32)
+in `core/features.ts` (`fan_speed: boolean`). Bezeichnungen:
+
+- **A: Eigene Tabelle de/en** für bekannte Werte (Referenzliste AC-44: `quiet`, `balanced`, `turbo`,
+  `max`, `max_plus`, `off`, `smart_mode`, `custom`, dazu bekannte Roborock-Werte wie `gentle`, `standard`,
+  `strong`, `auto`, `silent`, `medium`), Rückfall lesbar aufbereiteter Rohwert (AC-45). Vorteile:
+  deterministisch, in Vitest prüfbar, entspricht dem Wortlaut „de/en“. Nachteile: Bezeichnungen können
+  von der HA-Oberfläche abweichen; Pflege bei neuen Werten.
+- **B: HA-Formatter `formatEntityAttributeValue`.** Vorteile: alle Sprachen, wie in HA. Nachteile:
+  nicht im `Hass`-Ausschnitt, „unübersetzt“ ist nicht erkennbar (liefert immer einen Text), Template-/
+  Mock-Vacuum ohne Übersetzungen.
+
+**Entscheidung: A** für die Saugstärke. Die Wisch-Intensität nutzt dagegen `formatEntityState(stateObj,
+option)` mit Rohwert-Rückfall, wie der Modus-Wähler (AC-196 „lokalisiert wie im Select des Geräts“).
+
+**Setzen:** `ha/services.ts` erhält `callFanSpeed(hass, entityId, fanSpeed)` →
+`vacuum.set_fan_speed { entity_id, fan_speed }`; die Wisch-Intensität nutzt `callSelectOption`. Keine
+Stärke wird beim Start gesetzt (AC-201): Die Startwege berühren die Sender nicht; ein ausstehender Wert
+läuft regulär ab.
+
+### X-3 Maßgeblicher Modus und Sichtbarkeit (AC-206 bis AC-209)
+
+Reine Funktion `governingMode` in `core/strengths.ts`, Eingang wie `DefaultModeInput` plus Vacuum-Zustand:
+
+- Vacuum `cleaning`, `paused`, `returning`: Zustand des Selects „Reinigungsmodus“, sofern nutzbar
+  (nicht fehlend/`unavailable`/`unknown`), sonst `null`.
+- Alle anderen Zustände (`docked`, `idle`, `error`, **festgelegt auch** `unavailable`/`unknown`/`null`):
+  Helferwert, wenn der Helfer konfiguriert, nutzbar und sein Wert eine Select-Option ist; sonst
+  Select-Zustand (nutzbar); sonst `null`.
+- `visibleStrengths(mode)`: Saugstärke außer bei `mop`, Wisch-Intensität außer bei `vacuum`; `null` und
+  jeder andere Wert → beide (AC-207, Tabelle der Spec). Unbekannte Optionen sind damit automatisch abgedeckt.
+
+Optionen: **A** reine Funktion im Kern, von der Karte in `willUpdate` aufgerufen (Vorteile: tabellarisch
+testbar, eine Regelstelle; Nachteile: keine). **B** Ableitung in der Ansicht (verworfen: Regel im UI,
+Flush-Auslöser beim Ausblenden bräuchte die Karte ohnehin). **Entscheidung: A.**
+
+- Ausgeblendet heißt: nicht gerendert (kein `hidden`-Platzhalter), damit weder Tab noch Screenreader sie
+  finden (AC-206). Übergang ohne Animation (AC-208 erlaubt das; ruhigste und einfachste Lösung).
+- **Fokus** (AC-209): Die Karte merkt sich vor jedem Update, ob der Fokus in einer Segment-Auswahl der
+  Stärken liegt (`data-choice="fan"|"mop"`). Ist diese nach dem Update nicht mehr verbunden, fokussiert
+  `updated()` den Modus-Wähler, sonst die Kopfzeilen-Schaltfläche „Einstellungen“. Keine Live-Ansage.
+- Wechselt eine Auswahl von sichtbar zu ausgeblendet, löst die Karte den Flush ihres Senders aus (AC-215).
+
+### X-4 Sende-Verzögerung: Ort, Aufräumen, Flush (AC-211 bis AC-216)
+
+- **A: Ein `StrengthSender` (ReactiveController) je Auswahl** in `strength-sender.ts`, mit injizierter
+  Sendefunktion. Zustand: `pending` (ausstehender Wert), Timer, `inflight` (gesendeter Wert bis zur
+  Rückkehr), `error`, Laufzähler. API: `choose(value)`, `sync({ device, available, options })`,
+  `flush()`, `discard()`, `get shown`, `get error`; `hostDisconnected()` → `flush()`. Vorteile: gleiches
+  Muster wie `ActionRunner`/`ModeStartRunner`; Lebenszyklus kommt von Lit; mit Fake-Timern vollständig
+  unit-testbar; zwei Instanzen laufen unabhängig (AC-211). Nachteile: ein weiteres Modul. Aufwand M.
+- **B: Entprellung im Bedienelement** (die Segment-Auswahl sendet verzögert). Verworfen: Sendelogik,
+  AC-213/214 und Flush beim Entfernen gehörten dann ins UI; die Karte sähe den ausstehenden Wert nicht.
+- **C: Timer-Felder direkt in der Karte.** Verworfen: doppelte Logik für zwei Auswahlen, Karte wächst
+  weiter, Aufräumen verteilt sich auf `disconnectedCallback`, `setConfig` und `willUpdate`.
+
+**Entscheidung: A.** Konstante `STRENGTH_SEND_DELAY_MS = 1000`.
+
+Regeln im Sender:
+
+1. `choose(W)`: `pending = W`, Fehler löschen, Timer neu starten (AC-211). Anzeige = `pending`.
+2. Ablauf bzw. `flush()`: Timer stoppen; ist `pending` ≠ aktueller Gerätewert und verfügbar und in den
+   Optionen → genau ein Aufruf, `inflight = W`; sonst nichts (AC-211 „wieder Gerätewert“, AC-213).
+   `pending = null`.
+3. `sync`: Gerät `unavailable`/`unknown` → `discard()` (AC-214); `pending` nicht mehr in den Optionen →
+   verwerfen (Randfall Liste ändert sich). Externe Wertänderung lässt `pending` unberührt (AC-213).
+4. Aufruf scheitert, oder Gerät wird während `inflight` nicht verfügbar → `error = true`, Anzeige folgt
+   dem Gerätewert (AC-212). Nur der jüngste Aufruf meldet (Laufzähler). Keine Wiederholung.
+5. Anzeige: `pending ?? inflight ?? device`. `inflight` endet mit der Rückkehr des Aufrufs; danach folgt
+   die Anzeige dem Attribut, auch wenn das Gerät etwas anderes meldet (AC-212). Mögliches kurzes
+   Zurückspringen, falls HA den neuen Zustand erst nach der Rückkehr meldet (Risiko 3).
+6. `error` endet mit `choose` oder wenn die Auswahl ausgeblendet wird (die Karte ruft `clearError`).
+
+**Flush-Auslöser in der Karte** (AC-215): Zuklappen des Bereichs (`onSettingsToggle`, nur beim
+Schließen), Wechsel sichtbar → ausgeblendet (X-3), Entfernen der Karte (`hostDisconnected`).
+Wechsel der Vacuum-Entität in `setConfig`: `discard()` (Festlegung; der Wert gehörte zum alten Gerät).
+
+**Ist Senden beim Entfernen zuverlässig?** Bewertung:
+
+- **Entfernen innerhalb der HA-Oberfläche** (Ansicht wechseln, Bearbeitungsdialog schließen, Navigation):
+  zuverlässig. `disconnectedCallback`/`hostDisconnected` laufen synchron beim Entfernen aus dem DOM;
+  `hass.callService` schickt die Nachricht über die WebSocket-Verbindung des HA-Frontends, die nicht an die
+  Karte gebunden ist und offen bleibt. Die Antwort wird ignoriert (keine Fehleranzeige an einer entfernten
+  Karte, AC-215 „ohne Fehlermeldung“).
+- **Seite schließen oder neu laden:** Browser rufen `disconnectedCallback` beim Entladen nicht
+  verlässlich auf; der Wert geht verloren → „verwerfen“ wie in der Spec. Kein `beforeunload`-Handler
+  (würde den Nutzer mit einem Dialog stören bzw. könnte nicht zuverlässig senden).
+- **Verbindung getrennt:** Die Karte sendet nur bei `hass.connected !== false` (Feld wird im
+  `Hass`-Ausschnitt ergänzt), sonst verwerfen.
+- **Kurzes Trennen und Wiederanhängen** (HA verschiebt Karten z. B. im Bearbeitungsmodus): sendet früher als
+  nach 1 s – unschädlich, weiterhin genau ein Aufruf.
+
+Ergebnis: **AC-215 ist umsetzbar wie vorgeschlagen**; die Spec sollte nur präzisieren „Seite schließen/neu
+laden = verwerfen; Wechsel der Vacuum-Entität = verwerfen“. Keine Abweichung, die den Nutzer betrifft.
+
+**Ansagen** (AC-216): Die Segment-Auswahl nutzt nur `role="radio"`/`aria-checked`; je Auswahl ein dauerhaft
+gerenderter, anfangs leerer `aria-live="polite"`-Bereich für die Fehlermeldung, der Auswahl per
+`aria-describedby` zugeordnet. Senden und Erfolg bleiben stumm.
+
+### X-5 Komponenten- und Modulzuschnitt
+
+| Ort | Änderung |
+|---|---|
+| `src/core/start-button.ts` (neu) | `buildStartButton`: Beschriftung, Absicht, Sperren, Hinweis (X-1-Matrix). Rein. |
+| `src/core/strengths.ts` (neu) | `governingMode`, `visibleStrengths`, `buildFanSpeedChoice` (Optionen, Bezeichnungsschlüssel, gewählt/außerhalb, AC-44 bis AC-46), `buildMopIntensityChoice`. Rein. |
+| `src/core/features.ts` | Flag `fan_speed` (32). |
+| `src/strength-sender.ts` (neu) | `StrengthSender` (X-4), `STRENGTH_SEND_DELAY_MS`. |
+| `src/ha/strength-input.ts` (neu) | `hass` → neutrale Eingänge (Vacuum-Attribute, Select der Wisch-Intensität). |
+| `src/ha/services.ts` | `callFanSpeed`. |
+| `src/ui/segmented-choice.ts` (neu) | Eine Segment-Auswahl für Saugstärke, Wisch-Intensität, Wiederholungen (AC-203): Radiogroup, Roving-Tabindex, zyklische Pfeiltasten, Umbruch statt Kürzen, Fehler-Live-Bereich, Hinweis per `aria-describedby`. |
+| `src/ui/settings-view.ts` (neu) | Aus `rooms-view.ts` herausgelöst: Kopfzeile/Zusammenfassung (unverändert AC-129/AC-202), Modus-Wähler, Saugstärke, Wisch-Intensität, Wiederholungen mit Hinweis (AC-193), Reihenfolge AC-210. |
+| `src/ui/rooms-view.ts` | Nur noch Überschrift, Chips, Lade-/Leer-/Fehlerblöcke; „Räume reinigen“, Startmeldungen und Einstellungen entfallen. |
+| `src/ui/controls-view.ts` | Start-Taste nach `StartButtonModel` (dynamischer Text, eigener Zeile, Hinweise per `aria-describedby`, Raum-Fehler mit „Neu laden“). |
+| `src/roborock-card.ts` | `onStart`-Verteilung nach `intent`, `startLabel`, Sendeschritt Raumstart über `ActionRunner`, ein `startHint`, Dialog-Bedingung, zwei `StrengthSender`, Flush-Auslöser, Fokus AC-209, `shouldUpdate` + `mop_intensity`. |
+| `src/config.ts`, `src/editor-schema.ts`, `src/types.ts` | Domainprüfung `mop_intensity`; Beschriftung; `Hass.connected?`. |
+| `src/i18n.ts`, `src/ui/styles.ts` | Neue Texte de/en (Taste, Hinweise, Stärken, Fehler); `rooms_start` entfällt. |
+| `cards/roborock/README.md` | AC-205. |
+
+`packages/` bleibt unberührt (Segment-Auswahl wird nur in dieser Karte gebraucht). Keine neue Abhängigkeit.
+
+**Datenfluss und Zustand.** Neu gelesene `hass`-Daten: Vacuum-Attribute `fan_speed`, `fan_speed_list`,
+`supported_features` (bereits beobachtet, Anker); Select der Rolle `mop_intensity` (`state`,
+`attributes.options`, neu in `shouldUpdate`); Modus-Select und -Helfer (bereits beobachtet). `willUpdate`:
+`governingMode` → Sichtbarkeit → bei Wechsel sichtbar→ausgeblendet `flush` + `clearError`; beide Sender
+`sync`. Wahl im UI → `sender.choose` → Neuzeichnen mit `shown` → nach 1 s Ruhe ein Dienstaufruf → HA
+meldet den neuen Zustand über `hass` → Anzeige folgt. Lokaler Zustand: nur ausstehender/gesendeter Wert und
+Fehler je Sender (nicht gespeichert, NFA Datenschutz); Start-Taste: `startLabel` während des Wartezustands.
+
+### X-6 Rückwärtskompatibilität
+
+- **Config:** keine neuen oder entfernten Schlüssel; `entities.mop_intensity` war bereits gültig. Neu
+  abgelehnt wird nur eine `mop_intensity`-Überschreibung, die keine `select`-Entität ist (vorher
+  wirkungslos akzeptiert) – mit verständlicher Meldung.
+- **Helfer:** Auftrags- und Standardmodus-Helfer unverändert; `localStorage` (AC-133) unverändert.
+- **Auftrags-Codec:** unverändert (Format 1, Kennzeichen `h`); keine Folgen für gemischte Kartenversionen.
+- **Verhalten:** Raumstart hat neu die 90-s-Frist und „Keine Rückmeldung“ (X-1 B); Taste „Räume
+  reinigen“ und ihre CSS-Klasse `room-start` entfallen (Test-Selektoren werden umgestellt).
+
+### Teststrategie (v0.4.0)
+
+| Schicht | Inhalt |
+|---|---|
+| Unit (Kern) | `buildStartButton` tabellarisch: alle Zustände der Matrix × n ∈ {0, 1, 3} × Wartezustand; Wortlaut n = 1 (AC-182); `paused` mit/ohne Auswahl (AC-187). `governingMode`/`visibleStrengths`: Dock vs. Lauf, Helfer ungültig/fehlt/nicht verfügbar, Select fehlt (AC-206, AC-207, Randfall `vac_and_mop` im Lauf bei Helfer `vacuum`). `buildFanSpeedChoice`: Referenzliste AC-44, unbekannter Wert (AC-45), Wert außerhalb/leer (AC-46), ohne FAN_SPEED/leere Liste (AC-48). Config: Domainfehler `mop_intensity` (AC-198). |
+| Unit (Controller) | `StrengthSender` mit Fake-Timern: Dreifachwahl → genau ein Aufruf mit letztem Wert ≥ 1 s nach der letzten Wahl (AC-211); zurück zum Gerätewert → kein Aufruf; externe Änderung während Verzögerung (AC-213); `unavailable` → verworfen (AC-214); Liste ohne `pending` → verworfen; Fehler und `unavailable` im Flug → `error`, Anzeige Gerätewert, veralteter Fehler stumm (AC-212); `flush`, `hostDisconnected` mit/ohne `connected` (AC-215); zwei Instanzen unabhängig. |
+| Komponente (Karte, Fake-`hass`) | Eine Taste, kein `room-start` (AC-183); Text und zugänglicher Name folgen der Auswahl (AC-184); Aufrufprotokoll: n = 0 → genau ein `vacuum.start`, kein `app_segment_clean` (AC-185); n = 2, r = 2 → genau ein `app_segment_clean` (AC-186); Wartezustand bis Zustandsänderung, eingefrorene Beschriftung, Chips/Wiederholungen gesperrt, kein Doppelstart nach erfolgreichem Raumaufruf (AC-189, Befund 2); Dialog nur ohne Auswahl (AC-190); Meldungen an der Taste per `aria-describedby`, „Neu laden“ erhalten (AC-192); Wiederholungs-Hinweis (AC-193). Einstellungen: Reihenfolge (AC-210), Segment-Auswahl Tastatur/Tab/zugeklappt (AC-203), Wahl → `set_fan_speed`/`select_option` nach 1 s (AC-195, AC-197), auch im Lauf und im Start-Wartezustand (AC-200), Start sendet keine Stärke (AC-201), Kopfzeile unverändert (AC-202), Ein-/Ausblenden nach Modus inkl. Fokus (AC-208, AC-209), gesperrt bei `unavailable` (AC-199), Flush beim Zuklappen/Ausblenden/Entfernen (AC-215), Fehler-Live-Bereich (AC-212, AC-216), Neuzeichnen bei Änderung der Wisch-Intensität (Befund 3). |
+| E2E (`e2e-ha/`) | (1) Beschriftung n = 0/2 und Aufrufe (`vacuum.start` bzw. `app_segment_clean` am Mock); (2) Saugstärke dreimal schnell → genau ein `set_fan_speed` mit letztem Wert; (3) Helfer `vacuum` → nur Saugstärke, Wahl `mop` → nur Wisch-Intensität; (4) Layout im echten Browser: 320 px → Saugstärke genau zwei Zeilen (AC-203), Steuertasten springen nicht bei breiterer Beschriftung (AC-184); (5) Zuklappen sendet sofort (AC-215). |
+| Bewusst nicht | Wirkung am echten Gerät (G-4 a–e), Verhalten in `custom`/`smart_mode`; Senden bei Seiten-Entladen und getrennter Verbindung im echten Browser (nur Unit); Rechte von Nicht-Admins; README über eine Textprüfung hinaus. |
+
+**Mock-Erweiterungen** (`dev/homeassistant/config/`, nur Testinstanz, erfundene Daten):
+
+- `custom_components/roborock_mock/vacuum.py`: `MockVacuum` erhält `VacuumEntityFeature.FAN_SPEED`,
+  `fan_speed_list` = Referenzliste AC-44 (8 Werte), `fan_speed` = `balanced`, `async_set_fan_speed`
+  protokolliert in einem Attribut `fan_speed_calls` (Liste) und setzt `fan_speed`; `reset` leert es.
+- `__init__.py`: Testdienst `roborock_mock.set_fan_speed` (externe Änderung ohne Protokoll, für AC-213
+  bei Bedarf).
+- `configuration.yaml`: `input_select.robert_wischintensitaet` (Optionen vorläufig `off`, `mild`,
+  `moderate`, `intense`; nach G-4 d an das Referenzgerät angleichen), Template-Select
+  `select.robert_wischintensitaet`, der ihn spiegelt und beim Setzen zusätzlich `counter.robert_wisch_aufrufe`
+  erhöht (Nachweis „genau ein Aufruf“). Modus-Helfer und -Select erhalten **zusätzlich** die Rohoptionen
+  `vacuum`, `mop`, `vac_and_mop` (bestehende Optionen und `initial` bleiben, damit vorhandene Tests grün
+  bleiben). Die Karte bekommt im E2E `entities.mop_intensity` als Überschreibung (Template ist keine
+  `roborock`-Plattform).
+
+### Risiken
+
+1. **Raumstart mit Frist (X-1 B):** Neue Meldung „Keine Rückmeldung“, wenn der Roboter nach erfolgreichem
+   `app_segment_clean` 90 s nicht wechselt. Gewollt; Komponententest deckt es ab.
+2. **Testumbau:** rund 17 Test- und E2E-Dateien nutzen `room-start`/„Räume reinigen“. Gegenmittel:
+   gemeinsamer Test-Helfer für die Start-Taste im ersten Inkrement; Umstellung mechanisch, ohne geänderte
+   Erwartungen außer den von der Spec geänderten.
+3. **Kurzes Zurückspringen der Anzeige** nach erfolgreichem Aufruf, falls HA den Zustand erst danach meldet.
+   Erweiterungspunkt: `inflight` bis zur nächsten Attributänderung halten (mit Obergrenze). Erst ändern,
+   wenn die Abnahme es zeigt.
+4. **G-4:** Springen die Stärken nach dem Lauf zurück, folgt eine Spec mit Standard-Helfern; `StrengthSender`
+   und `strengths.ts` bleiben, AC-201 entfällt dann. Die Zeilen `custom`/`smart_mode`/`mop_after_vacuum`
+   der Sichtbarkeitstabelle sind eine Zeile in `visibleStrengths`.
+5. **Größe von `roborock-card.ts`** (heute ~1170 Zeilen) wächst trotz herausgelöster Ansichten. Erweiterungspunkt
+   C aus X-1 (Start-Koordinator) bei der nächsten Startart oder für v0.4.1 (mehrere Kopien teilen Auswahl
+   und Wartezustand).
+
+### Inkremente v0.4.0
+
+Nummern 16a ff. (die alten Planpunkte 15 bis 17 sind überholt). Produktivcode-Richtwert je Inkrement
+150–300 Zeilen; Testumbau zählt nach CLAUDE.md nicht zur Reviewer-Schwelle.
+
+| Nr. | Inhalt | AC | Abhängig von | ui-designer | Reviewer |
+|---|---|---|---|---|---|
+| 16a | `core/start-button.ts`; Start-Taste in `.controls` mit dynamischem Text, Verteilung nach `intent`, Raumstart-Sendeschritt über `ActionRunner`, „Räume reinigen“ entfernt, Dialog nur ohne Auswahl; Test-Helfer und Selektor-Umbau | AC-182, AC-183, AC-184 (Text/Name), AC-185, AC-186, AC-190 | – | ja (Taste in eigener Zeile) | Startpfade: bei > 250 Zeilen Produktivcode `opus` |
+| 16b | Wartezustand mit eingefrorener Beschriftung und Chip-/Wiederholungssperre, Sperrmatrix inkl. `paused`-Hinweis, Meldungen an die eine Taste (`startHint`, Raum-Fehler mit „Neu laden“), AC-191, Wiederholungs-Hinweis | AC-187, AC-188, AC-189, AC-191, AC-192, AC-193 | 16a | ja | Startpfade: `opus` bei Schwelle |
+| 16c | `ui/segmented-choice.ts`, `ui/settings-view.ts` (herausgelöst, unabhängig von der Raumliste gerendert, X-7), Wiederholungen als Segment-Auswahl, Reihenfolge | AC-203 (ohne Stärken), AC-210, AC-202, AC-217, AC-218 | 16b | ja (Vorgabe vor Rot, Hell/Dunkel, 320 px) | `sonnet` |
+| 16d | `features.ts` FAN_SPEED, `core/strengths.ts` (Modelle, `governingMode`, `visibleStrengths`), `StrengthSender` – nur Kern/Controller, Unit-Tests | AC-194/AC-196 (Modell), AC-206, AC-207, AC-211, AC-213, AC-214, AC-212 (Logik), AC-215 (API) | – (parallel zu 16a–c möglich) | nein | `sonnet` |
+| 16e | Saugstärke in der Karte: Anzeige, `callFanSpeed`, Sender-Verdrahtung, Flush beim Zuklappen/Entfernen, Fehleranzeige mit Live-Bereich, Sperre bei `unavailable` | AC-194, AC-195, AC-199 (Saugstärke), AC-200, AC-201, AC-212, AC-215, AC-216 | 16c, 16d | ja (Sichtprüfung) | `sonnet`, `opus` bei Schwelle |
+| 16f | Wisch-Intensität: Domainprüfung, Editor-Beschriftung, `shouldUpdate`, Anzeige/Setzen; Sichtbarkeit nach Modus in der Karte, Flush beim Ausblenden, Fokus | AC-196, AC-197, AC-198, AC-199 (Wisch), AC-206 bis AC-209 | 16e | ja | `sonnet`, `opus` bei Schwelle |
+| 16g | Mock-Erweiterungen, E2E (1)–(5), README, Version 0.4.0 | AC-205, E2E zu AC-184, AC-185, AC-186, AC-195, AC-203, AC-206, AC-211, AC-215 | 16a–16f | nein | **immer `opus`** (Abnahme der Spec), nach Gate G-4 |
+
+Reihenfolge: 16a → 16b → 16c → (16d parallel möglich) → 16e → 16f → (G-4) → 16g. 16a/16b berühren
+Start- und Schreibpfade: Reviewer achtet auf unveränderte Raumstart-Fehlerregeln (AC-41, AC-117, AC-127)
+und darauf, dass bestehende Tests nur mechanisch umgestellt werden.
+
+**Teuer später:** Mehrere Kartenkopien mit getrennten Bereichen (v0.4.1) teilen weder Auswahl noch
+Wartezustand noch ausstehende Stärken – das bräuchte einen geteilten Zustand außerhalb des Elements (z. B.
+je Vacuum ein Modul-Singleton) und den Start-Koordinator (X-1 C). Standard-Helfer für Stärken (falls G-4 a
+„springt zurück“ zeigt) verdoppeln die Logik von Entscheidung 7 je Stärke; dann `ModeStartRunner` zu einem
+allgemeinen „Vor-Start-Einstellungen“-Schritt verallgemeinern statt kopieren.
+
+### X-7 Entscheidungen des Nutzers zu den Rückfragen (2026-12-26)
+
+1. **Standard-Reinigungsmodus bleibt ein natives `<select>`** (AC-121, Darstellung unverändert). Die
+   Spec heißt ihn jetzt „Wähler“; das Mock-up zeigt an dieser Stelle Kacheln und bleibt unverändert, die
+   Karte behält das Auswahlfeld. Folge: `settings-view.ts` übernimmt `modePicker` aus `rooms-view.ts`
+   ohne Änderung der Darstellung; der Fokus-Rückfall nach AC-209 zielt auf das `<select>`.
+2. **Einstellungsbereich unabhängig von der Raumliste** (Spec AC-217, AC-218): `settings-view.ts` wird von
+   der Karte direkt unter dem Raumbereich gerendert (nicht mehr aus `rooms-view.ts`), wenn mindestens ein
+   Element vorhanden ist (Modus-Wähler bzw. dessen Leer-/Hinweiszustand, Saugstärke, Wisch-Intensität,
+   Wiederholungen); sonst fehlt der Bereich samt Kopfzeile. „Wiederholungen“ erscheinen nur bei
+   Raumliste im Zustand `rooms` (während eines Neuladens: zuletzt gezeigter Zustand `roomsSettled`, damit
+   nichts springt). Die Zusammenfassung der Kopfzeile ohne Raumliste: nur der Modus-Teil nach AC-129; ohne
+   Modus-Teil zeigt sie nichts (keine „n×“-Angabe ohne Wiederholungen). `SettingsDisclosure` bleibt je
+   Vacuum (AC-133). Zuschnitt in 16c: Herauslösen und eigenständiges Rendern; 16c erhält zusätzlich
+   AC-217/AC-218.
+
 ## Quellen
 
 - HA Core: `roborock/vacuum.py`, `roborock/services.py`, `roborock/sensor.py`, `roborock/select.py`,
