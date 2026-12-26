@@ -46,8 +46,15 @@ Ganzes Haus: Ein Start ohne Raumauswahl füllt die Auftragsliste mit allen Räum
 mit Kennzeichnung und gleicher Sortierung wie bei gewählten Räumen. Der Auftrags-Helfer (`input_text`)
 muss auf höchstens 255 Zeichen Länge eingestellt werden (sonst gilt 100): bei 255 etwa 79 Räume, bei 100
 etwa 27. Ist der Helfer zu kurz, erscheint „Helfer zu kurz“ und die Anzeige nur auf dem startenden Gerät.
-Offen: Das Laufende bei nicht gereinigten Räumen ist bis zum Gerätetest G-1 nicht festgelegt. Bekannte
-Grenzen: siehe „Bekannte Grenzen“ in der Kartendokumentation (`cards/roborock/README.md`).
+Bekannte Grenzen: siehe „Bekannte Grenzen“ in der Kartendokumentation (`cards/roborock/README.md`).
+
+### Änderungen in v0.3.4
+
+Laufende bei „Ganzes Haus“: Wurden alle Räume gemeldet, zeigt die Karte „Abgeschlossen“. Wurde ein Raum nie
+gemeldet, steht dort „Lauf beendet“ und der Raum zeigt neutral „nicht gemeldet“ (kein Fehler). Im
+Ergebnis stehen erledigte Räume zuerst. Außerdem wartet die Taste „Start“ jetzt 90 Sekunden auf den
+Roboter, bevor „Keine Rückmeldung vom Gerät“ erscheint (vorher 20 Sekunden, das war bei langsam startenden
+Robotern zu kurz).
 
 Details je Version: [cards/roborock/README.md](cards/roborock/README.md).
 

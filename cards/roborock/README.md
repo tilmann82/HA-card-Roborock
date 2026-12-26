@@ -117,8 +117,12 @@ Grenzen ab v0.3.3:
 - Fremdstarts (Roborock-App, Taste am Gerät, Automation) und „Fortsetzen“ bleiben ohne Plan.
 - Die Karten v0.3.0 bis v0.3.2 zeigen bei einem Ganz-Haus-Auftrag im Helfer den Rückfall (keine
   Raumliste), aber keinen Absturz.
-- Nicht gereinigte oder nie gemeldete Räume: Wie sich das Laufende dann verhält, ist noch nicht festgelegt.
-  Der Gerätetest (G-1) steht aus; dieses Verhalten gilt nicht als fertig.
+- Seit v0.3.4: Ein Ganz-Haus-Lauf, bei dem alle Räume gemeldet wurden, endet als „Abgeschlossen“. Wurde
+  ein Raum nie gemeldet (nicht gereinigt oder zu kurz besucht), endet er als „Lauf beendet“, der Raum
+  zeigt „nicht gemeldet“. „Erledigt“ heißt „vom Sensor gemeldet“, nicht „gründlich gereinigt“: Der Roboter
+  fährt Räume mehrfach an und reinigt nicht Raum für Raum. Der Fall „nie gemeldet“ ist am Gerät noch nicht
+  beobachtet worden.
+- Seit v0.3.4: Die Taste „Start“ wartet 90 s auf die Zustandsänderung des Roboters (vorher 20 s).
 - Restrisiko: Startet jemand innerhalb von 120 s nach einem eigenen Ganz-Haus-Auftrag in der App eine
   Raumreinigung, kann sie dem alten Plan zugeordnet werden.
 
