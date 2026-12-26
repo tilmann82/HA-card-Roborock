@@ -14,6 +14,8 @@
  *   preceding `returning`, `docked` with other open rooms) keeps the running room open (phase
  *   `aborted`); only `returning` -> `docked` without further open rooms completes the run and closes
  *   the running room as done (AC-76). `paused` ends with `returning`.
+ *   Whole home runs (AC-177 to AC-179, ADR W-4) end depending on the case: `completed` (all rooms
+ *   reported), `ended` ("run ended"; rooms never reported are marked `unreported`) or `aborted`.
  * - Prior value (AC-146, AC-164, AC-165): the room value at the run start is only a prior value. It
  *   counts as a real report when the sensor changes (the new value counts, the prior never) or when
  *   the grace period `PRIOR_GRACE_SECONDS` (85 s of vacuum state `cleaning` since the run start;
@@ -40,7 +42,8 @@
  *   `current` is the last really reported room. A regular end (`returning` -> `docked`) gives phase
  *   `ended`, every other end `aborted` (AC-153).
  * - View order (AC-150): rows are sorted running, open, done, stable in room list order; the state
- *   itself keeps the room list order (AC-140). `started_at` is the run start (AC-159).
+ *   itself keeps the room list order (AC-140). In the whole home result (AC-177 to AC-179, ADR W-4)
+ *   done rooms come first, then open/unreported ones. `started_at` is the run start (AC-159).
  */
 import type { Job } from "./job-codec";
 import type { Room } from "./rooms";
@@ -74,7 +77,8 @@ export type RunState = Readonly<Record<string, unknown>>;
 
 export type RunPhase =
   "none" | "starting" | "running" | "paused" | "completed" | "aborted" | "ended";
-export type RowStatus = "open" | "running" | "done";
+/** `unreported`: room of a whole home plan that never reported in a regularly ended run (AC-177). */
+export type RowStatus = "open" | "running" | "done" | "unreported";
 
 export interface RoomRow {
   /** Segment id; null in the fallback. */
@@ -237,18 +241,27 @@ function openRows(job: Job, rooms: readonly Room[]): readonly PlanRow[] | null {
 
 const withRun = (machine: Machine, run: Run): Machine => ({ ...machine, run });
 
-/** Ends the run; a completed run closes the running room as done, an aborted one reopens it. */
-function finish(run: Run, completes: boolean): Run {
-  const plan = run.plan?.map(
-    (row): PlanRow =>
-      row.status === "running" ? { ...row, status: completes ? "done" : "open" } : row,
-  );
+/**
+ * Ends the run (W-4, the only place for the end result). `returned` = regular end (`returning` ->
+ * `docked`). A completed run closes the running room as done, an aborted one reopens it. A regular end
+ * of a whole home plan with rooms never reported is `ended`: visited rooms done, the others `unreported`.
+ */
+function finish(run: Run, returned: boolean): Run {
+  const { plan } = run;
+  const completes = returned && !hasOtherOpenRoom(run);
+  const rowEnded = returned && run.whole_home && !completes;
+  const closed = (row: PlanRow): PlanRow => {
+    if (row.status === "running")
+      return { ...row, status: completes || rowEnded ? "done" : "open" };
+    return rowEnded && row.status === "open" ? { ...row, status: "unreported" } : row;
+  };
+  const ended = completes ? (plan ? "completed" : "ended") : rowEnded ? "ended" : "aborted";
   return {
     ...run,
-    plan: plan ?? null,
+    plan: plan ? plan.map(closed) : null,
     reported: null,
     error: null,
-    ended: completes ? (run.plan ? "completed" : "ended") : "aborted",
+    ended,
   };
 }
 
@@ -332,7 +345,7 @@ function onVacuum(machine: Machine, at: number, state: VacuumState): Machine {
   if (!isActive(run)) return next;
   if (state === "docked" || state === "idle") {
     const returned = state === "docked" && previous === "returning";
-    return withRun(next, finish(run, returned && !hasOtherOpenRoom(run)));
+    return withRun(next, finish(run, returned));
   }
   const error = state === previous || keepsError(state) ? run.error : null;
   const paused =
@@ -452,12 +465,27 @@ const EMPTY_VIEW: RunView = {
   whole_home: false,
 };
 
-const SORT_RANK: Readonly<Record<RowStatus, number>> = { running: 0, open: 1, done: 2 };
+const SORT_RANK: Readonly<Record<RowStatus, number>> = {
+  running: 0,
+  open: 1,
+  unreported: 1,
+  done: 2,
+};
+const RESULT_RANK: Readonly<Record<RowStatus, number>> = {
+  done: 0,
+  running: 1,
+  open: 1,
+  unreported: 1,
+};
 
-/** View order (AC-150): running, open, done; stable, so each group keeps the room list order. */
+/**
+ * View order (W-4, the only place for the order): running, open, done (AC-150); the result of a whole
+ * home plan lists done first, then open / unreported (AC-179). Stable: groups keep the room list order.
+ */
 function rowsOf(run: Run): RoomRow[] {
   if (!run.plan) return [];
-  return [...run.plan].sort((a, b) => SORT_RANK[a.status] - SORT_RANK[b.status]);
+  const rank = run.ended !== null && run.whole_home ? RESULT_RANK : SORT_RANK;
+  return [...run.plan].sort((a, b) => rank[a.status] - rank[b.status]);
 }
 
 /** The display between own start call and run start (AC-166): waiting, written rooms all open. */

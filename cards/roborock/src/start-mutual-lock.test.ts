@@ -162,7 +162,8 @@ describe("AC-127: both start buttons are locked while one start call is pending"
 });
 
 describe("AC-127: the room start stays locked while the control start call runs, whatever happens to the wait", () => {
-  const ACTION_TIMEOUT = 20_000;
+  // AC-181 (v0.3.4): the control start waits 90 s for a state change.
+  const ACTION_TIMEOUT = 90_000;
 
   async function pendingControlStart() {
     const slow = deferred();

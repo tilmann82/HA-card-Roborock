@@ -233,11 +233,11 @@ describe("controls: waiting state and double trigger (Randfall langsame Verbindu
     expect(isEnabled(button(root, "pause"))).toBe(true);
   });
 
-  // AC-90 sets the limit to 20 s; 60 s stays a generous upper bound here.
+  // AC-181 sets the limit of "Start" to 90 s; 120 s stays a generous upper bound here.
   it("ends the waiting state after the time limit when the state never changes", async () => {
     const { card, call, root } = await pendingStart();
     call.resolve({ context: {} });
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(120_000);
     await settle(card);
     expect(busy(root)).toHaveLength(0);
   });
@@ -245,7 +245,7 @@ describe("controls: waiting state and double trigger (Randfall langsame Verbindu
   it("allows another action after the time limit when the state never changes", async () => {
     const { hass, card, call, root } = await pendingStart();
     call.resolve({ context: {} });
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(120_000);
     await settle(card);
     await click(card, button(root, "start"));
     expect(hass.callService).toHaveBeenCalledTimes(2);
@@ -253,16 +253,18 @@ describe("controls: waiting state and double trigger (Randfall langsame Verbindu
 });
 
 describe("controls: time limit without feedback (AC-90)", () => {
+  // AC-181 (v0.3.4): the 20 s limit applies to every command except "Start" (90 s), so the waiting
+  // state here is started with "Pause"; the limit of "Start" is tested in action-runner.test.ts.
   async function waiting(language?: string) {
     const call = deferred();
     const base = hassForControls({
-      vacuum_state: "docked",
-      status: "docked",
+      vacuum_state: "cleaning",
+      status: "cleaning",
       callService: () => call.promise,
     });
     const hass: ControlsHass = language ? { ...base, language } : base;
     const m = await mountCard(hass);
-    await click(m.card, button(m.root, "start"));
+    await click(m.card, button(m.root, "pause"));
     expect(busy(m.root).length).toBeGreaterThan(0); // precondition: waiting
     call.resolve({ context: {} });
     return { hass, base, ...m };
@@ -316,21 +318,21 @@ describe("controls: time limit without feedback (AC-90)", () => {
     const { card, root } = await waiting();
     await vi.advanceTimersByTimeAsync(20_000);
     await settle(card);
-    expect(isEnabled(button(root, "start"))).toBe(true);
+    expect(isEnabled(button(root, "pause"))).toBe(true);
   });
 
   it("AC-90: allows another call after 20 seconds", async () => {
     const { hass, card, root } = await waiting();
     await vi.advanceTimersByTimeAsync(20_000);
     await settle(card);
-    await click(card, button(root, "start"));
+    await click(card, button(root, "pause"));
     expect(hass.callService).toHaveBeenCalledTimes(2);
   });
 
   it("AC-90: shows no hint when the state changes before the limit", async () => {
     const { base, card, root, update } = await waiting();
     await vi.advanceTimersByTimeAsync(5_000);
-    await update(withVacuumState(base, "cleaning"));
+    await update(withVacuumState(base, "paused"));
     await vi.advanceTimersByTimeAsync(30_000);
     await settle(card);
     expect(alertText(root)).toBe("");

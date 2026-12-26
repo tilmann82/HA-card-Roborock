@@ -165,27 +165,37 @@ AC-179 sind vorläufig (Gate G-1). Die Änderungen an bestehenden AC stehen in d
   von 100 Zeichen. Das betrifft vor allem Aufträge für das ganze Haus mit vielen Räumen (bei 100 Zeichen
   rund 27 Räume, bei 255 rund 79). Ist der Helfer zu kurz, startet die Reinigung trotzdem, aber der
   Auftrag wird nicht geteilt.
+- **AC-181 (v0.3.4, Befund Gerätetest 2026-12-26):** Given der Nutzer löst die Taste „Start“ aus (auch
+  mit Ganz-Haus-Plan; der Raumstart über „Räume reinigen“ läuft nicht über den `ActionRunner` und kennt
+  keinen Rückmeldungs-Hinweis) und der Roboter wechselt erst nach mehr als 20 s, aber innerhalb von 90 s in einen anderen
+  Zustand (gemessen: 33 s). When die Karte auf die Zustandsänderung wartet. Then erscheint vor Ablauf
+  der 90 s kein Hinweis „Keine Rückmeldung vom Gerät“ (AC-90); der Wartezustand „Roboter startet …“ bleibt.
+  Bleibt die Zustandsänderung 90 s aus, gilt AC-90 wie bisher. Die Frist der übrigen Befehle (Pause, Stopp,
+  Zum Dock, Kartenwahl) bleibt bei 20 s. Die 90 s sind eine benannte Konstante und entsprechen der
+  Startfrist aus AC-166.
 
 *Ergebnis am Laufende (vorläufig, Gate G-1)*
 
-- **AC-177 [Gate G-1]:** Given ein Lauf mit Ganz-Haus-Plan endet über `returning` → `docked`. When die
-  Karte angezeigt wird. Then lautet das Ergebnis „Lauf beendet“ (en: „Run ended“) mit der Kennzeichnung
+- **AC-177 [G-1 erledigt, 2026-12-26]:** Given ein Lauf mit Ganz-Haus-Plan endet über `returning` →
+  `docked`. When die Karte angezeigt wird. Then gilt: Wurden alle Räume des Plans gemeldet, bleibt es beim
+  bisherigen Ergebnis „Abgeschlossen“ (AC-76, im Gerätetest so gesehen: 7 von 7 erledigt). Wurde mindestens
+  ein Raum nie gemeldet, lautet das Ergebnis „Lauf beendet“ (en: „Run ended“) mit der Kennzeichnung
   „Ganzes Haus“ und der Endzeit nach AC-158. Jeder besuchte Raum ist „erledigt“, auch der zuletzt
   laufende. Jeder nie gemeldete Raum hat den neutralen Status „nicht gemeldet“ (en: „not reported“). Das
-  Ergebnis ist nie „Abgeschlossen“, nie „Abgebrochen“ und zeigt keine Fehlerfarbe und kein Fehlersymbol.
-  *(Vorläufig: Ob der zuletzt laufende Raum „erledigt“ wird, ob „Abgeschlossen“ möglich ist, wenn alle
-  Räume gemeldet wurden, und der Wortlaut hängen von G-1 ab.)*
-- **AC-178 [Gate G-1]:** Given ein Lauf mit Ganz-Haus-Plan endet anders (Stopp mit `idle`, `paused` →
+  Ergebnis „Lauf beendet“ ist nie „Abgebrochen“ und zeigt keine Fehlerfarbe und kein Fehlersymbol.
+  *(Gerätetest 2026-12-26: Der Sensor meldete alle 7 Räume, teils mehrfach. Der Fall „nie gemeldet“ kam
+  nicht vor und ist nur durch Unit-Tests abgedeckt.)*
+- **AC-178 [G-1 erledigt]:** Given ein Lauf mit Ganz-Haus-Plan endet anders (Stopp mit `idle`, `paused` →
   `docked`, `paused` → `idle`, `docked` ohne vorheriges `returning`). When die Karte angezeigt wird. Then
   lautet das Ergebnis „Abgebrochen“ wie bei AC-76. Besuchte Räume, die verlassen wurden, sind „erledigt“,
-  der zuletzt laufende Raum bleibt „offen“, nie besuchte Räume bleiben „offen“. *(Vorläufig: ob hier
-  „offen“ oder „nicht gemeldet“.)*
-- **AC-179 [Gate G-1]:** Given ein Ergebnis nach AC-177/AC-178. When es angezeigt wird. Then stehen die
+  der zuletzt laufende Raum bleibt „offen“, nie besuchte Räume bleiben „offen“ (entschieden: „offen“, nicht
+  „nicht gemeldet“, weil der Lauf nicht regulär endete). Als regulär (AC-177) gelten auch „Zum Dock“ mitten
+  im Lauf, `paused` → `returning` → `docked` und `unavailable` zwischen `returning` und `docked` (AC-142).
+- **AC-179 [G-1 erledigt]:** Given ein Ergebnis nach AC-177/AC-178. When es angezeigt wird. Then stehen die
   Zeilen in dieser Reihenfolge: erledigt, dann offen bzw. nicht gemeldet, innerhalb jeder Gruppe in
   Raumlisten-Reihenfolge. Jeder Status ist zusätzlich zur Farbe durch Text bzw. Symbol unterscheidbar
   (AC-86). „Nicht gemeldet“ wird angesagt als „<Raum>, nicht gemeldet“. Das Ergebnis bleibt nach AC-154
-  sichtbar und wird nach Neuladen bzw. auf anderen Geräten nach AC-155 gleich angezeigt. *(Vorläufig:
-  Reihenfolge der Gruppen am Ende.)*
+  sichtbar und wird nach Neuladen bzw. auf anderen Geräten nach AC-155 gleich angezeigt.
 
 ## Randfälle & Fehlerverhalten
 
@@ -234,7 +244,7 @@ AC-179 sind vorläufig (Gate G-1). Die Änderungen an bestehenden AC stehen in d
 | **Ändert sich** | AC-166 | gilt auch für den Start ohne Auswahl (AC-169) |
 | **Ändert sich (Gate G-1)** | AC-76, AC-86 | Ende eines Ganz-Haus-Laufs nach AC-177/AC-178; neuer Status „nicht gemeldet“ |
 | **Bleibt** | AC-14, AC-64, AC-66, AC-78, AC-127, AC-143, AC-144, AC-150 bis AC-155, AC-153 (für Läufe ohne Plan) | Verhalten unverändert, gilt sinngemäß auch für Ganz-Haus-Pläne; AC-64 mit der bestehenden Grenzermittlung (AC-175) |
-| **Neu** | AC-167 bis AC-180 | Plan-Start ohne Auswahl, Kennzeichnung, Sortierung, Längengrenze, Fremdstarts, README, Laufende (vorläufig) |
+| **Neu** | AC-167 bis AC-181 | Plan-Start ohne Auswahl, Kennzeichnung, Sortierung, Längengrenze, Fremdstarts, README, Laufende (G-1 am 2026-12-26 erledigt), Startfrist 90 s (AC-181, v0.3.4) |
 | **Entfällt** | – | kein AC entfällt vollständig |
 
 ## Gate G-1: Gerätetest „Start ohne Auswahl“ (Nutzer, in den nächsten Tagen)
@@ -264,8 +274,9 @@ Kennzeichnung „Ganzes Haus“), OE-3 A (Raumlisten-Reihenfolge nach AC-150), O
 Plan), OE-5 A (Spec jetzt, Laufende per Gate), alle am 2026-12-24. Am 2026-12-25 dazu: Längengrenze aus
 dem Attribut `max` (AC-175) und README-Hinweis (AC-180).
 
-- **A-1 [Gate G-1]:** Der Wortlaut „Lauf beendet“ / „nicht gemeldet“ und die Behandlung des zuletzt
-  laufenden Raums am Ende (AC-177 bis AC-179) sind vorläufig.
+- **A-1 [G-1 erledigt, 2026-12-26]:** Wortlaut „Lauf beendet“ / „nicht gemeldet“ und Behandlung des zuletzt
+  laufenden Raums am Ende (AC-177 bis AC-179) gelten endgültig; der Fall „nie gemeldet“ ist am Gerät nicht
+  beobachtet worden (alle 7 Räume wurden gemeldet) und nur durch Unit-Tests abgedeckt.
 - **A-2 [Vorgemerkt]:** Ohne Helfer zeigt nur das startende Gerät den Ganz-Haus-Wartezustand, analog
   AC-166 (AC-168). Andere Geräte zeigen den Rückfall.
 - **A-3 [Festgelegt]:** Die in der Karte gewählte Karte entspricht der aktiven Karte des Roboters. Eine

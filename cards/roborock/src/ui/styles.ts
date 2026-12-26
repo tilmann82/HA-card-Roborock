@@ -1180,6 +1180,7 @@ export const statusViewStyles = css`
   }
 
   .job-pill .icon {
+    flex: none;
     inline-size: 16px;
     block-size: 16px;
   }
@@ -1338,6 +1339,10 @@ export const statusViewStyles = css`
 
   .job-row[data-status="done"] .icon {
     color: var(--rc-fill);
+  }
+
+  .job-row[data-status="unreported"] .icon {
+    color: var(--rc-job-muted);
   }
 
   /* Loading: the reserved area is static, never pulsing. */

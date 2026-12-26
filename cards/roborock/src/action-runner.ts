@@ -4,10 +4,13 @@ import type { ActionId } from "./core/actions";
 /** How long the card waits for a state change after a command before it gives up waiting. */
 export const ACTION_TIMEOUT_MS = 20_000;
 
+/** Wait limit of the action "start": the robot needs up to the start grace period (AC-166, AC-181). */
+export const START_TIMEOUT_MS = 90_000;
+
 /**
  * Runs one command at a time (AC-19, slow connection): while a command waits, further triggers
  * are ignored. The wait ends on a change of the observed state, a failure or after
- * ACTION_TIMEOUT_MS. `K` identifies the command (vacuum action, or the chosen map option).
+ * ACTION_TIMEOUT_MS (only the action "start" waits START_TIMEOUT_MS, AC-181). `K` identifies the command (vacuum action, or the chosen map option).
  */
 export class ActionRunner<K extends string = ActionId> implements ReactiveController {
   private readonly host: ReactiveControllerHost;
@@ -33,7 +36,7 @@ export class ActionRunner<K extends string = ActionId> implements ReactiveContro
     return this._failed;
   }
 
-  /** True when the wait ended after ACTION_TIMEOUT_MS without a state change (AC-90). */
+  /** True when the wait ended after ACTION_TIMEOUT_MS (START_TIMEOUT_MS for "start", AC-181) without a state change (AC-90). */
   get timedOut(): boolean {
     return this._timedOut;
   }
@@ -46,7 +49,8 @@ export class ActionRunner<K extends string = ActionId> implements ReactiveContro
     this._pending = action;
     this._failed = null;
     this._timedOut = false;
-    this.timer = setTimeout(() => this.settleRun(run), ACTION_TIMEOUT_MS);
+    const limit = action === "start" ? START_TIMEOUT_MS : ACTION_TIMEOUT_MS;
+    this.timer = setTimeout(() => this.settleRun(run), limit);
     this.host.requestUpdate();
     call().catch(() => {
       if (run === this.run && this._pending === action) {

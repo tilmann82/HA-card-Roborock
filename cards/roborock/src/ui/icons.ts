@@ -56,6 +56,10 @@ const strokeIcon = (body: ReturnType<typeof svg>) =>
 /** Hollow circle: a room that is still open. */
 export const circleIcon = () => strokeIcon(svg`<circle cx="12" cy="12" r="9" />`);
 
+/** Hollow circle with a dash: a room of a whole home run that never reported (AC-177). */
+export const circleMinusIcon = () =>
+  strokeIcon(svg`<circle cx="12" cy="12" r="9" /><path d="M8 12h8" />`);
+
 /** Circle with a dot: the room the robot is cleaning. */
 export const circleDotIcon = () =>
   strokeIcon(

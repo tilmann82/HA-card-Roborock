@@ -9,6 +9,7 @@ import {
   circleCheckIcon,
   circleDotIcon,
   circleIcon,
+  circleMinusIcon,
   clockIcon,
   crossIcon,
   flagIcon,
@@ -34,12 +35,14 @@ const STATUS_TEXT: Record<RowStatus, TextKey> = {
   open: "job_status_open",
   running: "job_status_running",
   done: "job_status_done",
+  unreported: "job_status_unreported",
 };
 
 const STATUS_ICON: Record<RowStatus, () => TemplateResult> = {
   open: circleIcon,
   running: circleDotIcon,
   done: circleCheckIcon,
+  unreported: circleMinusIcon,
 };
 
 function row(item: RoomRow, t: Translate) {

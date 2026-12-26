@@ -1661,6 +1661,26 @@ Räumen meist „Abgebrochen“ und deshalb **nicht release-fähig** (siehe Rüc
 
 **Entscheidung: A.** Nach G-1 folgt ein kurzer Nachtrag W-4 mit Entscheidung und Zuschnitt von 14u.
 
+#### Nachtrag W-4 (v0.3.4, 2026-12-26): Entscheidung nach Gerätetest G-1
+
+Gerätetest 2026-12-26: Der Sensor „Aktueller Raum“ meldete alle 7 Räume, teils mehrfach (Durchfahrten); die
+Karte zeigte „Abgeschlossen“. Entscheidung (Option A, wie vorbereitet):
+
+- `finish(run, returned)` bleibt die einzige Stelle der Endbewertung und unterscheidet `whole_home`:
+  Ende über `returning` → `docked`: alle Räume gemeldet → `completed` („Abgeschlossen“, unverändert);
+  sonst `ended` („Lauf beendet“), besuchte Räume `done`, nie gemeldete `unreported`. Jedes andere Ende
+  bleibt `aborted`. Raumpläne und Läufe ohne Plan unverändert.
+- Neuer `RowStatus` `"unreported"` (de „nicht gemeldet“, en „not reported“, neutral, kein Fehlerstil).
+- `rowsOf` bleibt die einzige Stelle der Sortierung: im Ergebnis eines Ganz-Haus-Plans (`ended`,
+  `aborted`) erledigt zuerst, dann offen bzw. nicht gemeldet; sonst laufend, offen, erledigt.
+- AC-181: Eigene benannte Frist `START_TIMEOUT_MS = 90_000` im `ActionRunner` nur für die Aktion
+  „start“ (gemessene Startverzögerung 33 s gegen 20 s `ACTION_TIMEOUT_MS`); übrige Befehle und
+  Kartenwahl bleiben bei 20 s. Folge: Antwortet der Roboter auf Start gar nicht, sind Pause und Stopp
+  bis zu 90 s gesperrt (bewusst akzeptiert). Bekannte Kopplung: Die Frist hängt am Aktionsnamen
+  „start“ und gälte auch für eine Kartenoption gleichen Namens (Backlog: Frist als Parameter).
+- Randfälle, die als regulär gelten (Ende über `returning` → `docked`): „Zum Dock“ mitten im Lauf,
+  `paused` → `returning` → `docked`, `unavailable` zwischen `returning` und `docked` (AC-142).
+
 ### Modulzuschnitt (Änderungen)
 
 | Ort | Änderung |
