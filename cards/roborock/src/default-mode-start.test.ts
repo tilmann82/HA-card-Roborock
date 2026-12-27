@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { deferred } from "./controls-fixtures";
+import { deferred, withVacuumState } from "./controls-fixtures";
 import "./index";
 import {
   callOrder,
@@ -13,14 +13,21 @@ import {
   withMode,
 } from "./mode-fixtures";
 import { sendCommandCalls } from "./rooms-fixtures";
-import { byRole, deepText, filledAlerts, mountCard, queryAllDeep, settle } from "./test-dom";
+import {
+  deepText,
+  filledAlerts,
+  mountCard,
+  startButton as oneStartButton,
+  queryAllDeep,
+  settle,
+} from "./test-dom";
 
 /*
  * Behaviour contract assumed by these tests (increment 10b; AC-112 to AC-116, AC-41, AC-117).
  * The ui-designer may refine the look, not this contract.
  * - Config `cleaning_mode_helper: input_select.<name>` enables the default mode. Without it the
  *   card never calls select.select_option (AC-115); the existing room/control start tests stay as is.
- * - Start of room cleaning ("Räume reinigen"/"Clean rooms") and the Start button ("Start", state
+ * - Start of room cleaning (the one start button with a selection) and without a selection (state
  *   docked or idle) run: (1) select.select_option {entity_id: <select "Reinigungsmodus">, option: M}
  *   only if the select state differs from M, (2) wait until a hass update shows the select at M
  *   (at most 10 s of fake time), (3) only then vacuum.send_command app_segment_clean resp.
@@ -85,8 +92,6 @@ async function confirm(m: Mounted, state: string): Promise<void> {
   await flush(m.card);
 }
 
-const nameOf = (el: Element): string =>
-  el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
 const isAriaDisabled = (el: Element | undefined): boolean =>
   el?.getAttribute("aria-disabled") === "true";
 
@@ -98,14 +103,9 @@ const pressed = (root: ParentNode): string[] =>
   queryAllDeep(root, ".rooms .room-chip")
     .filter((c) => c.getAttribute("aria-pressed") === "true")
     .map((c) => (c.querySelector(".room-chip-name")?.textContent ?? "").trim());
-const roomStart = (root: ParentNode): HTMLElement | undefined =>
-  byRole(root, "button").find((b) => /Räume reinigen|Clean rooms/i.test(nameOf(b))) as
-    | HTMLElement
-    | undefined;
-const controlStart = (root: ParentNode): HTMLElement | undefined =>
-  queryAllDeep(root, ".controls button").find((b) =>
-    /^(start|fortsetzen|resume)/i.test(nameOf(b)),
-  ) as HTMLElement | undefined;
+// v0.4.0 (AC-183): one start button; with a selection it starts the rooms, without it the whole home.
+const roomStart = (root: ParentNode): HTMLElement | undefined => oneStartButton(root);
+const controlStart = (root: ParentNode): HTMLElement | undefined => oneStartButton(root);
 
 const roomsAlerts = (root: ParentNode): string =>
   filledAlerts(queryAllDeep(root, ".rooms")[0] ?? root)
@@ -116,7 +116,7 @@ const controlsAlerts = (root: ParentNode): string =>
     .map((a) => deepText(a))
     .join(" ");
 
-/** Chooses Küche and presses "Räume reinigen". */
+/** Chooses Küche and presses the start button ("Ausgewählte Räume reinigen (1)"). */
 async function startRooms(m: Mounted): Promise<void> {
   chip(m.root, "Küche")?.click();
   await flush(m.card);
@@ -191,7 +191,11 @@ describe("room start sets the default mode first (AC-113)", () => {
     const m = await mountMode();
     await startRooms(m);
     await confirm(m, "mop");
-    await m.update(withMode(m.hass, "vac_and_mop"));
+    // AC-189: the start button stays locked until the robot changes its state (cleaning, then docked).
+    await m.update(withVacuumState(m.hass, "cleaning"));
+    await flush(m.card);
+    await m.update(withMode(withVacuumState(m.hass, "docked"), "vac_and_mop"));
+    await flush(m.card);
     await startRooms(m);
     expect(modeCalls(m.hass)).toHaveLength(2);
   });

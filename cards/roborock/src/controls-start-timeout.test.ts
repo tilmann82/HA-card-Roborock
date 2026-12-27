@@ -52,7 +52,7 @@ async function pressed(state: "docked" | "cleaning", name: RegExp) {
 
 describe("card: wait after start (AC-181, AC-90)", () => {
   it("AC-181: shows no 'Keine Rückmeldung' alert 25 seconds after start without a state change", async () => {
-    const { card, root } = await pressed("docked", /^start/i);
+    const { card, root } = await pressed("docked", /^alle räume reinigen/i);
 
     await advance(card, 25_000);
 
@@ -60,7 +60,7 @@ describe("card: wait after start (AC-181, AC-90)", () => {
   });
 
   it("AC-181: keeps the waiting state 25 seconds after start", async () => {
-    const { card, root } = await pressed("docked", /^start/i);
+    const { card, root } = await pressed("docked", /^alle räume reinigen/i);
 
     await advance(card, 25_000);
 
@@ -68,7 +68,7 @@ describe("card: wait after start (AC-181, AC-90)", () => {
   });
 
   it("AC-181: shows no alert and no waiting state after a state change at 33 seconds", async () => {
-    const { card, root, base, update } = await pressed("docked", /^start/i);
+    const { card, root, base, update } = await pressed("docked", /^alle räume reinigen/i);
     await advance(card, 33_000);
     const waitingAt33 = [alertText(root), busy(root).length > 0];
 
@@ -82,7 +82,7 @@ describe("card: wait after start (AC-181, AC-90)", () => {
   });
 
   it("AC-90: shows 'Keine Rückmeldung' 90 seconds after start without a state change", async () => {
-    const { card, root } = await pressed("docked", /^start/i);
+    const { card, root } = await pressed("docked", /^alle räume reinigen/i);
 
     await advance(card, 90_000);
 
@@ -90,7 +90,7 @@ describe("card: wait after start (AC-181, AC-90)", () => {
   });
 
   it("AC-90: shows no alert just before 90 seconds after start", async () => {
-    const { card, root } = await pressed("docked", /^start/i);
+    const { card, root } = await pressed("docked", /^alle räume reinigen/i);
 
     await advance(card, 89_999);
 

@@ -13,10 +13,10 @@ import {
 } from "./mode-fixtures";
 import { sendCommandCalls } from "./rooms-fixtures";
 import {
-  byRole,
   deepText,
   filledAlerts,
   mountCard,
+  startButton as oneStartButton,
   openSettings,
   queryAllDeep,
   settle,
@@ -32,8 +32,8 @@ import {
  *   (cleaning, paused, returning, error, unavailable) nothing is sent and a filled role="alert"
  *   (inside `.rooms` resp. `.controls`) reads
  *     de "Start abgebrochen: Roboter ist nicht bereit", en "Start cancelled: robot is not ready".
- * - While any start waits for the mode, both "Räume reinigen" and "Start" are aria-disabled="true"
- *   and a click on the other one sends nothing.
+ * - While any start waits for the mode, the one start button is aria-disabled="true" and a further
+ *   click sends nothing.
  * - The raw value inside `.rooms-mode-warning` is the whole text of its own <strong> or <b> element.
  * - A failed change of the default mode picker that finishes after a newer change succeeded leaves no
  *   error message behind.
@@ -79,8 +79,6 @@ async function confirm(m: Mounted, hass = m.hass): Promise<void> {
   await flush(m.card);
 }
 
-const nameOf = (el: Element): string =>
-  el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
 const isAriaDisabled = (el: Element | undefined): boolean =>
   el?.getAttribute("aria-disabled") === "true";
 
@@ -88,14 +86,9 @@ const chip = (root: ParentNode, name: string): HTMLElement | undefined =>
   queryAllDeep(root, ".rooms .room-chip").find(
     (c) => (c.querySelector(".room-chip-name")?.textContent ?? "").trim() === name,
   ) as HTMLElement | undefined;
-const roomStart = (root: ParentNode): HTMLElement | undefined =>
-  byRole(root, "button").find((b) => /Räume reinigen|Clean rooms/i.test(nameOf(b))) as
-    | HTMLElement
-    | undefined;
-const controlStart = (root: ParentNode): HTMLElement | undefined =>
-  queryAllDeep(root, ".controls button").find((b) =>
-    /^(start|fortsetzen|resume)/i.test(nameOf(b)),
-  ) as HTMLElement | undefined;
+// v0.4.0 (AC-183): one start button; with a selection it starts the rooms, without it the whole home.
+const roomStart = (root: ParentNode): HTMLElement | undefined => oneStartButton(root);
+const controlStart = (root: ParentNode): HTMLElement | undefined => oneStartButton(root);
 const alertsIn = (root: ParentNode, selector: string): string =>
   filledAlerts(queryAllDeep(root, selector)[0] ?? root)
     .map((a) => deepText(a))
@@ -313,14 +306,14 @@ describe("the robot state is checked again when the start is released (AC-124)",
   });
 });
 
-describe("both start buttons lock while a start waits (AC-113)", () => {
-  it("AC-113: marks the Start button aria-disabled while the room start waits", async () => {
+describe("the one start button locks while a start waits (AC-113, AC-189)", () => {
+  it("AC-113: marks the start button aria-disabled while the room start waits", async () => {
     const m = await mountMode();
     await startRooms(m);
     expect(isAriaDisabled(controlStart(m.root))).toBe(true);
   });
 
-  it("AC-113: sends nothing when Start is pressed while the room start waits", async () => {
+  it("AC-113: sends nothing when the button is pressed again while the room start waits", async () => {
     const m = await mountMode();
     await startRooms(m);
     controlStart(m.root)?.click();
@@ -328,21 +321,19 @@ describe("both start buttons lock while a start waits (AC-113)", () => {
     expect([modeCalls(m.hass).length, vacuumStartCalls(m.hass).length]).toEqual([1, 0]);
   });
 
-  it("AC-113: marks Räume reinigen aria-disabled while the Start button waits", async () => {
+  it("AC-113: marks the start button aria-disabled while the start without a selection waits", async () => {
     const m = await mountMode();
-    await selectKitchen(m);
     await startButton(m);
     expect(isAriaDisabled(roomStart(m.root))).toBe(true);
   });
 
-  it("AC-113: sends nothing when Räume reinigen is pressed while the Start button waits", async () => {
+  it("AC-113: sends nothing when the button is pressed again while the start without a selection waits", async () => {
     const m = await mountMode();
-    await selectKitchen(m);
     await startButton(m);
     roomStart(m.root)?.click();
     await flush(m.card);
     await confirm(m);
-    expect([modeCalls(m.hass).length, sendCommandCalls(m.hass).length]).toEqual([1, 0]);
+    expect([modeCalls(m.hass).length, vacuumStartCalls(m.hass).length]).toEqual([1, 1]);
   });
 });
 

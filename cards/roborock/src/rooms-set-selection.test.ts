@@ -3,7 +3,15 @@ import * as roomSelection from "./core/room-selection";
 import i18nSource from "./i18n?raw";
 import "./index";
 import { hassForRooms, SPIKE_ROOMS, sendCommandCalls } from "./rooms-fixtures";
-import { byRole, deepText, mountCard, openSettings, queryAllDeep, settle } from "./test-dom";
+import {
+  byRole,
+  deepText,
+  mountCard,
+  openSettings,
+  queryAllDeep,
+  settle,
+  startButton,
+} from "./test-dom";
 
 /*
  * v0.3.1 "Raeume ohne Reihenfolge" (increment 14c): the room selection is a set.
@@ -12,7 +20,7 @@ import { byRole, deepText, mountCard, openSettings, queryAllDeep, settle } from 
  *   (the check mark, aria-hidden="true"); an unselected chip contains none. No `.room-chip-badge`.
  * - The accessible name of a chip is the room name (no aria-label, or an aria-label equal to it).
  * - Below the chips there is no order list, no move buttons and no drag handle; the settings toggle
- *   follows the chips directly (no button in between), then the start button.
+ *   follows the chips directly (no button in between); the start button lives in `.controls`.
  */
 
 beforeEach(() => {
@@ -41,10 +49,6 @@ const nameText = (el: Element) => (el.querySelector(".room-chip-name")?.textCont
 const chip = (root: ParentNode, name: string) => chipEls(root).find((c) => nameText(c) === name);
 const accessibleName = (el: Element) => el.getAttribute("aria-label") ?? nameText(el);
 const roomsRoot = (root: ParentNode): ParentNode => queryAllDeep(root, ".rooms")[0] ?? root;
-const startButton = (root: ParentNode) =>
-  byRole(root, "button").find((b) => /Räume reinigen|Clean rooms/i.test(deepText(b))) as
-    | HTMLElement
-    | undefined;
 
 async function select(card: CardRef, root: ParentNode, ...names: string[]): Promise<void> {
   for (const name of names) {
@@ -205,19 +209,15 @@ describe("settings area placement and start (AC-38, AC-128, AC-143)", () => {
   it.each([
     ["without a selection", []],
     ["with a selection", ["Küche", "Flur"]],
-  ])(
-    "AC-128: places the settings area after the chips and before the start button %s",
-    async (_label, names) => {
-      const { root, card } = await mountCard(hassForRooms());
-      await select(card, root, ...names);
-      const all = queryAllDeep(root, ".rooms *");
-      const at = (el: Element | undefined) => (el ? all.indexOf(el) : -1);
-      const lastChip = at(chipEls(root).at(-1));
-      const toggle = at(queryAllDeep(root, ".rooms .rooms-settings-toggle")[0]);
-      const start = at(queryAllDeep(root, ".rooms .room-start")[0]);
-      expect([lastChip >= 0, lastChip < toggle, toggle < start]).toEqual([true, true, true]);
-    },
-  );
+  ])("AC-128: places the settings area after the chips %s", async (_label, names) => {
+    const { root, card } = await mountCard(hassForRooms());
+    await select(card, root, ...names);
+    const all = queryAllDeep(root, ".rooms *");
+    const at = (el: Element | undefined) => (el ? all.indexOf(el) : -1);
+    const lastChip = at(chipEls(root).at(-1));
+    const toggle = at(queryAllDeep(root, ".rooms .rooms-settings-toggle")[0]);
+    expect([lastChip >= 0, lastChip < toggle]).toEqual([true, true]);
+  });
 
   it("AC-128: keeps the repeats in the settings area, outside the visible part while closed", async () => {
     const { root } = await mountCard(hassForRooms());
@@ -243,12 +243,7 @@ describe("settings area placement and start (AC-38, AC-128, AC-143)", () => {
     });
   });
 
-  it("AC-39: keeps the start button inactive without a selection", async () => {
-    const { root } = await mountCard(hassForRooms());
-    expect(startButton(root)?.getAttribute("aria-disabled")).toBe("true");
-  });
-
-  it("AC-39: sends no call when the inactive start button is activated", async () => {
+  it("AC-185: sends no app_segment_clean when the start button is pressed without a selection", async () => {
     const hass = hassForRooms();
     const { root, card } = await mountCard(hass);
     startButton(root)?.click();

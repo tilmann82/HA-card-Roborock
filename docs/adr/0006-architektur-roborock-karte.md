@@ -1756,8 +1756,9 @@ Auftrag – die Länge wird dann knapp.
 
 ## Nachtrag: v0.4.0 – Eine Start-Taste, Saugstärke und Wisch-Intensität (2026-12-26)
 
-- **Status:** angenommen (X-1 bis X-7; Rückfragen vom Nutzer am 2026-12-26 entschieden, X-7).
-  Gate G-4 (Gerätetest) vor der Abnahme.
+- **Status:** angenommen (X-1 bis X-8; Rückfragen vom Nutzer am 2026-12-26 entschieden, X-7; G-4 d/e
+  eingearbeitet, X-8; OE-7 entschieden: A). Kein offenes Abnahme-Gate; G-4 (a) bis (c) ist eine
+  Nachprüfung am Gerät nach Release v0.4.0 (Nutzerentscheidung 2026-12-27).
 - **Spec:** `docs/specs/roborock-card-v0.4.0-entwurf.md` (AC-182 bis AC-216, freigegeben 2026-12-26),
   Mock-up `docs/design/mockups/roborock-card/v0.4.0-bedienung.html`.
 - **Warum ein Nachtrag:** Reducer, `RunController`, Auftrags-Codec, `ModeStartRunner`, gemeinsamer Schritt
@@ -1884,8 +1885,10 @@ in `core/features.ts` (`fan_speed: boolean`). Bezeichnungen:
   nicht im `Hass`-Ausschnitt, „unübersetzt“ ist nicht erkennbar (liefert immer einen Text), Template-/
   Mock-Vacuum ohne Übersetzungen.
 
-**Entscheidung: A** für die Saugstärke. Die Wisch-Intensität nutzt dagegen `formatEntityState(stateObj,
-option)` mit Rohwert-Rückfall, wie der Modus-Wähler (AC-196 „lokalisiert wie im Select des Geräts“).
+**Entscheidung: A** für die Saugstärke. ~~Die Wisch-Intensität nutzt dagegen `formatEntityState`~~
+*(ersetzt durch X-8, 2026-12-27):* Auch die Wisch-Intensität nutzt eine eigene Tabelle de/en mit
+Rohwert-Rückfall (gleiche Regel für beide Stärken, deterministisch testbar; Optionen jetzt aus G-4 d
+bekannt).
 
 **Setzen:** `ha/services.ts` erhält `callFanSpeed(hass, entityId, fanSpeed)` →
 `vacuum.set_fan_speed { entity_id, fan_speed }`; die Wisch-Intensität nutzt `callSelectOption`. Keine
@@ -2027,12 +2030,13 @@ Fehler je Sender (nicht gespeichert, NFA Datenschutz); Start-Taste: `startLabel`
   protokolliert in einem Attribut `fan_speed_calls` (Liste) und setzt `fan_speed`; `reset` leert es.
 - `__init__.py`: Testdienst `roborock_mock.set_fan_speed` (externe Änderung ohne Protokoll, für AC-213
   bei Bedarf).
-- `configuration.yaml`: `input_select.robert_wischintensitaet` (Optionen vorläufig `off`, `mild`,
-  `moderate`, `intense`; nach G-4 d an das Referenzgerät angleichen), Template-Select
+- `configuration.yaml`: `input_select.robert_wischintensitaet` (Optionen wie Referenzgerät G-4 d: `off`,
+  `mild`, `standard`, `intense`, `extreme`, `smart_mode`, `custom`; `initial` `mild`), Template-Select
   `select.robert_wischintensitaet`, der ihn spiegelt und beim Setzen zusätzlich `counter.robert_wisch_aufrufe`
   erhöht (Nachweis „genau ein Aufruf“). Modus-Helfer und -Select erhalten **zusätzlich** die Rohoptionen
-  `vacuum`, `mop`, `vac_and_mop` (bestehende Optionen und `initial` bleiben, damit vorhandene Tests grün
-  bleiben). Die Karte bekommt im E2E `entities.mop_intensity` als Überschreibung (Template ist keine
+  des Referenzgeräts `vacuum`, `vac_and_mop`, `mop`, `custom`, `smart_mode` (bestehende Optionen und
+  `initial` bleiben, damit vorhandene Tests grün bleiben). `fan_speed_list` des `MockVacuum` = Referenzliste
+  (G-4 d bestätigt AC-44). Die Karte bekommt im E2E `entities.mop_intensity` als Überschreibung (Template ist keine
   `roborock`-Plattform).
 
 ### Risiken
@@ -2045,11 +2049,12 @@ Fehler je Sender (nicht gespeichert, NFA Datenschutz); Start-Taste: `startLabel`
 3. **Kurzes Zurückspringen der Anzeige** nach erfolgreichem Aufruf, falls HA den Zustand erst danach meldet.
    Erweiterungspunkt: `inflight` bis zur nächsten Attributänderung halten (mit Obergrenze). Erst ändern,
    wenn die Abnahme es zeigt.
-4. **G-4:** Springen die Stärken nach dem Lauf zurück, folgt eine Spec mit Standard-Helfern; `StrengthSender`
+4. **G-4 (a)–(c) erst nach Release geprüft:** v0.4.0 erscheint mit ungeprüften Annahmen (README „Bekannte
+   Grenzen“). Springen die Stärken nach dem Lauf zurück, folgt eine Spec v0.4.x mit Standard-Helfern; `StrengthSender`
    und `strengths.ts` bleiben, AC-201 entfällt dann. Die Zeilen `custom`/`smart_mode`/`mop_after_vacuum`
    der Sichtbarkeitstabelle sind eine Zeile in `visibleStrengths`.
 5. **Größe von `roborock-card.ts`** (heute ~1170 Zeilen) wächst trotz herausgelöster Ansichten. Erweiterungspunkt
-   C aus X-1 (Start-Koordinator) bei der nächsten Startart oder für v0.4.1 (mehrere Kopien teilen Auswahl
+   C aus X-1 (Start-Koordinator) bei der nächsten Startart oder für v0.4.2 (mehrere Kopien teilen Auswahl
    und Wartezustand).
 
 ### Inkremente v0.4.0
@@ -2065,13 +2070,14 @@ Nummern 16a ff. (die alten Planpunkte 15 bis 17 sind überholt). Produktivcode-R
 | 16d | `features.ts` FAN_SPEED, `core/strengths.ts` (Modelle, `governingMode`, `visibleStrengths`), `StrengthSender` – nur Kern/Controller, Unit-Tests | AC-194/AC-196 (Modell), AC-206, AC-207, AC-211, AC-213, AC-214, AC-212 (Logik), AC-215 (API) | – (parallel zu 16a–c möglich) | nein | `sonnet` |
 | 16e | Saugstärke in der Karte: Anzeige, `callFanSpeed`, Sender-Verdrahtung, Flush beim Zuklappen/Entfernen, Fehleranzeige mit Live-Bereich, Sperre bei `unavailable` | AC-194, AC-195, AC-199 (Saugstärke), AC-200, AC-201, AC-212, AC-215, AC-216 | 16c, 16d | ja (Sichtprüfung) | `sonnet`, `opus` bei Schwelle |
 | 16f | Wisch-Intensität: Domainprüfung, Editor-Beschriftung, `shouldUpdate`, Anzeige/Setzen; Sichtbarkeit nach Modus in der Karte, Flush beim Ausblenden, Fokus | AC-196, AC-197, AC-198, AC-199 (Wisch), AC-206 bis AC-209 | 16e | ja | `sonnet`, `opus` bei Schwelle |
-| 16g | Mock-Erweiterungen, E2E (1)–(5), README, Version 0.4.0 | AC-205, E2E zu AC-184, AC-185, AC-186, AC-195, AC-203, AC-206, AC-211, AC-215 | 16a–16f | nein | **immer `opus`** (Abnahme der Spec), nach Gate G-4 |
+| 16g | Mock-Erweiterungen, E2E (1)–(5), README inkl. „Bekannte Grenzen“ G-4 (a)–(c), Version 0.4.0 | AC-205, E2E zu AC-184, AC-185, AC-186, AC-195, AC-203, AC-206, AC-211, AC-215 | 16a–16f | nein | **immer `opus`** (Abnahme der Spec); kein Gerät-Gate, G-4 (a)–(c) als Nachprüfung nach Release |
 
-Reihenfolge: 16a → 16b → 16c → (16d parallel möglich) → 16e → 16f → (G-4) → 16g. 16a/16b berühren
+Reihenfolge: 16a → 16b → 16c → (16d parallel möglich) → 16e → 16f → 16g → Release v0.4.0 →
+Nachprüfung G-4 (a)–(c) am Gerät (Änderungen in v0.4.x). 16a/16b berühren
 Start- und Schreibpfade: Reviewer achtet auf unveränderte Raumstart-Fehlerregeln (AC-41, AC-117, AC-127)
 und darauf, dass bestehende Tests nur mechanisch umgestellt werden.
 
-**Teuer später:** Mehrere Kartenkopien mit getrennten Bereichen (v0.4.1) teilen weder Auswahl noch
+**Teuer später:** Mehrere Kartenkopien mit getrennten Bereichen (anpassbare Oberfläche, nominell v0.4.2) teilen weder Auswahl noch
 Wartezustand noch ausstehende Stärken – das bräuchte einen geteilten Zustand außerhalb des Elements (z. B.
 je Vacuum ein Modul-Singleton) und den Start-Koordinator (X-1 C). Standard-Helfer für Stärken (falls G-4 a
 „springt zurück“ zeigt) verdoppeln die Logik von Entscheidung 7 je Stärke; dann `ModeStartRunner` zu einem
@@ -2092,6 +2098,51 @@ allgemeinen „Vor-Start-Einstellungen“-Schritt verallgemeinern statt kopieren
    Modus-Teil zeigt sie nichts (keine „n×“-Angabe ohne Wiederholungen). `SettingsDisclosure` bleibt je
    Vacuum (AC-133). Zuschnitt in 16c: Herauslösen und eigenständiges Rendern; 16c erhält zusätzlich
    AC-217/AC-218.
+
+### X-8 Gerätetest G-4 (d) und (e) (Referenzgerät S8 MaxV Ultra, Core-Integration, 2026-12-27)
+
+**Befund:** `fan_speed_list` = Referenzliste AC-44; Wisch-Intensität `off, mild, standard, intense,
+extreme, smart_mode, custom`; Reinigungsmodus `vacuum, vac_and_mop, mop, custom, smart_mode`;
+`mop_after_vacuum` nicht angeboten; in `custom`/`smart_mode` sind die Stärken am Gerät nicht einstellbar.
+Wisch-Modus-Select vorhanden, bleibt außerhalb v0.4.0 (Rolle `mop_mode` ungenutzt).
+
+**Sperre in `custom`/`smart_mode` (Spec AC-219):**
+
+- **A: Regel nach maßgeblichem Modus.** `strengthLock(mode)` in `core/strengths.ts` liefert `"mode"` für
+  `custom`/`smart_mode` (benannte Liste `MODES_WITHOUT_STRENGTHS`). Beide Auswahlen sichtbar, gesperrt,
+  Hinweis „In diesem Modus nicht einstellbar“; Vorrang vor „nicht verfügbar“ (AC-199). Vorteile: wirkt auch
+  für die Saugstärke, die als Vacuum-Attribut nie `unavailable` wird; im Dock bereits nach dem
+  Standardmodus (der nächste Start läuft in diesem Modus); eine Regelstelle neben `visibleStrengths`.
+  Nachteile: feste Modusliste (bei anderen Geräten ggf. ergänzen).
+- **B: Nur nach Entitätszustand** (`unavailable` → AC-199). Verworfen: greift für die Saugstärke nicht und
+  im Dock nicht, wenn das Select noch `vac_and_mop` zeigt (G-2), obwohl der Helfer `smart_mode` vorgibt.
+- **C: Ausblenden wie irrelevante Stärken.** Verworfen: Die Stärken sind nicht irrelevant, sondern vom
+  Gerät gesteuert; der Hinweis erklärt das, Ausblenden ließe den Nutzer raten.
+
+**Entscheidung: A.** Beim Übergang in die Sperre ruft die Karte `sender.discard()` und `clearError()`
+(kein Flush, das Gerät nähme den Wert nicht an). `sync` des Senders bekommt dazu `locked: boolean`; eine
+Wahl bei Sperre wird ignoriert.
+
+**Bezeichnungen:** eigene Tabelle de/en für beide Stärken (Spec „Bezeichnungen der Stärken“), Rückfall
+Rohwert (AC-45).
+
+**Pseudo-Optionen `off`/`smart_mode`/`custom` in den Segment-Auswahlen – entschieden: A (Nutzer,
+2026-12-27, Spec OE-7, AC-220).** **A: ausblenden** (benannte Liste `PSEUDO_STRENGTH_OPTIONS` in `core/strengths.ts`,
+ein Filter in `buildFanSpeedChoice`/`buildMopIntensityChoice`; ein aktueller Gerätewert aus dieser Liste
+wird als „außerhalb der Optionen“ angezeigt). Begründung: Diese Werte schalten am Gerät faktisch den
+Reinigungsmodus um (Saugstärke `off` ≈ „Nur Wischen“, Wisch `off` ≈ „Nur Saugen“, `smart_mode`/`custom`
+sperren die Stärken), kollidieren mit dem Standardmodus-Helfer (Entscheidung 7) und ließen im Lauf die
+Sichtbarkeit (X-3) und die Sperre (oben) unmittelbar nach der eigenen Wahl kippen. Alternative **B**
+(alle wählbar) braucht keinen Code, erbt aber diese Effekte. Aufwand S. Umsetzung: Filter in 16d
+(Kern, Unit-Tests: Referenzliste → 5 bzw. 4 Segmente, aktueller Wert `off` → kein Segment gewählt,
+Bezeichnung „Aus“ neben der Beschriftung, Liste nur aus Pseudo-Optionen → Auswahl fehlt); `StrengthSender`
+nimmt nur Werte aus den gefilterten Optionen an (`sync` erhält die gefilterte Liste). E2E (16g): AC-203 mit
+höchstens zwei Zeilen bei 320 px für 5 bzw. 4 Segmente.
+
+**Nachprüfung am Gerät nach Release v0.4.0 (kein Abnahme-Gate, Nutzerentscheidung 2026-12-27):** G-4 (a)
+Rücksprung nach dem Lauf, (b) Einfluss des Modus-Setzens, (c) Wirkung während des Laufs. v0.4.0 nennt sie
+in der README als ungeprüfte Annahmen; AC-200/AC-201 gelten vorläufig; Änderungen kommen in v0.4.x (bei
+Rücksprung Standard-Helfer, siehe „Teuer später“). Inkremente: AC-219 und AC-220 (Filter) in 16d (Kern) sowie 16e/16f (Karte).
 
 ## Quellen
 

@@ -3,7 +3,15 @@ import { deferred, withVacuumState } from "./controls-fixtures";
 import "./index";
 import { withSelectedMap } from "./map-select-fixtures";
 import { hassForRooms, keyedResponse, SPIKE_MAPS, sendCommandCalls } from "./rooms-fixtures";
-import { byRole, deepText, mountCard, openSettings, queryAllDeep, settle } from "./test-dom";
+import {
+  byRole,
+  deepText,
+  mountCard,
+  openSettings,
+  queryAllDeep,
+  settle,
+  startButton,
+} from "./test-dom";
 
 /*
  * Review findings of increment 10 (AC-124, AC-125, AC-126, AC-36, AC-41, AC-117).
@@ -65,10 +73,6 @@ const checkedRepeat = (root: ParentNode): string[] =>
     .filter((r) => r.getAttribute("aria-checked") === "true")
     .map((r) => (r.textContent ?? "").trim());
 
-const startButton = (root: ParentNode): HTMLElement | undefined =>
-  byRole(root, "button").find((b) => /Räume reinigen|Clean rooms/i.test(nameOf(b))) as
-    | HTMLElement
-    | undefined;
 const reloadButton = (root: ParentNode): HTMLElement | undefined =>
   byRole(root, "button").find((b) => /neu laden|reload/i.test(deepText(b))) as
     | HTMLElement
@@ -171,7 +175,6 @@ describe("selection after a failed reload (AC-126)", () => {
 describe("start lock by robot state (AC-124)", () => {
   const LOCKED: [string, string, string][] = [
     ["cleaning", "Läuft bereits", "Already running"],
-    ["paused", "Läuft bereits", "Already running"],
     ["returning", "Läuft bereits", "Already running"],
     ["error", "Roboter meldet einen Fehler", "Robot reports an error"],
     ["unavailable", "Roboter nicht erreichbar", "Robot unreachable"],
@@ -252,13 +255,13 @@ describe("start lock by robot state (AC-124)", () => {
     const { hass, root, card, update } = await inState("error");
     await update(withVacuumState(hass, "idle"));
     await flush(card);
-    expect(roomsText(root)).not.toMatch(/Roboter meldet einen Fehler/);
+    expect(hintText(root)).toBe("");
   });
 
-  it("AC-124: locks the start without a selection in cleaning without a hint of its own", async () => {
+  it("AC-91: disables the start without a selection in cleaning natively, without a hint", async () => {
     const hass = hassForRooms({ vacuum_state: "cleaning" });
     const { root } = await mountCard(hass);
-    expect(ariaDisabled(startButton(root))).toBe("true");
+    expect([startButton(root)?.hasAttribute("disabled"), hintText(root)]).toEqual([true, ""]);
   });
 });
 
@@ -341,10 +344,11 @@ describe("lock while the start call is pending (AC-125)", () => {
     expect(checkedRepeat(root)).toEqual(["3"]);
   });
 
-  it("AC-125: makes the chips operable again after the call succeeded", async () => {
-    const { root, card, pending } = await pendingStart();
+  it("AC-125: makes the chips operable again after the call succeeded and the robot started", async () => {
+    const { hass, root, card, pending, update } = await pendingStart();
     pending.resolve({ context: {} });
     await flush(card);
+    await update(withVacuumState(hass, "cleaning"));
     await click(card, chip(root, "Esszimmer"));
     expect(pressed(root)).toEqual(["Esszimmer"]);
   });

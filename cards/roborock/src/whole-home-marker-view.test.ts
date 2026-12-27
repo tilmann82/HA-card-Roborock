@@ -15,7 +15,15 @@ import {
   LIVE_HALLWAY,
 } from "./run-card-fixtures";
 import { jobText, T } from "./run-fixtures";
-import { byRole, deepText, filledAlerts, mountCard, queryAllDeep, settle } from "./test-dom";
+import {
+  byRole,
+  deepText,
+  filledAlerts,
+  mountCard,
+  queryAllDeep,
+  settle,
+  startButton,
+} from "./test-dom";
 import { type ControlsState, renderControls } from "./ui/controls-view";
 import { type RunListState, renderRunList } from "./ui/run-list-view";
 
@@ -277,9 +285,7 @@ describe("whole home marker on the card (AC-173, AC-169)", () => {
     const m = await mountCard(hass, { job_helper: JOB_ID });
     await flush(m.card);
 
-    const start = queryAllDeep(m.root, ".controls button").find((b) =>
-      /^start/i.test(b.getAttribute("aria-label") ?? b.textContent?.trim() ?? ""),
-    ) as HTMLElement | undefined;
+    const start = startButton(m.root);
     start?.click();
     await flush(m.card);
 
@@ -482,9 +488,7 @@ describe("hint 'job not shared' on the card (AC-66)", () => {
     const m = await mountCard(hass, { job_helper: JOB_ID });
     await vi.advanceTimersByTimeAsync(0);
     await settle(m.card);
-    const start = queryAllDeep(m.root, ".controls button").find((b) =>
-      /^start/i.test(b.getAttribute("aria-label") ?? b.textContent?.trim() ?? ""),
-    ) as HTMLElement | undefined;
+    const start = startButton(m.root);
     start?.click();
     await vi.advanceTimersByTimeAsync(0);
     await settle(m.card);

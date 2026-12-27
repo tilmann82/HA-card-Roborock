@@ -14,7 +14,15 @@ import {
   withRunLive,
 } from "./run-card-fixtures";
 import { jobText, T } from "./run-fixtures";
-import { byRole, deepText, filledAlerts, mountCard, queryAllDeep, settle } from "./test-dom";
+import {
+  byRole,
+  deepText,
+  filledAlerts,
+  mountCard,
+  queryAllDeep,
+  settle,
+  startButton,
+} from "./test-dom";
 
 /*
  * Card after increment 14r (ADR 0006 addendum v0.3.3, W-3 step 6; AC-168, AC-170, AC-172, AC-175,
@@ -77,10 +85,8 @@ async function mountWith({ options = {}, jobHelper = JOB_ID }: Setup = {}) {
 
 const nameOf = (el: Element): string =>
   el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
-const controlStart = (root: ParentNode): HTMLElement | undefined =>
-  queryAllDeep(root, ".controls button").find((b) => /^start/i.test(nameOf(b))) as
-    | HTMLElement
-    | undefined;
+// v0.4.0 (AC-183): "Start" is now the one start button; without a selection it says "Alle Räume reinigen".
+const controlStart = (root: ParentNode): HTMLElement | undefined => startButton(root);
 
 async function pressStart(m: Mounted): Promise<void> {
   controlStart(m.root)?.click();

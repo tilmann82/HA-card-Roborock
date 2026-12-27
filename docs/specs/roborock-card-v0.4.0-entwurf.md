@@ -1,7 +1,9 @@
 # Spec (Änderung): Roborock-Karte v0.4.0 – Eine Start-Taste und Saug-/Wischstärke
 
 - **Status:** Vom Nutzer freigegeben (2026-12-26): Entscheidungen OE-1 bis OE-6 sowie Konzept und Mock-up
-  `docs/design/mockups/roborock-card/v0.4.0-bedienung.html`. Offen bleibt nur der Gerätetest **Gate G-4**.
+  `docs/design/mockups/roborock-card/v0.4.0-bedienung.html`. Kein offenes Abnahme-Gate mehr (OE-7 entschieden: A); G-4 (a) bis (c) ist eine Nachprüfung am Gerät
+  nach Release v0.4.0 (Nutzerentscheidung 2026-12-27); G-4 (d)/(e) sind
+  eingearbeitet (2026-12-27).
   Die als **[Festgelegt]** markierten Annahmen gelten mit der Freigabe als bestätigt, sofern der Nutzer
   nichts anderes sagt. **[Vorschlag, architect]** markiert Punkte, deren Machbarkeit das ADR bestätigt.
 - **Art:** HA-Karte (Änderungs-Spec zu `docs/specs/roborock-card.md`, Stand v0.3.4)
@@ -17,7 +19,8 @@ Kennzeichnung in diesem Dokument:
   (steht unter „Offene Punkte / Annahmen“).
 - **[Vorschlag, architect]** = fachlicher Vorschlag des requirements-interviewers; der architect prüft
   die Umsetzbarkeit und meldet Abweichungen zurück.
-- **[Gate G-4]** = hängt vom Gerätetest des Nutzers ab.
+- **[Gate G-4]** = hängt vom Gerätetest des Nutzers ab; (a) bis (c) werden nach Release v0.4.0
+  nachgeprüft, bis dahin gilt die Festlegung vorläufig.
 
 ## Problem
 
@@ -84,13 +87,13 @@ abends leiser oder bei empfindlichen Böden weniger Wasser, auch während einer 
   eine Kachelauswahl; die Karte behält das Auswahlfeld (das Mock-up wird nicht geändert).
 - Sende-Verzögerung für Wiederholungen: Sie lösen keinen Dienstaufruf aus (der Wert ist lokal in der Karte
   und wird erst beim Start gesendet) und wirken daher sofort.
-- Eigene Standard-Helfer für Saugstärke und Wisch-Intensität. Sie kommen nur, wenn Gate G-4 zeigt, dass
-  das Gerät die Werte nach dem Lauf zurücksetzt (dann Folge-Spec).
+- Eigene Standard-Helfer für Saugstärke und Wisch-Intensität. Sie kommen nur, wenn die Nachprüfung
+  G-4 (a) nach Release zeigt, dass das Gerät die Werte nach dem Lauf zurücksetzt (dann Spec v0.4.x).
 - Die Karte setzt Stärken nie selbst vor dem Start. Sie setzt sie nur, wenn der Nutzer sie wählt.
 - Ausgeblendete Stärken werden nicht verändert oder zurückgesetzt; ihr Wert am Gerät bleibt erhalten
   (Ausnahme: ein noch ausstehender Wert nach AC-215).
 - Änderungen am Auftrags-Codec (Format 1 bleibt unverändert).
-- Anpassbare Oberfläche (v0.4.1, siehe „Ausblick“).
+- Anpassbare Oberfläche (nominell v0.4.2, siehe „Ausblick“; v0.4.1 bleibt für Nacharbeiten aus G-4 frei).
 
 ## Daten & Schnittstellen
 
@@ -105,19 +108,31 @@ abends leiser oder bei empfindlichen Böden weniger Wasser, auch während einer 
 | Auftrag (geteilt) | Unverändert (Format 1). |
 | Offline / nicht verfügbar | Kein Zwischenspeichern in der Karte über die Sende-Verzögerung hinaus. Angezeigt wird der Zustand aus HA bzw. während der Sende-Verzögerung der ausstehende Wert. |
 
-**Zuordnung Modus → sichtbare Auswahlen** (Optionen des Selects „Reinigungsmodus“; Referenzgerät:
-`vacuum`, `vac_and_mop`, `mop`, `custom`, `smart_mode`; weitere Optionen der Integration auf anderen
-Geräten möglich):
+**Zuordnung Modus → sichtbare Auswahlen** (Optionen des Selects „Reinigungsmodus“; Referenzgerät
+S8 MaxV Ultra laut G-4 (d): `vacuum`, `vac_and_mop`, `mop`, `custom`, `smart_mode`; weitere Optionen der
+Integration auf anderen Geräten möglich):
+
+**Gerätedaten G-4 (d), Referenzgerät (2026-12-27):** `fan_speed_list` = `quiet, balanced, turbo, max,
+max_plus, off, smart_mode, custom` (entspricht AC-44); Select „Wisch-Intensität“ `options` = `off, mild,
+standard, intense, extreme, smart_mode, custom`. Das Select „Wisch-Modus“ (`standard, deep, deep_plus,
+fast, smart_mode, custom`) existiert, bleibt aber außerhalb von v0.4.0.
+
+**Bezeichnungen der Stärken [Festgelegt]** (eigene Tabelle der Karte, de/en; jeder andere Wert erscheint
+als lesbar aufbereiteter Rohwert, AC-45): Saugstärke `quiet` Leise/Quiet, `balanced` Ausgewogen/Balanced,
+`turbo` Turbo/Turbo, `max` Max/Max, `max_plus` Max+/Max+, `off` Aus/Off, `smart_mode` Smart/Smart,
+`custom` Benutzerdefiniert/Custom. Wisch-Intensität `off` Aus/Off, `mild` Mild/Mild, `standard`
+Standard/Standard, `intense` Intensiv/Intense, `extreme` Extrem/Extreme, `smart_mode` Smart/Smart,
+`custom` Benutzerdefiniert/Custom. `off`, `smart_mode` und `custom` erscheinen nicht als Segmente,
+ihre Bezeichnung nur als aktueller Wert neben der Beschriftung (AC-220, OE-7 A).
 
 | Modus (Option) | Bezeichnung (de) | Saugstärke | Wisch-Intensität | Status |
 |---|---|---|---|---|
 | `vacuum` | Nur Saugen | sichtbar | ausgeblendet | [Verbindlich] |
 | `mop` | Nur Wischen | ausgeblendet | sichtbar | [Verbindlich] |
 | `vac_and_mop` | Saugen und Wischen | sichtbar | sichtbar | [Verbindlich] |
-| `mop_after_vacuum` (falls vom Gerät angeboten) | Wischen nach Saugen | sichtbar | sichtbar | [Festgelegt], Gate G-4 |
-| `custom` | Benutzerdefiniert | sichtbar | sichtbar | [Festgelegt], Gate G-4 (App-Einstellungen je Raum könnten die Werte überlagern) |
-| `smart_mode` | Smart (SmartPlan) | sichtbar | sichtbar | [Festgelegt], Gate G-4 (Gerät entscheidet möglicherweise selbst) |
-| jede andere, der Karte unbekannte Option | Rohwert | sichtbar | sichtbar | [Festgelegt] |
+| `custom` | Benutzerdefiniert | sichtbar, **gesperrt** (AC-219) | sichtbar, **gesperrt** (AC-219) | [Festgelegt], G-4 (e): am Gerät nicht einstellbar |
+| `smart_mode` | Smart (SmartPlan) | sichtbar, **gesperrt** (AC-219) | sichtbar, **gesperrt** (AC-219) | [Festgelegt], G-4 (e): am Gerät nicht einstellbar |
+| jede andere, der Karte unbekannte Option (z. B. `mop_after_vacuum`, vom Referenzgerät nicht angeboten, G-4 e) | Rohwert | sichtbar | sichtbar | [Festgelegt] |
 | kein Modus ermittelbar (Select fehlt, `unavailable`, `unknown`, kein gültiger Standard und kein Select-Zustand) | – | sichtbar | sichtbar | [Verbindlich] |
 
 Die Tabelle gilt nur für Auswahlen, die nach AC-194/AC-196/AC-199 überhaupt angezeigt würden (Entität
@@ -125,7 +140,7 @@ bzw. FAN_SPEED vorhanden).
 
 ## Akzeptanzkriterien
 
-Neu sind AC-182 bis AC-218 (AC-204 entfallen). Änderungen an bestehenden AC stehen in der Übersicht am
+Neu sind AC-182 bis AC-220 (AC-204 entfallen). Änderungen an bestehenden AC stehen in der Übersicht am
 Ende.
 
 *Eine Start-Taste*
@@ -207,9 +222,11 @@ Ende.
 - **AC-194:** Given die Vacuum-Entität unterstützt FAN_SPEED, `fan_speed_list` ist nicht leer und der
   maßgebliche Modus blendet die Saugstärke nicht aus (AC-206). When der Bereich „Einstellungen“
   aufgeklappt ist, Then zeigt eine beschriftete Segment-Auswahl „Saugstärke“ (en: „Suction power“) nach
-  AC-203 genau die Optionen aus `fan_speed_list` in deren Reihenfolge, je Option ein Segment mit
+  AC-203 genau die Optionen aus `fan_speed_list` ohne die Pseudo-Optionen `off`, `smart_mode` und
+  `custom` (AC-220) in deren Reihenfolge, je Option ein Segment mit
   lokalisierter Bezeichnung (de/en), und das Segment von `fan_speed` ist als gewählt markiert
-  (`aria-checked="true"`). AC-44 bis AC-46 gelten (unbekannte Werte als lesbar aufbereiteter Rohwert;
+  (`aria-checked="true"`). AC-44 bis AC-46 gelten (AC-44 mit der Referenzliste: angeboten werden die fünf
+  Segmente `quiet, balanced, turbo, max, max_plus`) (unbekannte Werte als lesbar aufbereiteter Rohwert;
   steht `fan_speed` nicht in der Liste oder ist leer, ist kein Segment gewählt und der aktuelle Wert
   erscheint lesbar bzw. als „–“ neben der Beschriftung, ohne Fehler). Ohne FAN_SPEED oder mit leerer
   Liste ist die Auswahl ausgeblendet (AC-48).
@@ -224,8 +241,10 @@ Ende.
 - **AC-196:** Given eine Entität der Rolle Wisch-Intensität ist erkannt oder konfiguriert und verfügbar,
   und der maßgebliche Modus blendet sie nicht aus (AC-206). When der Bereich „Einstellungen“ aufgeklappt
   ist, Then zeigt eine beschriftete Segment-Auswahl „Wisch-Intensität“ (en: „Mop intensity“) nach AC-203
-  genau die Optionen der Entität in deren Reihenfolge, je Option ein Segment, lokalisiert wie im Select
-  des Geräts, und das Segment des aktuellen Zustands ist als gewählt markiert. Unbekannte Werte erscheinen
+  genau die Optionen der Entität ohne die Pseudo-Optionen `off`, `smart_mode` und `custom` (AC-220) in
+  deren Reihenfolge, je Option ein Segment, lokalisiert nach der Tabelle
+  „Bezeichnungen der Stärken“ (de/en; geändert nach G-4 d, vorher „wie im Select des Geräts“), und das
+  Segment des aktuellen Zustands ist als gewählt markiert. Unbekannte Werte erscheinen
   als lesbarer Rohwert; liegt der Zustand außerhalb der Optionen, ist kein Segment gewählt und der Wert
   erscheint lesbar bzw. als „–“ neben der Beschriftung, ohne Fehler.
 - **AC-197:** Given die Auswahl „Wisch-Intensität“ ist bedienbar. When der Nutzer einen Wert W wählt und
@@ -253,7 +272,8 @@ Ende.
 - **AC-201:** Given der Nutzer löst einen Start aus (beide Startarten). When die Karte den Start
   ausführt, Then sendet sie weder `vacuum.set_fan_speed` noch `select.select_option` an die
   Wisch-Intensität, außer ein vom Nutzer gewählter, noch ausstehender Wert wird nach AC-211 regulär
-  gesendet. Die Stärken ändert die Karte nur auf ausdrückliche Wahl des Nutzers. **[Gate G-4]**
+  gesendet. Die Stärken ändert die Karte nur auf ausdrückliche Wahl des Nutzers. **[Gate G-4, gilt
+  vorläufig; Nachprüfung (a)/(b) nach Release v0.4.0]**
 - **AC-202 [Verbindlich, OE-3 B]:** Given der Bereich „Einstellungen“ ist zu- oder aufgeklappt. When die
   Karte die Kopfzeile anzeigt, Then entspricht die Zusammenfassung unverändert AC-129 („n×“ bzw. „n×,
   <Modus>“) und enthält weder Saugstärke noch Wisch-Intensität, weder im sichtbaren Text noch im
@@ -275,7 +295,9 @@ Ende.
     Farbe erkennbaren gewählten Zustand; HA-Theme-Variablen in Hell und Dunkel.
   - Reicht die Breite nicht, brechen die Segmente in weitere Zeilen um; keine Bezeichnung wird
     abgeschnitten oder mit „…“ gekürzt, kein waagrechtes Scrollen. Bei 320 px Containerbreite belegt die
-    Saugstärke mit der Referenzliste (8 Optionen, AC-44) genau zwei Zeilen.
+    Saugstärke mit der Referenzliste (AC-44, nach AC-220 fünf Segmente) bzw. die Wisch-Intensität mit den
+    Optionen des Referenzgeräts (nach AC-220 vier Segmente `mild, standard, intense, extreme`) jeweils
+    höchstens zwei Zeilen (geändert nach OE-7, vorher „8 Optionen, genau zwei Zeilen“).
   - Bei zugeklapptem Bereich sind die Segmente weder per Tab erreichbar noch für Screenreader auffindbar
     (AC-130).
   - Der Wähler „Standard-Reinigungsmodus“ ist **keine** Segment-Auswahl; er bleibt das bisherige native
@@ -286,7 +308,10 @@ Ende.
   bei Auswahl, „Fortsetzen“ bei Pause), die Auswahlen Saugstärke und Wisch-Intensität mit dem Hinweis,
   dass sie direkt und dauerhaft am Gerät wirken, auch während einer Reinigung, und erst etwa 1 Sekunde
   nach der letzten Wahl gesendet werden, die Zuordnung Modus → sichtbare Auswahlen sowie das Editorfeld
-  „Wisch-Intensität“.
+  „Wisch-Intensität“. Zusätzlich nennt sie im Abschnitt „Bekannte Grenzen“ die am Gerät noch ungeprüften
+  Punkte G-4 (a) bis (c): ob die Stärken nach einem Lauf erhalten bleiben, ob das Setzen des
+  Standardmodus vor dem Start sie verändert, und ob eine Änderung während der Reinigung sofort wirkt
+  (Nachprüfung nach Release, Änderungen ggf. in v0.4.x).
 
 *Sichtbarkeit der Stärken nach Reinigungsmodus (OE-5, Nutzerentscheidung 2026-12-26)*
 
@@ -337,6 +362,30 @@ Ende.
   „n×“); ohne Modus-Teil ist die Zusammenfassung leer. Given die Raumliste wird geladen bzw. neu geladen,
   When das Laden mit Räumen endet, Then erscheint „Wiederholungen“ mit dem bisherigen Wert; während eines
   Neuladens bleibt der zuletzt gezeigte Zustand stehen (kein Springen).
+
+*Stärken in den Modi `custom` und `smart_mode` (Gerätetest G-4 e, 2026-12-27)*
+
+- **AC-219 [Festgelegt]:** Given der maßgebliche Modus ist `custom` oder `smart_mode`, und die Auswahl
+  „Saugstärke“ bzw. „Wisch-Intensität“ wäre nach AC-194/AC-196 vorhanden. When der Bereich „Einstellungen“
+  aufgeklappt ist, Then ist die Auswahl sichtbar, aber gesperrt (`aria-disabled="true"` an allen
+  Segmenten, per Tastatur erreichbar wie AC-203, eine Wahl ändert weder Anzeige noch sendet sie), zeigt den
+  Gerätewert nach AC-194/AC-196 (bzw. „–“, wenn die Entität `unavailable` ist) und trägt den Hinweis „In
+  diesem Modus nicht einstellbar“ (en: „Not adjustable in this mode“), per `aria-describedby` zugeordnet.
+  Der Hinweis gilt nur für diese beiden Modi und ersetzt dort den Hinweis „nicht verfügbar“ aus AC-199;
+  in allen anderen Modi gilt bei `unavailable`/`unknown` weiter AC-199. Die Sperre folgt dem Modus, nicht
+  dem Entitätszustand (die Saugstärke ist ein Attribut der Vacuum-Entität und wird nicht `unavailable`).
+  Ein ausstehender Wert wird beim Wechsel in einen dieser Modi ohne Senden verworfen (wie AC-214), eine
+  Fehlermeldung nach AC-212 verschwindet. Wechselt der Modus zurück, ist die Auswahl ohne Neuladen
+  bedienbar (AC-208).
+- **AC-220 [Verbindlich, OE-7 A, 2026-12-27]:** Given `fan_speed_list` bzw. die Optionen der
+  Wisch-Intensität enthalten `off`, `smart_mode` oder `custom`. When die Karte die Auswahl „Saugstärke“
+  bzw. „Wisch-Intensität“ anzeigt, Then gibt es für diese drei Werte kein Segment; sie sind weder per
+  Zeiger noch per Tastatur (Pfeiltasten überspringen sie) wählbar, und die Karte sendet sie nie. Alle
+  übrigen gemeldeten Optionen erscheinen dynamisch (AC-45). Given das Gerät meldet einen dieser drei Werte
+  als aktuellen Wert (z. B. Wisch-Intensität `off`), Then ist kein Segment gewählt (Tab erreicht das erste
+  Segment, AC-203), und der Wert erscheint mit seiner Bezeichnung (z. B. „Aus“) neben der Beschriftung,
+  ohne Fehler. Given nach dem Filtern bleibt keine Option übrig, Then gilt die Auswahl als nicht vorhanden
+  (wie AC-48 bzw. AC-199 „fehlt“). Ein ausstehender Wert kann nie einer dieser drei Werte sein.
 
 *Sende-Verzögerung der Stärken (OE-6 C, Nutzerentscheidung 2026-12-26)*
 
@@ -407,7 +456,7 @@ Ende.
   Ohne ausstehenden Wert folgt die Anzeige dem Zustand in HA; mit ausstehendem Wert gilt AC-213. Die
   Karte setzt den vorherigen Wert nicht zurück.
 - Der Moduswechsel vor dem Start (AC-113) kann am Gerät die Stärken verändern (z. B. Wasser aus bei „nur
-  Saugen“). Die Karte gleicht das nicht aus. Ob das vorkommt, klärt Gate G-4.
+  Saugen“). Die Karte gleicht das nicht aus. Ob das vorkommt, klärt die Nachprüfung G-4 (b) nach Release.
 - Laufende Reinigung im Modus `vac_and_mop`, Helfer steht auf `vacuum`: Während des Laufs sind beide
   Auswahlen sichtbar (Select maßgeblich); nach Rückkehr ins Dock nur noch „Saugstärke“ (Helfer
   maßgeblich).
@@ -448,7 +497,7 @@ Ende.
   ruhig wirken (kein Springen der übrigen Elemente über das Nötige hinaus).
 - Hell und Dunkel gleichwertig, nur HA-Theme-Variablen.
 
-## Ausblick v0.4.1: Anpassbare Oberfläche (noch ohne AC)
+## Ausblick v0.4.2: Anpassbare Oberfläche (noch ohne AC; vorher als v0.4.1 geführt)
 
 **[Verbindlich]** Nutzerentscheidung 2026-12-26, Option C: Im Editor lässt sich jeder Bereich ein- und
 ausblenden, und es gibt eine Auswahl der Anordnung. Zusätzlich kann eine Karte nur einzelne Bereiche
@@ -456,7 +505,7 @@ zeigen, damit mehrere Kopien in HA-Sections frei angeordnet werden können. „E
 der Bedienung. Bereiche: **Karte** (Kartenbild, Status, Akku, aktueller Raum, Fortschritt), **Auftrag**,
 **Bedienung** (Start/Pause/Stop/Zum Dock, Räume, Einstellungen).
 
-Offene Fragen für das Discover von v0.4.1:
+Offene Fragen für das Discover von v0.4.2:
 
 - Welche Anordnungen zur Auswahl (z. B. Karte links, rechts oder oben; Auftrag über oder unter der
   Bedienung)? Ist die Reihenfolge frei oder gibt es feste Vorlagen?
@@ -482,6 +531,7 @@ Offene Fragen für das Discover von v0.4.1:
 | Wortlaut | AC-38, AC-113, AC-124, AC-125, AC-127, AC-128, AC-132 | „Räume reinigen“ wird zu „Start-Taste mit Auswahl (‚Ausgewählte Räume reinigen (n)‘)“; „Wiederholungsregler“ wird zu „Auswahl ‚Wiederholungen‘“. AC-128: Der Bereich „Einstellungen“ liegt nicht mehr vor „Räume reinigen“, sondern unter den Raum-Chips; seine Lage gegenüber der Start-Taste zeigt das Mock-up. Inhalt und Reihenfolge des Bereichs nach AC-210. |
 | Wortlaut | AC-14, AC-116, AC-119, AC-167 | „Start“ wird zu „Alle Räume reinigen“ (Start-Taste ohne Auswahl). |
 | Unverändert | AC-121, AC-129 | Wähler „Standard-Reinigungsmodus“ bleibt natives Auswahlfeld (AC-121, ohne Sende-Verzögerung; Mock-up zeigt Kacheln, es gilt das Auswahlfeld). Die Zusammenfassung der Kopfzeile bleibt wie bisher, ohne Stärken (AC-202). Der Hinweis in den Annahmen zu AC-128 bis AC-133 („v0.4 erweitert die Zusammenfassung“) entfällt. |
+| Neu/Geändert | AC-219, AC-196, Zuordnungstabelle | Nach G-4 (d)/(e), 2026-12-27: `custom`/`smart_mode` sperren die Stärken mit Hinweis (AC-219); `mop_after_vacuum` als unbekannte Option; Bezeichnungen der Stärken aus eigener Tabelle (AC-196). OE-7 A: Pseudo-Optionen ausgeblendet (AC-220; AC-194, AC-196, AC-203, AC-44 angepasst). |
 | Neu | AC-217, AC-218 | Einstellungsbereich unabhängig von der Raumliste; „Wiederholungen“ nur mit geladener Raumliste (Nutzerentscheidung 2026-12-26, ADR 0006 X-7). Präzisiert: AC-189 (Wartezustand bis Zustandsänderung bzw. 90 s, Doppeltipp), AC-215 (Senden beim Entfernen, ADR X-4). |
 | Neu | AC-182 bis AC-216 (AC-204 entfallen) | Eine Start-Taste mit Raumanzahl, Fortsetzen mit Hinweis, Wiederholungen ohne Auswahl, Saugstärke, Wisch-Intensität, Segment-Auswahl, Sichtbarkeit nach Modus, Reihenfolge, Sende-Verzögerung, README. |
 | Backlog | Abschnitt „v0.4 Reinigungseinstellungen“ | „danach je Raum“ und Gate G-2 (Rest) gestrichen. |
@@ -509,17 +559,30 @@ Entscheidungen des Nutzers (2026-12-26):
   (2) Der Bereich „Einstellungen“ erscheint unabhängig von der Raumliste; „Wiederholungen“ nur bei
   geladener Raumliste (AC-217, AC-218).
 
-Noch offen: nur Gate G-4.
+Nichts mehr offen vor der Abnahme. G-4 (a) bis (c) folgt als Nachprüfung am Gerät nach Release v0.4.0.
 
-- **Gate G-4 (Gerätetest durch den Nutzer, vor der Abnahme):** (a) Bleiben Saugstärke und
-  Wisch-Intensität nach einem Lauf erhalten, oder springt das Gerät zurück (wie beim Reinigungsmodus)?
-  (b) Ändert das Setzen des Reinigungsmodus vor dem Start (AC-113) die Stärken? (c) Wirkt eine Änderung
-  während einer laufenden Reinigung sofort (AC-200)? (d) Optionen und Bezeichnungen der Wisch-Intensität
-  am Referenzgerät (Testdaten für das simulierte HA). (e) Wirken Saugstärke und Wisch-Intensität in den
-  Modi `custom` und `smart_mode` überhaupt, oder überlagern App-Einstellungen bzw. das Gerät sie? Bietet
-  das Gerät `mop_after_vacuum` an? Ergebnis von (e) kann die Zeilen `custom`, `smart_mode` und
-  `mop_after_vacuum` der Zuordnungstabelle ändern. Springen die Werte zurück (a), folgt eine Folge-Spec
-  mit Standard-Helfern (analog AC-112 ff.); AC-201 gilt dann nicht mehr.
+- **OE-7 A [Verbindlich, entschieden 2026-12-27]: Pseudo-Optionen ausgeblendet (AC-220).** Abwägung zur
+  Nachvollziehbarkeit: `fan_speed_list` enthält
+  `off`, `smart_mode`, `custom`, die Wisch-Intensität `off`, `smart_mode`, `custom`. Am Gerät entsprechen
+  sie Reinigungsmodi (Saugstärke `off` ≈ „Nur Wischen“, Wisch-Intensität `off` ≈ „Nur Saugen“,
+  `smart_mode`/`custom` ≈ gleichnamige Modi, die laut G-4 (e) die Stärken sperren). **A (Empfehlung):** Die
+  Karte blendet diese drei Werte in beiden Segment-Auswahlen aus (benannte Liste in der Karte, alle
+  anderen gemeldeten Optionen bleiben dynamisch, AC-45). Meldet das Gerät einen dieser Werte als aktuellen
+  Wert, gilt der Fall „Wert außerhalb der Optionen“ (kein Segment gewählt, Bezeichnung neben der
+  Beschriftung, AC-194/AC-196). Folgen: AC-194/AC-196 „genau die Optionen“ werden zu „die Optionen ohne
+  `off`, `smart_mode`, `custom`“; AC-203 nach Vorbehalt. **B:** Alle gemeldeten Optionen wählbar (Wortlaut
+  heute). Dann kann eine Wahl der Stärke den Reinigungsmodus des Geräts umschalten, im Lauf die
+  Sichtbarkeit nach AC-206 kippen und dem Standardmodus-Helfer widersprechen.
+- **Gate G-4 (Gerätetest durch den Nutzer):** (d) und (e) liegen vor (2026-12-27, Referenzgerät S8 MaxV
+  Ultra, Core-Integration): Optionen und Bezeichnungen siehe „Daten & Schnittstellen“; `mop_after_vacuum`
+  wird nicht angeboten; in `custom` und `smart_mode` sind die Stärken am Gerät nicht einstellbar
+  (AC-219). **(a) bis (c) sind kein Abnahme-Gate mehr [Verbindlich, Nutzerentscheidung 2026-12-27],
+  sondern „Nachprüfung am Gerät nach Release v0.4.0“:** (a) Rücksprung von Saugstärke und
+  Wisch-Intensität nach einem Lauf; (b) Einfluss des Modus-Setzens vor dem Start (AC-113) auf die Stärken;
+  (c) Wirkung einer Änderung während einer laufenden Reinigung (AC-200). v0.4.0 nennt sie in der README als
+  ungeprüfte Annahmen bzw. Grenzen (AC-205). AC-200 und AC-201 gelten vorläufig. Springen die Werte zurück
+  (a), folgt eine Spec v0.4.x mit Standard-Helfern (analog AC-112 ff.); AC-201 gilt dann nicht mehr. Andere
+  nötige Änderungen aus (b)/(c) kommen ebenfalls in v0.4.x.
 
 Für den architect:
 
@@ -530,8 +593,8 @@ Annahmen (mit der Freigabe bestätigt, sofern der Nutzer nichts anderes sagt):
 
 - **[Festgelegt]** Maßgeblicher Modus im Dock bzw. im Leerlauf ist der gültige Standard aus dem Helfer,
   während eines Laufs der Zustand des Selects (Daten & Schnittstellen).
-- **[Festgelegt]** `custom`, `smart_mode`, `mop_after_vacuum` und unbekannte Optionen zeigen beide
-  Auswahlen (Zuordnungstabelle).
+- **[Festgelegt]** Unbekannte Modus-Optionen (z. B. `mop_after_vacuum`) zeigen beide Auswahlen
+  bedienbar; `custom` und `smart_mode` zeigen beide gesperrt mit Hinweis (AC-219, nach G-4 e).
 - **[Festgelegt]** Fokus beim Ausblenden der fokussierten Auswahl geht auf den Wähler
   „Standard-Reinigungsmodus“ bzw. die Kopfzeile; keine `aria-live`-Ansage (AC-209).
 - **[Festgelegt]** Externe Änderung während der Sende-Verzögerung: Die Wahl des Nutzers gilt (AC-213);

@@ -8,7 +8,7 @@ import {
   withMapState,
   withUnrelatedChange,
 } from "./map-fixtures";
-import { byRole, deepText, mountCard, queryAllDeep } from "./test-dom";
+import { byRole, deepText, mountCard, queryAllDeep, startButton } from "./test-dom";
 
 // DOM contract for the map area (proposal, confirmed by the implementer/ui-designer):
 // one `.map` element with `data-state` = loading | ready | empty | unavailable | error;
@@ -28,10 +28,8 @@ afterEach(() => {
 const mapArea = (root: ParentNode) => queryAllDeep(root, ".map")[0];
 const mapImage = (root: ParentNode) =>
   queryAllDeep(root, ".map img")[0] as HTMLImageElement | undefined;
-const enabled = (root: ParentNode, name: string) =>
-  byRole(root, "button").some(
-    (b) => (b.textContent ?? "").includes(name) && !b.hasAttribute("disabled"),
-  );
+// v0.4.0 (AC-183): the one start button; "Start" is now "Alle Räume reinigen" without a selection.
+const startEnabled = (root: ParentNode) => startButton(root)?.hasAttribute("disabled") === false;
 
 describe("map view: image (AC-24)", () => {
   it("AC-24: shows the map image from the entity picture of the detected image entity", async () => {
@@ -218,7 +216,7 @@ describe("map view: failures and empty state (AC-27)", () => {
   it("AC-27: keeps Start usable while the image entity is missing", async () => {
     const { root } = await mountCard(hassForMap({ map_state: null, vacuum_state: "docked" }));
 
-    expect(enabled(root, "Start")).toBe(true);
+    expect(startEnabled(root)).toBe(true);
   });
 
   it("AC-27: keeps Start usable while the image entity is unavailable", async () => {
@@ -226,7 +224,7 @@ describe("map view: failures and empty state (AC-27)", () => {
       hassForMap({ map_state: "unavailable", vacuum_state: "docked" }),
     );
 
-    expect(enabled(root, "Start")).toBe(true);
+    expect(startEnabled(root)).toBe(true);
   });
 
   it("AC-27: keeps Start usable after the image failed to load", async () => {
@@ -235,7 +233,7 @@ describe("map view: failures and empty state (AC-27)", () => {
     mapImage(root)?.dispatchEvent(new Event("error"));
     await card.updateComplete;
 
-    expect(enabled(root, "Start")).toBe(true);
+    expect(startEnabled(root)).toBe(true);
   });
 
   it("AC-27: a missing image does not show an alert (AC-18: the rest of the card works)", async () => {

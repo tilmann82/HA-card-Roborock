@@ -21,7 +21,9 @@ afterEach(() => {
 });
 
 const NAMES = {
-  start: /^start/i,
+  // v0.4.0 (AC-182, AC-187): the start action is the one start button; without a selection it says
+  // "Alle Räume reinigen" (en "Clean all rooms"), while paused "Fortsetzen" (en "Resume").
+  start: /^(alle räume reinigen|clean all rooms|fortsetzen|resume)/i,
   pause: /^pause/i,
   stop: /^stop/i,
   return_home: /dock/i,

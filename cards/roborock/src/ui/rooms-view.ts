@@ -2,12 +2,12 @@ import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { live } from "lit/directives/live.js";
 import type { ModePicker } from "../core/default-mode";
-import type { RepeatCount, RoomSelection, StartBlockReason } from "../core/room-selection";
+import type { RepeatCount, RoomSelection } from "../core/room-selection";
 import type { Room, RoomListModel } from "../core/rooms";
 import { buildSettingsSummary } from "../core/settings-summary";
 import { fill, type Translate } from "../i18n";
 import type { SettingsDisclosureView } from "../settings-disclosure";
-import { alertIcon, checkIcon, chevronDownIcon, infoIcon, spinnerIcon } from "./icons";
+import { alertIcon, checkIcon, chevronDownIcon, infoIcon } from "./icons";
 
 /** The default mode picker (AC-121). */
 export interface ModePickerView {
@@ -33,12 +33,8 @@ export interface RoomsViewState {
   /** Chosen segment ids, a set (AC-36). */
   selection: RoomSelection;
   repeat: RepeatCount;
-  /** Why the robot state locks the start (AC-124); null = the robot can take the command. */
-  blockReason: StartBlockReason | null;
-  /** The start call is pending. */
+  /** The start call is pending: the chips and repeats are locked. */
   starting: boolean;
-  /** Any start waits for the cleaning mode: the start button is locked (AC-113). */
-  startLocked: boolean;
   /** The last start call failed (AC-117). */
   startFailed: boolean;
   /** The default mode picker; its picker kind is `hidden` without a configured helper. */
@@ -53,7 +49,6 @@ export interface RoomsViewHandlers {
   onReload: () => void;
   onToggle: (id: number) => void;
   onRepeat: (repeat: RepeatCount) => void;
-  onStart: () => void;
   onModeChange: (option: string) => void;
   onSettingsToggle: () => void;
 }
@@ -197,24 +192,6 @@ const modeNotice = (state: RoomsViewState, t: Translate) =>
     ? html`<p class="rooms-mode-notice">${infoIcon()}<span>${t("mode_picker_notice")}</span></p>`
     : nothing;
 
-const startButton = (state: RoomsViewState, t: Translate, onStart: () => void) => {
-  const locked =
-    state.selection.length === 0 ||
-    state.blockReason !== null ||
-    state.starting ||
-    state.startLocked;
-  const hintId = `${state.idBase}-start-hint`;
-  return html`<button
-      type="button"
-      class="room-start"
-      aria-disabled=${locked ? "true" : "false"}
-      aria-busy=${ifDefined(state.starting ? "true" : undefined)}
-      aria-describedby=${ifDefined(state.blockReason ? hintId : undefined)}
-      @click=${onStart}
-    >${state.starting ? spinnerIcon() : nothing}<span>${t("rooms_start")}</span></button>
-    ${state.blockReason ? html`<p class="room-start-hint" id=${hintId}>${t(`rooms_block_${state.blockReason}`)}</p>` : nothing}`;
-};
-
 /** The persistent alert container is rendered empty first so that screen readers announce the fill. */
 const startError = (state: RoomsViewState, t: Translate, onReload: () => void) =>
   html`<div class="room-error" role="alert">${
@@ -276,7 +253,6 @@ function settingsArea(state: RoomsViewState, t: Translate, handlers: RoomsViewHa
 
 function selectionPanel(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {
   return html`${settingsArea(state, t, handlers)}
-    ${startButton(state, t, handlers.onStart)}
     ${startError(state, t, handlers.onReload)}
     ${modeNotice(state, t)}`;
 }

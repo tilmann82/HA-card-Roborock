@@ -4,7 +4,7 @@ import type { AlphaSample } from "./core/map-crop";
 import { hassForMap, MAP_IMAGE_ID, MAP_STATE_1, MAP_STATE_2, withMapState } from "./map-fixtures";
 import { readAlpha } from "./map-pixels";
 import { hassForMapSelect, IMG_GROUND, withSelectedMap } from "./map-select-fixtures";
-import { byRole, deepText, mountCard, queryAllDeep, settle } from "./test-dom";
+import { byRole, deepText, mountCard, queryAllDeep, settle, startButton } from "./test-dom";
 
 // The pixel adapter is faked (happy-dom has no canvas). Contract of the view (ADR 0007, 2B):
 // `.map` carries the custom properties --rc-crop-x/-y/-w/-h/-r (fractions) and --rc-frame-ratio
@@ -201,8 +201,7 @@ describe("map crop view: fallback (AC-97)", () => {
 
     await loadImage(card, root, null);
 
-    const start = byRole(root, "button").find((b) => (b.textContent ?? "").includes("Start"));
-    expect(start?.hasAttribute("disabled")).toBe(false);
+    expect(startButton(root)?.hasAttribute("disabled")).toBe(false);
   });
 });
 

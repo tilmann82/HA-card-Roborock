@@ -13,13 +13,13 @@ import { withSelectedMap } from "./map-select-fixtures";
 import { callOrder, HELPER_ID, vacuumStartCalls, withMode } from "./mode-fixtures";
 import { sendCommandCalls } from "./rooms-fixtures";
 import {
-  byRole,
   deepText,
   filledAlerts,
   mountCard,
   openSettings,
   queryAllDeep,
   settle,
+  startButton,
 } from "./test-dom";
 
 /*
@@ -107,14 +107,6 @@ const pressed = (root: ParentNode): string[] =>
   queryAllDeep(root, ".rooms .room-chip")
     .filter((c) => c.getAttribute("aria-pressed") === "true")
     .map((c) => (c.querySelector(".room-chip-name")?.textContent ?? "").trim());
-const roomStart = (root: ParentNode): HTMLElement | undefined =>
-  byRole(root, "button").find((b) => /Räume reinigen|Clean rooms/i.test(nameOf(b))) as
-    | HTMLElement
-    | undefined;
-const controlStart = (root: ParentNode): HTMLElement | undefined =>
-  queryAllDeep(root, ".controls button").find((b) =>
-    /^(start|fortsetzen|resume)/i.test(nameOf(b)),
-  ) as HTMLElement | undefined;
 const radio = (root: ParentNode, n: number): HTMLElement | undefined => {
   const group = queryAllDeep(root, '[role="radiogroup"]').find((g) =>
     /Wiederholungen|Repetitions/i.test(nameOf(g)),
@@ -137,7 +129,7 @@ async function selectRooms(m: Mounted, names: string[] = ["Küche"]): Promise<vo
 }
 
 async function pressRoomStart(m: Mounted): Promise<void> {
-  roomStart(m.root)?.click();
+  startButton(m.root)?.click();
   await flush(m.card);
 }
 
@@ -232,10 +224,23 @@ describe("the job is written before the room start (AC-65)", () => {
     expect(pressed(m.root)).toEqual([]);
   });
 
-  it("AC-65: writes and sends nothing when no room is chosen", async () => {
+  it("AC-167: sends no app_segment_clean when no room is chosen (whole home start)", async () => {
     const m = await mountJob();
     await pressRoomStart(m);
-    expect([setValueCalls(m.hass).length, sendCommandCalls(m.hass).length]).toEqual([0, 0]);
+    expect(sendCommandCalls(m.hass)).toHaveLength(0);
+  });
+
+  it("AC-185: starts the whole home with vacuum.start once when no room is chosen", async () => {
+    const m = await mountJob();
+    await pressRoomStart(m);
+    expect(vacuumStartCalls(m.hass)).toHaveLength(1);
+  });
+
+  it("AC-65: writes one whole home job to the helper when no room is chosen", async () => {
+    const m = await mountJob();
+    await pressRoomStart(m);
+    const [version, , , repeat, , marker] = fields(writtenAt(m));
+    expect([setValueCalls(m.hass).length, version, repeat, marker]).toEqual([1, "1", "1", "h"]);
   });
 });
 
@@ -246,6 +251,14 @@ describe("without a job helper the start is unchanged (AC-65)", () => {
     await flush(m.card);
     await startRooms(m);
     expect([setValueCalls(hass).length, sendCommandCalls(hass).length]).toEqual([0, 1]);
+  });
+
+  it("AC-65: writes nothing and only calls vacuum.start without selection and job_helper", async () => {
+    const hass = hassForJob();
+    const m = { hass, ...(await mountCard(hass, {})) };
+    await flush(m.card);
+    await pressRoomStart(m);
+    expect([setValueCalls(hass).length, vacuumStartCalls(hass).length]).toEqual([0, 1]);
   });
 
   it("AC-65: shows no sharing hint when no job_helper is configured", async () => {
@@ -619,48 +632,47 @@ describe("lifecycle of a start with a pending write", () => {
     ]);
   });
 
-  it("AC-113: locks both start buttons while the write is pending", async () => {
+  it("AC-113: locks the one start button while the write is pending", async () => {
     const write = deferred();
     const m = await mountJob({ setValue: () => write.promise });
     await startRooms(m);
-    expect([isAriaDisabled(roomStart(m.root)), isAriaDisabled(controlStart(m.root))]).toEqual([
-      true,
-      true,
-    ]);
+    expect(isAriaDisabled(startButton(m.root))).toBe(true);
   });
 
-  it("AC-113: a press on the Start button while the write is pending sends nothing", async () => {
+  it("AC-113: a second press on the start button while the write is pending sends no vacuum.start", async () => {
     const write = deferred();
     const m = await mountJob({ setValue: () => write.promise });
     await startRooms(m);
-    controlStart(m.root)?.click();
+    startButton(m.root)?.click();
     await flush(m.card);
     write.resolve({ context: {} });
     await flush(m.card);
     expect(vacuumStartCalls(m.hass)).toHaveLength(0);
   });
 
-  it("AC-113: a second press on Clean rooms writes and starts only once", async () => {
+  it("AC-113: a second press on the start button writes and starts only once", async () => {
     const write = deferred();
     const m = await mountJob({ setValue: () => write.promise });
     await startRooms(m);
-    roomStart(m.root)?.click();
+    startButton(m.root)?.click();
     await flush(m.card);
     write.resolve({ context: {} });
     await flush(m.card);
     expect([setValueCalls(m.hass).length, sendCommandCalls(m.hass).length]).toEqual([1, 1]);
   });
 
-  it("AC-113: unlocks the Start button when the job start is done", async () => {
+  it("AC-189: unlocks the start button when the robot changed its state after the job start", async () => {
     const m = await mountJob();
     await startRooms(m);
+    await m.update(withVacuumState(m.hass, "cleaning"));
+    await m.update(withVacuumState(m.hass, "docked"));
     await advance(m.card, READBACK_MS + 1_000);
-    expect(isAriaDisabled(controlStart(m.root))).toBe(false);
+    expect(isAriaDisabled(startButton(m.root))).toBe(false);
   });
 
-  it("AC-113: unlocks the Start button after a failed start with a job", async () => {
+  it("AC-113: unlocks the start button after a failed start with a job", async () => {
     const m = await mountJob({ sendCommand: () => Promise.reject(new Error("x")) });
     await startRooms(m);
-    expect(isAriaDisabled(controlStart(m.root))).toBe(false);
+    expect(isAriaDisabled(startButton(m.root))).toBe(false);
   });
 });

@@ -31,6 +31,7 @@ import {
   toggleRoom,
 } from "./core/room-selection";
 import { buildRoomList, type Room, type RoomListModel, selectedMap } from "./core/rooms";
+import { buildStartButton, type StartButtonModel } from "./core/start-button";
 import { buildStatusViewModel, type StatusViewModel, textOf } from "./core/view-model";
 import { type ConfigForm, configForm } from "./editor-schema";
 import { mapEntityIds, toMapCandidates, toMapReading, toMapSelectReading } from "./ha/map-input";
@@ -108,7 +109,7 @@ export class RoborockCard extends LitElement {
       this.mapSelectRunner.reset();
       this.modeStart.cancel();
       this.jobReadback.cancel();
-      this.wholeHomeRun = ++this.runSeq;
+      this.invalidateStart();
       this.discardSelection();
       this.stopDialogOpen = false;
       this.announcedRoom = undefined;
@@ -120,7 +121,17 @@ export class RoborockCard extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     // A call that was running no longer locks the Start button after re-attach.
+    this.invalidateStart();
+  }
+
+  /** Drops a pending start call and its locks; a late answer of that call changes nothing. */
+  private invalidateStart(): void {
+    this.startCall = null;
     this.controlStartCalling = false;
+    this.starting = false;
+    this.jobWriting = false;
+    this.startRun = ++this.runSeq;
+    this.wholeHomeRun = ++this.runSeq;
   }
 
   /** The panel of the settings area, if the room area is rendered (host of the disclosure). */
@@ -195,6 +206,8 @@ export class RoborockCard extends LitElement {
   private starting = false;
   /** The service call of the control start is in flight (locks the room start, AC-127). */
   private controlStartCalling = false;
+  /** The start service call that has not returned yet (identified by its run). */
+  private startCall: { kind: "rooms" | "controls"; run: number; running: boolean } | null = null;
   private startFailed = false;
   /** Source of unique start ids; the two counters below hold the id of the live start of each kind. */
   private runSeq = 0;
@@ -380,6 +393,7 @@ export class RoborockCard extends LitElement {
     const vacuum = hass?.states[config.entity];
     this.vacuumState = vacuum?.state ?? null;
     this.actionRunner.sync(this.vacuumState);
+    this.releaseUnansweredStart();
     this.controls = buildControls({
       supported_features: vacuum?.attributes.supported_features,
       state: this.vacuumState,
@@ -493,6 +507,39 @@ export class RoborockCard extends LitElement {
     return this.starting || this.modeStart.pending === "rooms";
   }
 
+  /**
+   * The robot reported the run (cleaning or paused) and left it again while the start service call
+   * has not returned: free the locks and invalidate the call, so a late answer changes nothing. Until
+   * then, also after the 90 s limit, the button stays locked (AC-189).
+   */
+  private releaseUnansweredStart(): void {
+    const call = this.startCall;
+    if (call === null) return;
+    if (this.vacuumState === "cleaning" || this.vacuumState === "paused") {
+      call.running = true;
+      return;
+    }
+    if (!call.running) return;
+    // A reconnect gap (unavailable, unknown, missing) is not a left run.
+    if (
+      this.vacuumState === null ||
+      this.vacuumState === "unavailable" ||
+      this.vacuumState === "unknown"
+    ) {
+      return;
+    }
+    this.startCall = null;
+    this.starting = false;
+    this.controlStartCalling = false;
+    if (call.kind === "rooms") this.startRun = ++this.runSeq;
+    else this.wholeHomeRun = ++this.runSeq;
+  }
+
+  /** The robot reports a run: a late failure must not empty the helper of that job. */
+  private get robotRunning(): boolean {
+    return this.vacuumState === "cleaning" || this.vacuumState === "paused";
+  }
+
   /** A start waits for the cleaning mode or the job helper: both start buttons are locked (AC-113). */
   private get startLocked(): boolean {
     return (
@@ -501,6 +548,14 @@ export class RoborockCard extends LitElement {
       this.starting ||
       this.controlStartCalling
     );
+  }
+
+  /**
+   * Pause, Stop and Zum Dock are inert only while a start is being prepared and the robot has not
+   * reported the run yet; once it cleans or pauses, the user must be able to stop it (AC-124, AC-127).
+   */
+  private get actionsLocked(): boolean {
+    return this.startLocked && this.vacuumState !== "cleaning" && this.vacuumState !== "paused";
   }
 
   private readonly onModeChange = (option: string): void => {
@@ -525,6 +580,8 @@ export class RoborockCard extends LitElement {
     if (state !== null && state !== "unavailable" && state !== "unknown") {
       if (this.roomsMapState !== null && state !== this.roomsMapState) {
         this.jobReadback.cancel();
+        // A room call in flight no longer counts (AC-40): it must not keep the button waiting.
+        if (this.starting) this.actionRunner.reset();
         this.discardSelection();
       }
       this.roomsMapState = state;
@@ -640,27 +697,62 @@ export class RoborockCard extends LitElement {
   private readonly onAction = (action: ActionId): void => {
     const { hass, _config: config, controls } = this;
     if (!hass || !config || !controls?.actions.some((a) => a.id === action && a.enabled)) return;
+    // No race with a start in preparation (AC-189).
+    if (action !== "start" && this.actionsLocked) return;
     this.modeStart.clearError("controls");
     this.controlsHint = null;
-    // Resuming a paused run never touches the cleaning mode (AC-116).
-    const startsNewRun = action === "start" && ["docked", "idle"].includes(this.vacuumState ?? "");
-    if (!startsNewRun) {
-      this.actionRunner.trigger(action, this.vacuumState, () =>
-        callVacuumAction(hass, config.entity, action),
-      );
-    } else if (
-      this.vacuumState === "idle" &&
-      this.runController.view.phase === "aborted" &&
-      this.runController.view.has_plan &&
-      !this.runController.view.whole_home
-    ) {
-      // The robot does not resume a stopped room run: ask first (AC-119, not after a whole home run).
-      if (this.idleForStart()) this.stopDialogOpen = true;
-      this.requestUpdate();
-    } else {
-      this.startWholeHome();
+    this.actionRunner.trigger(action, this.vacuumState, () =>
+      callVacuumAction(hass, config.entity, action),
+    );
+  };
+
+  /** The rooms the start button counts: none without a loaded room list (AC-191). */
+  private get chosenRooms(): number {
+    const shown = this.roomsLoader.reloading ? this.roomsSettled : this.rooms;
+    return shown.state === "rooms" ? this.selection.length : 0;
+  }
+
+  /** The one start button (X-1); null without START support (AC-12). */
+  private get startModel(): StartButtonModel | null {
+    const start = this.controls?.actions.some((a) => a.id === "start") ?? false;
+    return start
+      ? buildStartButton({ selected: this.chosenRooms, state: this.vacuumState, start })
+      : null;
+  }
+
+  /** The one start button: the intent of the matrix decides which start runs (AC-185 to AC-187). */
+  private readonly onStart = (): void => {
+    const { hass, _config: config } = this;
+    const intent = this.startModel?.intent ?? null;
+    if (!hass || !config || intent === null || !this.idleForStart()) return;
+    this.modeStart.clearError("controls");
+    this.controlsHint = null;
+    switch (intent) {
+      case "rooms":
+        this.startRooms();
+        return;
+      case "whole_home":
+        if (this.stopDialogRequired()) {
+          // The robot does not resume a stopped room run: ask first (AC-119, AC-190).
+          this.stopDialogOpen = true;
+          this.requestUpdate();
+        } else {
+          this.startWholeHome();
+        }
+        return;
+      case "resume":
+      case "plain":
+        // Neither resuming nor a plain start touches the cleaning mode or the plan (AC-116, AC-91).
+        this.actionRunner.trigger("start", this.vacuumState, () =>
+          callVacuumAction(hass, config.entity, "start"),
+        );
     }
   };
+
+  private stopDialogRequired(): boolean {
+    const { phase, has_plan, whole_home } = this.runController.view;
+    return this.vacuumState === "idle" && phase === "aborted" && has_plan && !whole_home;
+  }
 
   /** No start waits for the mode, the job helper or an answer of the robot. */
   private idleForStart(): boolean {
@@ -719,13 +811,18 @@ export class RoborockCard extends LitElement {
   ): void {
     this.actionRunner.trigger("start", this.vacuumState, async () => {
       this.controlStartCalling = true;
+      this.startCall = { kind: "controls", run, running: false };
       try {
         await callVacuumAction(hass, entityId, "start");
       } catch (error) {
-        if (helperId !== null) this.releaseJob(run, hass, helperId);
+        if (helperId !== null && !this.robotRunning) this.releaseJob(run, hass, helperId);
         throw error;
       } finally {
-        this.controlStartCalling = false;
+        // A call released earlier must not unlock a newer start.
+        if (this.startCall === null || this.startCall.run === run) {
+          this.startCall = null;
+          this.controlStartCalling = false;
+        }
         this.requestUpdate();
       }
       if (run !== this.wholeHomeRun) return;
@@ -753,7 +850,7 @@ export class RoborockCard extends LitElement {
     const { hass, _config: config } = this;
     this.onStopDialogDismiss();
     this.controlsHint = null;
-    if (!hass || !config) return;
+    if (!hass || !config || this.actionsLocked) return;
     this.actionRunner.trigger("return_home", this.vacuumState, () =>
       callVacuumAction(hass, config.entity, "return_home"),
     );
@@ -776,6 +873,7 @@ export class RoborockCard extends LitElement {
   /** A changed selection makes an old start failure obsolete (AC-41). */
   private changeSelection(selection: RoomSelection): void {
     this.selection = selection;
+    if (this.startFailed && this.actionRunner.failed === "start") this.actionRunner.reset();
     this.startFailed = false;
     this.roomsHint = null;
     this.modeStart.clearError("rooms");
@@ -793,17 +891,7 @@ export class RoborockCard extends LitElement {
     this.requestUpdate();
   };
 
-  private readonly onRoomsStart = (): void => {
-    if (
-      !this.hass ||
-      !this._config ||
-      this.startingRooms ||
-      this.startLocked ||
-      this.selection.length === 0 ||
-      startBlockReason(this.vacuumState) !== null
-    ) {
-      return;
-    }
+  private startRooms(): void {
     const run = ++this.runSeq;
     this.startRun = run;
     this.startFailed = false;
@@ -811,7 +899,7 @@ export class RoborockCard extends LitElement {
     this.jobReadback.cancel();
     this.startWithDefaultMode("rooms", () => this.launchRoomsStart(run));
     this.requestUpdate();
-  };
+  }
 
   /** The plan of the chosen rooms for the job helper; the start time is the moment of the call. */
   private currentJob(): Job {
@@ -954,27 +1042,34 @@ export class RoborockCard extends LitElement {
     helperId: string | null,
     job: Job,
   ): void {
-    callSegmentClean(hass, entityId, selection, repeat).then(
-      () => {
-        if (run !== this.startRun) return;
-        // Only after the successful call: the run view waits for the robot (AC-166).
-        const map = selectedMap(this.roomsLoader.load.maps ?? [], this.roomsMapState);
-        this.runController.launch(helperId === null ? null : job, map?.rooms ?? []);
-        // The selection is over, the hint on the job stays.
-        const hint = this.roomsHint;
-        this.discardSelection();
-        this.roomsHint = hint;
+    // Like the whole-home start, the last step runs through the ActionRunner: the button waits for the
+    // robot's state change, at most START_TIMEOUT_MS (X-1, AC-181, AC-189).
+    this.actionRunner.trigger("start", this.vacuumState, async () => {
+      this.startCall = { kind: "rooms", run, running: false };
+      try {
+        await callSegmentClean(hass, entityId, selection, repeat);
+        if (this.startCall?.run === run) this.startCall = null;
+      } catch (error) {
+        if (this.startCall?.run === run) this.startCall = null;
+        if (helperId !== null && !this.robotRunning) this.releaseJob(run, hass, helperId);
+        if (run === this.startRun) {
+          this.starting = false;
+          this.startFailed = true;
+          this.roomsHint = null;
+        }
         this.requestUpdate();
-      },
-      () => {
-        if (helperId !== null) this.releaseJob(run, hass, helperId);
-        if (run !== this.startRun) return;
-        this.starting = false;
-        this.startFailed = true;
-        this.roomsHint = null;
-        this.requestUpdate();
-      },
-    );
+        throw error;
+      }
+      if (run !== this.startRun) return;
+      // Only after the successful call: the run view waits for the robot (AC-166).
+      const map = selectedMap(this.roomsLoader.load.maps ?? [], this.roomsMapState);
+      this.runController.launch(helperId === null ? null : job, map?.rooms ?? []);
+      // The selection is over, the hint on the job stays.
+      const hint = this.roomsHint;
+      this.discardSelection();
+      this.roomsHint = hint;
+      this.requestUpdate();
+    });
   }
 
   private renderRoomArea(t: Translate) {
@@ -994,9 +1089,7 @@ export class RoborockCard extends LitElement {
         idBase: this.roomsIdBase,
         selection: this.selection,
         repeat: this.repeat,
-        blockReason: startBlockReason(this.vacuumState),
         starting: this.startingRooms,
-        startLocked: this.startLocked,
         startFailed: this.startFailed,
         mode: {
           picker: this.modePicker,
@@ -1012,7 +1105,6 @@ export class RoborockCard extends LitElement {
         onReload: this.onRoomsReload,
         onToggle: this.onRoomToggle,
         onRepeat: this.onRepeat,
-        onStart: this.onRoomsStart,
         onModeChange: this.onModeChange,
         onSettingsToggle: () => this.settings.toggle(),
       },
@@ -1030,8 +1122,9 @@ export class RoborockCard extends LitElement {
             {
               pending:
                 this.actionRunner.pending ??
-                (this.modeStart.pending === "controls" ? "start" : null),
-              failed: this.actionRunner.failed,
+                (this.modeStart.pending === "controls" || this.startingRooms ? "start" : null),
+              // A failed room call has its own message with "Reload" (AC-117, AC-192).
+              failed: this.startFailed ? null : this.actionRunner.failed,
               timedOut: this.actionRunner.timedOut,
               modeError:
                 this.modeStartError("controls", t) ??
@@ -1041,9 +1134,13 @@ export class RoborockCard extends LitElement {
                   ? null
                   : t(this.controlsHint),
               startLocked: this.startLocked,
+              actionsLocked: this.actionsLocked,
+              start: this.startModel,
+              idBase: this.idBase,
             },
             t,
             this.onAction,
+            this.onStart,
           )
         : undefined;
     const device =

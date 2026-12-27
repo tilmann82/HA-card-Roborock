@@ -14,7 +14,15 @@ import {
   LIVE_IDLE,
 } from "./run-card-fixtures";
 import type { History, Live } from "./run-fixtures";
-import { byRole, deepText, filledAlerts, mountCard, queryAllDeep, settle } from "./test-dom";
+import {
+  byRole,
+  deepText,
+  filledAlerts,
+  mountCard,
+  queryAllDeep,
+  settle,
+  startButton,
+} from "./test-dom";
 
 /*
  * Card after increment 14q (ADR 0006 addendum v0.3.3, W-3; AC-167 to AC-169, AC-171, AC-127, AC-113,
@@ -85,10 +93,8 @@ async function mountWhole({
 
 const nameOf = (el: Element): string =>
   el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
-const controlStart = (root: ParentNode): HTMLElement | undefined =>
-  queryAllDeep(root, ".controls button").find((b) => /^start/i.test(nameOf(b))) as
-    | HTMLElement
-    | undefined;
+// v0.4.0 (AC-183): "Start" is now the one start button; without a selection it says "Alle Räume reinigen".
+const controlStart = (root: ParentNode): HTMLElement | undefined => startButton(root);
 
 async function pressStart(m: Mounted): Promise<void> {
   controlStart(m.root)?.click();
@@ -509,11 +515,8 @@ describe("the whole home start expires with the entity and the connection (ADR 0
   });
 });
 
-describe("a map change during the helper write keeps the start buttons locked (AC-113)", () => {
-  const roomStart = (root: ParentNode): HTMLElement | undefined =>
-    byRole(root, "button").find((b) => /Räume reinigen|Clean rooms/i.test(nameOf(b))) as
-      | HTMLElement
-      | undefined;
+describe("a map change during the helper write keeps the start button locked (AC-113)", () => {
+  const roomStart = (root: ParentNode): HTMLElement | undefined => startButton(root);
   const isAriaDisabled = (el: Element | undefined): boolean =>
     el?.getAttribute("aria-disabled") === "true";
 
@@ -529,13 +532,7 @@ describe("a map change during the helper write keeps the start buttons locked (A
     return { m, write };
   }
 
-  it("AC-113: Räume reinigen stays aria-disabled after the map change", async () => {
-    const { m } = await mapChangedDuringWrite();
-
-    expect(isAriaDisabled(roomStart(m.root))).toBe(true);
-  });
-
-  it("AC-113: Start stays aria-disabled after the map change", async () => {
+  it("AC-113: the start button stays aria-disabled after the map change", async () => {
     const { m } = await mapChangedDuringWrite();
 
     expect(isAriaDisabled(controlStart(m.root))).toBe(true);

@@ -18,6 +18,7 @@ import {
   openSettings,
   queryAllDeep,
   settle,
+  startButton,
 } from "./test-dom";
 
 /*
@@ -26,8 +27,8 @@ import {
  * - Chip: a selected chip has aria-pressed="true" (check mark and set behaviour: rooms-set-selection.test.ts).
  * - Repeats: an element with role="radiogroup" named /Wiederholungen|Repetitions/i holds three
  *   role="radio" elements with the texts "1", "2", "3" and aria-checked; "1" is checked by default.
- * - Start: a button named /Räume reinigen|Clean rooms/i; disabled or aria-disabled="true" without
- *   selection and while the call is pending (then it stays focusable: aria-disabled, no `disabled`).
+ * - Start (v0.4.0): the one start button of `.controls` (`startButton` in test-dom.ts), enabled without
+ *   selection (starts all rooms, AC-185); while the call waits it stays focusable: aria-disabled, no `disabled`.
  * - Success of the call: selection is reset and the repeats go back to the default 1.
  * - Failure: the message "Raumreinigung konnte nicht gestartet werden" (en "Room cleaning could not
  *   be started") appears inside `.rooms` in a live region (role alert/status or aria-live); there are
@@ -87,10 +88,6 @@ const checkedRepeat = (root: ParentNode): string[] =>
     (r.textContent ?? "").trim(),
   );
 
-const startButton = (root: ParentNode): HTMLElement | undefined =>
-  byRole(root, "button").find((b) => /Räume reinigen|Clean rooms/i.test(nameOf(b))) as
-    | HTMLElement
-    | undefined;
 const reloadButton = (root: ParentNode): HTMLElement | undefined =>
   byRole(root, "button").find((b) => /neu laden|reload/i.test(deepText(b))) as
     | HTMLElement
@@ -186,32 +183,26 @@ describe("repeats (AC-38)", () => {
   });
 });
 
-describe("start button (AC-38, AC-39)", () => {
-  it("AC-39: disables Räume reinigen while no room is selected", async () => {
+describe("start button (AC-38, AC-182, AC-185)", () => {
+  it("AC-185: keeps the start button enabled while no room is selected", async () => {
     const { root } = await mountCard(hassForRooms());
-    expect(isDisabled(startButton(root))).toBe(true);
+    expect(isDisabled(startButton(root))).toBe(false);
   });
 
-  it("AC-39: does not call the vacuum when the disabled button is activated", async () => {
+  it("AC-185: sends no app_segment_clean when the button is pressed without a selection", async () => {
     const hass = hassForRooms();
     const { root, card } = await mountCard(hass);
     await click(card, startButton(root));
     expect(sendCommandCalls(hass)).toHaveLength(0);
   });
 
-  it("AC-39: enables Räume reinigen once a room is selected", async () => {
+  it("AC-186: keeps the start button enabled once a room is selected", async () => {
     const { root, card } = await mountCard(hassForRooms());
     await select(card, root, "Küche");
     expect(isDisabled(startButton(root))).toBe(false);
   });
 
-  it("AC-39: disables Räume reinigen again when the last room is deselected", async () => {
-    const { root, card } = await mountCard(hassForRooms());
-    await select(card, root, "Küche", "Küche");
-    expect(isDisabled(startButton(root))).toBe(true);
-  });
-
-  it("AC-39: names the start button in English", async () => {
+  it("AC-182: offers the start button in English", async () => {
     const { root } = await mountCard(hassForRooms({ language: "en" }));
     expect(startButton(root)).toBeDefined();
   });
@@ -297,9 +288,9 @@ describe("after a successful start (AC-41)", () => {
     expect(pressed(root)).toEqual([]);
   });
 
-  it("AC-41: disables the start button again after the reset", async () => {
+  it("AC-189: keeps the start button aria-disabled after the reset until the robot changes its state", async () => {
     const { root } = await started();
-    expect(isDisabled(startButton(root))).toBe(true);
+    expect(startButton(root)?.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("AC-41: sets the repeats back to the default 1 after the reset", async () => {
@@ -475,13 +466,13 @@ describe("map change (AC-40)", () => {
     expect(pressed(root)).toEqual([]);
   });
 
-  it("AC-40: disables the start button after the map changed", async () => {
+  it("AC-184: shows 'Alle Räume reinigen' again after the map changed and the selection was discarded", async () => {
     const hass = base();
     const { root, card, update } = await mountCard(hass);
     await select(card, root, "Küche");
     await update(withSelectedMap(hass, "Map 1"));
     await flush(card);
-    expect(isDisabled(startButton(root))).toBe(true);
+    expect(startButton(root)?.textContent?.trim()).toBe("Alle Räume reinigen");
   });
 
   it.each(["unavailable", "unknown"])(

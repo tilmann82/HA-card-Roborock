@@ -345,6 +345,22 @@ describe("repeated and overlapping launch (AC-145, AC-166)", () => {
     expect([v.phase, v.current, names(v)]).toEqual(["running", "Kitchen", ["Kitchen", "Hallway"]]);
   });
 
+  it("AC-166: a late launch minutes into an active run without plan leaves it without plan", () => {
+    const v = view([
+      vac(T - 100, "docked"),
+      vac(T, "cleaning"),
+      room(T + 10, "Kitchen"),
+      launch(T + 300, [22, 19]),
+    ]);
+    expect([v.phase, v.has_plan, v.rows.map((r) => r.name), v.notice, v.current]).toEqual([
+      "running",
+      false,
+      [],
+      "plan_unknown",
+      "Kitchen",
+    ]);
+  });
+
   it("AC-145: a new run start after a result replaces all of the old run (no mixed rows)", () => {
     const v = view([...completedRun, plan(L - 2, [16], L - 1), vac(L, "cleaning")]);
     expect([v.phase, names(v), v.done_count]).toEqual(["running", ["Dining room"], 0]);

@@ -29,7 +29,15 @@ import {
   T,
   W,
 } from "./run-fixtures";
-import { byRole, deepText, filledAlerts, mountCard, queryAllDeep, settle } from "./test-dom";
+import {
+  byRole,
+  deepText,
+  filledAlerts,
+  mountCard,
+  queryAllDeep,
+  settle,
+  startButton,
+} from "./test-dom";
 
 /*
  * Behaviour contract assumed by these tests (increment 14; AC-67, AC-68, AC-71 to AC-73, AC-76 to
@@ -129,10 +137,8 @@ const itemNames = (root: ParentNode): string[] =>
 const roomAndStatus = (root: ParentNode): string[] =>
   itemNames(root).map((name) => name.split(", ").slice(0, 2).join(", "));
 
-const controlStart = (root: ParentNode): HTMLElement | undefined =>
-  queryAllDeep(root, ".controls button").find((b) =>
-    /^(start|fortsetzen|resume)/i.test(b.getAttribute("aria-label") ?? b.textContent?.trim() ?? ""),
-  ) as HTMLElement | undefined;
+// v0.4.0 (AC-183): the one start button replaces "Start"/"Fortsetzen" ("Alle Räume reinigen" without a selection).
+const controlStart = (root: ParentNode): HTMLElement | undefined => startButton(root);
 
 const nameOf = (el: Element): string =>
   el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";

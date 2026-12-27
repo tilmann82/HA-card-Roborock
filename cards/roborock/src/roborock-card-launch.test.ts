@@ -5,7 +5,7 @@ import { JOB_ID } from "./job-fixtures";
 import { AFTER_RUN } from "./launch-fixtures";
 import { hassForRunCard, withRunLive } from "./run-card-fixtures";
 import { HISTORY_RUNNING, LIVE_RUNNING, T } from "./run-fixtures";
-import { byRole, deepText, mountCard, queryAllDeep, settle } from "./test-dom";
+import { byRole, deepText, mountCard, queryAllDeep, settle, startButton } from "./test-dom";
 
 /*
  * Card after increment 14j (ADR 0006 addendum v0.3.2, V-1; AC-166, AC-161 waiting state): after the
@@ -86,20 +86,13 @@ const rowLabels = (root: ParentNode): string[] => {
 const OLD_ROWS = ["Dining room, erledigt", "Hallway, erledigt", "Kitchen, erledigt"];
 const NEW_ROWS = ["Kitchen, offen"];
 
-const nameOf = (el: Element): string =>
-  el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
-const roomStart = (root: ParentNode): HTMLElement | undefined =>
-  byRole(root, "button").find((b) => /Räume reinigen|Clean rooms/i.test(nameOf(b))) as
-    | HTMLElement
-    | undefined;
-
 async function startKitchen(m: Ctx): Promise<void> {
   const chip = queryAllDeep(m.root, ".rooms .room-chip").find(
     (c) => (c.querySelector(".room-chip-name")?.textContent ?? "").trim() === "Kitchen",
   ) as HTMLElement | undefined;
   chip?.click();
   await flush(m.card);
-  roomStart(m.root)?.click();
+  startButton(m.root)?.click();
   await flush(m.card);
 }
 

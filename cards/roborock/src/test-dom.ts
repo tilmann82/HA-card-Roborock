@@ -39,6 +39,15 @@ export function filledAlerts(root: ParentNode): Element[] {
   return byRole(root, "alert").filter((a) => deepText(a) !== "");
 }
 
+/**
+ * The one start button of the card (v0.4.0, AC-182, AC-183): the primary button in `.controls`.
+ * Its text changes with the selection ("Alle Räume reinigen", "Ausgewählte Räume reinigen (n)",
+ * "Fortsetzen"), so tests find it by position, not by name.
+ */
+export function startButton(root: ParentNode): HTMLElement | undefined {
+  return queryAllDeep(root, ".controls button.primary")[0] as HTMLElement | undefined;
+}
+
 /** Waits until the card and all nested Lit elements finished rendering. */
 export async function settle(card: RoborockCard): Promise<void> {
   for (let i = 0; i < 3; i++) {

@@ -180,6 +180,8 @@ export class RunController implements ReactiveController {
   private continuous = false;
   /** The one pending timer for the next reducer deadline. */
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** Browser time (seconds) at which `timer` fires. */
+  private timerFiresAt: number | null = null;
   /** The own launch of this session (not part of the history); fed again after a replay. */
   private ownLaunch: Extract<RunEvent, { type: "launch" }> | null = null;
 
@@ -548,10 +550,14 @@ export class RunController implements ReactiveController {
 
   /** Sets the one timer on the next reducer deadline (server time to browser time), or none. */
   private schedule(): void {
-    this.clearTimer();
     const deadline = nextDeadline(this.machine);
-    if (!this.connected || deadline === null) return;
-    const delay = Math.max(0, (deadline + this.skew - nowSeconds()) * 1000);
+    const firesAt = deadline === null ? null : deadline + this.skew;
+    // The same deadline keeps its timer: restarting it at the moment it is due would postpone it.
+    if (this.timer !== null && firesAt === this.timerFiresAt && this.connected) return;
+    this.clearTimer();
+    if (!this.connected || deadline === null || firesAt === null) return;
+    this.timerFiresAt = firesAt;
+    const delay = Math.max(0, (firesAt - nowSeconds()) * 1000);
     this.timer = setTimeout(() => {
       this.timer = null;
       this.feed({ type: "clock", at: deadline });

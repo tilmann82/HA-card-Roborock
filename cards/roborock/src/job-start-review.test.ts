@@ -4,7 +4,7 @@ import "./index";
 import { hassForJob, JOB_ID, type JobHassOptions, setValueCalls } from "./job-fixtures";
 import { withSelectedMap } from "./map-select-fixtures";
 import { sendCommandCalls } from "./rooms-fixtures";
-import { byRole, deepText, filledAlerts, mountCard, queryAllDeep, settle } from "./test-dom";
+import { deepText, filledAlerts, mountCard, queryAllDeep, settle, startButton } from "./test-dom";
 
 /*
  * Review findings of increment 11 (AC-127, AC-118, AC-117, AC-41, AC-40); contract of job-start.test.ts
@@ -58,8 +58,6 @@ async function mountJob(options: JobHassOptions = {}) {
   return { hass, ...mounted };
 }
 
-const nameOf = (el: Element): string =>
-  el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
 const chip = (root: ParentNode, name: string): HTMLElement | undefined =>
   queryAllDeep(root, ".rooms .room-chip").find(
     (c) => (c.querySelector(".room-chip-name")?.textContent ?? "").trim() === name,
@@ -68,10 +66,6 @@ const pressed = (root: ParentNode): string[] =>
   queryAllDeep(root, ".rooms .room-chip")
     .filter((c) => c.getAttribute("aria-pressed") === "true")
     .map((c) => (c.querySelector(".room-chip-name")?.textContent ?? "").trim());
-const roomStart = (root: ParentNode): HTMLElement | undefined =>
-  byRole(root, "button").find((b) => /Räume reinigen|Clean rooms/i.test(nameOf(b))) as
-    | HTMLElement
-    | undefined;
 const roomsAlerts = (root: ParentNode): string =>
   filledAlerts(queryAllDeep(root, ".rooms")[0] ?? root)
     .map((a) => deepText(a))
@@ -80,7 +74,7 @@ const roomsAlerts = (root: ParentNode): string =>
 async function startRooms(m: Mounted): Promise<void> {
   chip(m.root, "Küche")?.click();
   await flush(m.card);
-  roomStart(m.root)?.click();
+  startButton(m.root)?.click();
   await flush(m.card);
 }
 

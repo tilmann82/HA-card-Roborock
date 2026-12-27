@@ -471,16 +471,66 @@ export const statusViewStyles = css`
     line-height: 15px;
   }
 
+  /* The one start button (v0.4.0): its own row above the other controls, the label wraps and is never cut. */
   button.primary {
-    grid-column: 1 / -1;
+    /* 50 % instead of 60 %: a yellow theme primary (#ffeb3b) reaches only 4.45:1 with the lighter mix, 5.6:1 with this one. */
+    --rc-accent: color-mix(in srgb, var(--rc-fill) 50%, var(--primary-text-color, #1c1c1e));
+    --rc-on-accent: var(--card-background-color, #fff);
     flex-direction: row;
     gap: 8px;
+    min-block-size: 56px;
+    padding: 10px 16px;
+    background: var(--rc-accent);
+    color: var(--rc-on-accent);
     font-size: 17px;
+    line-height: 22px;
+    font-variant-numeric: tabular-nums;
   }
 
   button.primary .icon {
+    flex: none;
     width: 24px;
     height: 24px;
+  }
+
+  button.primary .label {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+    text-overflow: clip;
+    text-wrap: balance;
+  }
+
+  /* Hover and pressed move the fill away from the label color, so the 4.5:1 of the label holds. */
+  button.primary:active:not(:disabled, [aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--rc-accent) 85%, var(--primary-text-color, #1c1c1e));
+  }
+
+  @media (hover: hover) {
+    button.primary:hover:not(:disabled, [aria-disabled="true"]) {
+      background: color-mix(in srgb, var(--rc-accent) 90%, var(--primary-text-color, #1c1c1e));
+    }
+  }
+
+  button.primary[aria-disabled="true"] {
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 12%, transparent);
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
+    cursor: default;
+  }
+
+  button.primary[aria-busy="true"] {
+    background: var(--rc-accent);
+    color: var(--rc-on-accent);
+    cursor: progress;
+  }
+
+  .start-hint {
+    margin: -4px 16px 0;
+    font-size: 13px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
   }
 
   button[data-emphasis] {
@@ -771,49 +821,6 @@ export const statusViewStyles = css`
     border-color: var(--rc-accent);
     background: var(--card-background-color, #fff);
     color: var(--rc-accent);
-  }
-
-  button.room-start {
-    flex-direction: row;
-    gap: 8px;
-    box-sizing: border-box;
-    inline-size: 100%;
-    min-block-size: 50px;
-    margin-block-start: 4px;
-    background: var(--rc-accent);
-    color: var(--rc-on-accent);
-    font-size: 17px;
-    font-weight: 600;
-  }
-
-  /* Hover and pressed move the fill away from the label color, so the 4.5:1 of the label holds. */
-  button.room-start:active:not(:disabled, [aria-disabled="true"]) {
-    background: color-mix(in srgb, var(--rc-accent) 85%, var(--primary-text-color, #1c1c1e));
-  }
-
-  @media (hover: hover) {
-    button.room-start:hover:not(:disabled, [aria-disabled="true"]) {
-      background: color-mix(in srgb, var(--rc-accent) 90%, var(--primary-text-color, #1c1c1e));
-    }
-  }
-
-  button.room-start[aria-disabled="true"] {
-    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 12%, transparent);
-    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
-    cursor: default;
-  }
-
-  button.room-start[aria-busy="true"] {
-    background: var(--rc-accent);
-    color: var(--rc-on-accent);
-    opacity: 0.85;
-    cursor: progress;
-  }
-
-  .room-start-hint {
-    margin: 0;
-    font-size: 13px;
-    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
   }
 
   .room-error:empty {
@@ -1548,14 +1555,6 @@ export const statusViewStyles = css`
   }
 
   @container (min-width: 480px) and (max-width: 799px) {
-    .buttons {
-      grid-template-columns: 2fr 1fr 1fr 1fr;
-    }
-
-    button.primary {
-      grid-column: auto;
-    }
-
     .skeleton.controls-block {
       height: 56px;
     }
@@ -1711,7 +1710,7 @@ export const statusViewStyles = css`
 
     button.room-chip,
     button.rooms-reload,
-    button.room-start,
+    button.primary,
     button.rooms-settings-toggle,
     .rooms-settings-toggle > .icon,
     .rooms-mode select {
@@ -1719,7 +1718,7 @@ export const statusViewStyles = css`
     }
 
     button.room-chip:active,
-    button.room-start:active {
+    button.primary:active {
       transform: none;
     }
 
@@ -1775,6 +1774,14 @@ export const statusViewStyles = css`
     button:disabled {
       border: 1px dashed var(--secondary-text-color, #5c5c60);
       color: var(--secondary-text-color, #5c5c60);
+    }
+
+    button.primary:not(:disabled) {
+      border-color: currentColor;
+    }
+
+    .start-hint {
+      color: var(--primary-text-color, #1c1c1e);
     }
 
     .error-banner,
@@ -1969,9 +1976,17 @@ export const statusViewStyles = css`
     }
 
     /* The unavailable look (muted tint) is dropped in forced colors: GrayText keeps it recognizable. */
-    button.room-start[aria-disabled="true"]:not([aria-busy="true"]) {
+    button.primary {
+      border: 2px solid ButtonText;
+    }
+
+    button.primary[aria-disabled="true"]:not([aria-busy="true"]) {
       color: GrayText;
       border-color: GrayText;
+    }
+
+    button.primary:focus-visible {
+      outline: 3px solid Highlight;
     }
 
     .skeleton.room-skeleton {

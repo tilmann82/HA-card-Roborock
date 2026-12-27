@@ -7,7 +7,7 @@ import {
 } from "./room-selection";
 
 /*
- * startBlockReason contract (AC-124): vacuum state -> why "Räume reinigen" is locked, or null.
+ * startBlockReason contract (AC-124): vacuum state -> why the start button with a selection is locked, or null.
  * cleaning, paused, returning -> "running"; unavailable, unknown, null/undefined (entity missing)
  * -> "unreachable"; error -> "error"; docked, idle -> null.
  */

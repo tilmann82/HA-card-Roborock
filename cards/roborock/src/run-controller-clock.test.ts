@@ -468,3 +468,28 @@ describe("RunController: timer cleanup (AC-164)", () => {
     expect(vi.getTimerCount()).toBe(1);
   });
 });
+
+describe("RunController: an unchanged deadline keeps its timer (AC-166, AC-164)", () => {
+  it("AC-166: a repeated sync with the same deadline does not start a new timer", async () => {
+    const { controller, hass, src } = await start({ now: T + 10 });
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+
+    controller.sync(hass, src);
+    await flush();
+    controller.sync(hass, src);
+    await flush();
+
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
+  });
+
+  it("AC-166: the deadline still fires on time after repeated syncs shortly before it is due", async () => {
+    const { controller, hass, src } = await start({ now: T + 10 });
+
+    await pass(74);
+    controller.sync(hass, src);
+    await flush();
+    await pass(1);
+
+    expect(waiting(controller)).toBe(false);
+  });
+});
