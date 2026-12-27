@@ -2144,6 +2144,27 @@ Rücksprung nach dem Lauf, (b) Einfluss des Modus-Setzens, (c) Wirkung während 
 in der README als ungeprüfte Annahmen; AC-200/AC-201 gelten vorläufig; Änderungen kommen in v0.4.x (bei
 Rücksprung Standard-Helfer, siehe „Teuer später“). Inkremente: AC-219 und AC-220 (Filter) in 16d (Kern) sowie 16e/16f (Karte).
 
+### X-9 Override der Wisch-Intensität ohne Registry-Eintrag (Review 16f, 2026-12-27)
+
+**Sachverhalt:** X-7 sieht vor, dass die Karte nur `roles.mop_intensity` beobachtet. AC-196/AC-198 verlangen,
+dass ein im Editor gesetztes `entities.mop_intensity` (Domain `select`) auch ohne Registry-Eintrag wirkt;
+`resolveRoles` führt solche Overrides als `invalid_overrides` (Rolle `null`).
+
+- **A: Fallback in der Karte.** `mopIntensityId` in `roborock-card.ts` nimmt `roles.mop_intensity`, sonst
+  `config.entities.mop_intensity`, sofern `config.ts` die Domain `select` geprüft hat. Vorteile: bereits
+  umgesetzt und durch AC-198-Tests abgedeckt; `core/roles.ts` bleibt rollenneutral. Nachteil: eine Regel
+  zur Rollenauflösung liegt außerhalb von `core/roles.ts`.
+- **B: Ausnahme in `resolveRoles`.** Rolle `mop_intensity` akzeptiert Overrides ohne Registry. Nachteile:
+  rollenspezifischer Sonderfall im sonst einheitlichen Override-Pfad, `roles.ts` kennt keine Zustände/Domains
+  und müsste die Domainprüfung doppeln; Tests in `core/roles.test.ts` (Override-Fälle, Zeilen ~120–132)
+  wären zu ergänzen. Kein fachlicher Mehrwert.
+
+**Entscheidung: A.** Sicherheit identisch: Die Karte ruft nur `select.select_option` mit Werten aus den
+`options` der Entität auf, Rechte prüft HA. `invalid_overrides` bleibt für `mop_intensity` gesetzt; die Karte wertet
+das Feld derzeit nicht aus (bei späterer Auswertung `mop_intensity` mit Fallback ausnehmen). Tests: AC-198 bleibt maßgeblich
+(Karten-Ebene); `core/roles.test.ts` unverändert. Wird ein zweiter Override-Fallback nötig, die Regel nach
+`core/roles.ts` verlegen (dann B für alle betroffenen Rollen).
+
 ## Quellen
 
 - HA Core: `roborock/vacuum.py`, `roborock/services.py`, `roborock/sensor.py`, `roborock/select.py`,

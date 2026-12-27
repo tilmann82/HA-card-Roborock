@@ -149,6 +149,20 @@ describe("entity change during a running call (review 16e, AC-215, AC-212)", () 
   });
 });
 
+describe("entity change resets the choice input (review 16e nachreview, AC-215)", () => {
+  it("AC-215: drops the options of the old entity in setConfig, before the next hass update", async () => {
+    const { card } = await mountFan();
+    const wired = card as unknown as { fanInput: unknown };
+    const before = wired.fanInput;
+    card.setConfig({
+      type: "custom:roborock-card",
+      entity: OTHER_ID,
+      cleaning_mode_helper: HELPER_ID,
+    });
+    expect([before !== null && before !== undefined, wired.fanInput]).toEqual([true, null]);
+  });
+});
+
 describe("only real options reach the sender (review 16e, AC-220)", () => {
   it.each(["off", "smart_mode", "custom"])(
     "AC-220: the sender wired to the card rejects %s",

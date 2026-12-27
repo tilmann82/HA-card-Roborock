@@ -40,7 +40,8 @@ function validateEntities(value: unknown): Partial<Record<Role, string>> {
         `'entities.${key}' muss eine Entitäts-ID sein, z. B. ${EXAMPLE_IDS[key] ?? "sensor.beispiel"}`,
       );
     }
-    result[key] = override;
+    result[key] =
+      key === "mop_intensity" ? requireDomain(`entities.${key}`, override, "select") : override;
   }
   return result;
 }

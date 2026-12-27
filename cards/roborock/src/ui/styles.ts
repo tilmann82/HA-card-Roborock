@@ -1668,6 +1668,14 @@ export const statusViewStyles = css`
     }
   }
 
+  /* Four segments (mop intensity) at phone width: an even 2 x 2 instead of three plus one orphan stretched over the full row. */
+  @container (min-width: 280px) and (max-width: 479px) {
+    .segmented:has(> button:nth-child(4):last-child) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
   @container (min-width: 480px) {
     .view {
       padding: 20px;

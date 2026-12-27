@@ -34,6 +34,7 @@ import { buildRoomList, type Room, type RoomListModel, selectedMap } from "./cor
 import { buildStartButton, type StartButtonModel, type StartLabel } from "./core/start-button";
 import {
   buildFanSpeedChoice,
+  buildMopIntensityChoice,
   governingMode,
   lockedByMode,
   PSEUDO_STRENGTH_OPTIONS,
@@ -86,6 +87,18 @@ interface GridOptions {
   min_rows: number;
 }
 
+/** What a strength choice (fan speed or mop intensity) is built from. */
+interface StrengthInput {
+  options: string[];
+  available: boolean;
+  locked: boolean;
+}
+
+/** The mop intensity select: the role, or the configured override even without a registry entry (AC-198). */
+function mopIntensityId(resolution: RoleResolution, config: RoborockCardConfig): string | null {
+  return resolution.roles.mop_intensity ?? config.entities?.mop_intensity ?? null;
+}
+
 /**
  * Only a sensor whose device_class is still unknown can later become the battery.
  * Coupled to the battery rule in core/roles.ts: when that rule changes, update this check too.
@@ -122,6 +135,9 @@ export class RoborockCard extends LitElement {
       this.invalidateStart();
       this.discardSelection();
       this.fanSender.reset();
+      this.mopSender.reset();
+      this.fanInput = null;
+      this.mopInput = null;
       this.stopDialogOpen = false;
       this.announcedRoom = undefined;
       this.runAnnouncement = "";
@@ -213,7 +229,19 @@ export class RoborockCard extends LitElement {
     await callFanSpeed(hass, config.entity, value);
   });
   /** What the fan speed choice is built from; null when the choice does not exist (AC-194, AC-206). */
-  private fanInput: { options: string[]; available: boolean; locked: boolean } | null = null;
+  private fanInput: StrengthInput | null = null;
+  /** Sends the chosen mop intensity of the select, like the fan speed (X-4). */
+  private readonly mopSender = new StrengthSender(this, async (value) => {
+    const { hass } = this;
+    const entityId = this.mopEntityId;
+    if (!hass || entityId === null || hass.connected === false) return;
+    await callSelectOption(hass, entityId, value);
+  });
+  /** What the mop intensity choice is built from; null when the choice does not exist (AC-196, AC-206). */
+  private mopInput: StrengthInput | null = null;
+  private mopEntityId: string | null = null;
+  /** The choice that had the focus before the update (AC-209). */
+  private focusedStrengthBeforeUpdate: Element | null = null;
   private readonly idBase = `map-bar-${++cardCount}`;
   private readonly roomsIdBase = `rooms-${cardCount}`;
   private rooms: RoomListModel = { visible: false, state: "empty", rooms: [] };
@@ -322,20 +350,34 @@ export class RoborockCard extends LitElement {
       return true;
     }
     const resolution = this.resolution(next, config);
-    const modeIds = [resolution.roles.cleaning_mode, config.cleaning_mode_helper ?? null];
+    const modeAndMopIds = [
+      resolution.roles.cleaning_mode,
+      mopIntensityId(resolution, config),
+      config.cleaning_mode_helper ?? null,
+    ];
     const ids = [
       ...statusEntityIds(resolution, config.entity),
       ...mapEntityIds(resolution),
-      ...modeIds.filter((id): id is string => id !== null),
+      ...modeAndMopIds.filter((id): id is string => id !== null),
       ...[this.endSensorId(next, config)].filter((id): id is string => id !== null),
       ...(config.job_helper === undefined ? [] : [config.job_helper]),
     ];
     return ids.some((id) => previous.states[id] !== next.states[id]);
   }
 
+  /**
+   * The focused element inside the shadow root. The body check is needed only because happy-dom
+   * throws on `shadowRoot.activeElement` for a card that was removed from the document.
+   */
+  private activeElementInside(): Element | null {
+    const { ownerDocument } = this;
+    if (ownerDocument.activeElement === ownerDocument.body) return null;
+    return this.shadowRoot?.activeElement ?? null;
+  }
+
   /** The control button that has keyboard focus right now (inside the shadow root), if any. */
   private focusedControl(): HTMLButtonElement | null {
-    const active = this.shadowRoot?.activeElement;
+    const active = this.activeElementInside();
     return active instanceof HTMLButtonElement && active.closest(".controls") ? active : null;
   }
 
@@ -378,6 +420,7 @@ export class RoborockCard extends LitElement {
       ".rooms-mode select[data-invalid]",
     );
     if (invalid) invalid.selectedIndex = -1;
+    this.restoreStrengthFocus();
     const previous = this.focusedControlBeforeUpdate;
     this.focusedControlBeforeUpdate = null;
     if (this.roomsLoader.takeFocusRequest()) {
@@ -392,7 +435,25 @@ export class RoborockCard extends LitElement {
     next?.focus();
   }
 
+  /** A choice the mode removed took its focus along: it moves to the mode select, else the toggle (AC-209). */
+  private restoreStrengthFocus(): void {
+    const lost = this.focusedStrengthBeforeUpdate;
+    this.focusedStrengthBeforeUpdate = null;
+    if (!lost || lost.isConnected) return;
+    const root = this.shadowRoot;
+    (
+      root?.querySelector<HTMLElement>(".rooms-mode select") ??
+      root?.querySelector<HTMLElement>(".rooms-settings-toggle")
+    )?.focus();
+  }
+
   protected override willUpdate(): void {
+    const active = this.activeElementInside();
+    // The focus mark of a strength choice is tracked via `.settings-fan, .settings-mop` (ADR X-3 named
+    // `data-choice`); both select the same elements.
+    this.focusedStrengthBeforeUpdate = active?.closest(".settings-fan, .settings-mop")
+      ? active
+      : null;
     this.focusedControlBeforeUpdate = this.focusedControl();
     this.rowTopsBeforeUpdate = this.rowTops();
     const config = this._config;
@@ -423,46 +484,90 @@ export class RoborockCard extends LitElement {
     this.settings.sync(config.entity);
     this.updateRooms(hass, config.entity, vacuum?.attributes.supported_features);
     this.updateDefaultMode(hass, config, resolution);
-    this.updateFanSpeed(hass, config);
+    this.updateStrengths(hass, config, resolution);
     if (config.job_helper !== undefined) {
       this.jobReadback.observe(hass?.states[config.job_helper]?.state);
     }
     this.updateRun(hass, config, resolution);
   }
 
-  /** Feeds the fan speed sender; a choice the mode or the device hides sends its pending value at once (AC-215). */
-  private updateFanSpeed(hass: Hass | undefined, config: RoborockCardConfig): void {
+  /** Feeds the fan speed and mop intensity senders (AC-194, AC-196, AC-206). */
+  private updateStrengths(
+    hass: Hass | undefined,
+    config: RoborockCardConfig,
+    resolution: RoleResolution,
+  ): void {
     const attributes = hass?.states[config.entity]?.attributes;
-    const list = attributes?.fan_speed_list;
     const mode = governingMode({
       ...this.modeInput(hass, config),
       vacuum_state: this.vacuumState,
     });
-    const options =
-      parseFeatures(attributes?.supported_features).fan_speed && Array.isArray(list)
+    const visible = visibleStrengths(mode);
+    const locked = lockedByMode(mode);
+    const real = (list: unknown): string[] =>
+      Array.isArray(list)
         ? list.filter(
             (option): option is string =>
               typeof option === "string" && !PSEUDO_STRENGTH_OPTIONS.includes(option),
           )
         : [];
-    const available = this.vacuumState !== "unavailable" && this.vacuumState !== "unknown";
-    const exists =
-      visibleStrengths(mode).fan &&
-      buildFanSpeedChoice({ options, value: null }, undefined) !== null;
-    const locked = exists && lockedByMode(mode);
-    if (!exists && this.fanInput !== null) {
-      if (available) this.fanSender.flush(true);
-      this.fanSender.clearError();
-    }
-    if (exists && this.fanInput === null) this.fanSender.clearError();
+
+    const fanOptions = parseFeatures(attributes?.supported_features).fan_speed
+      ? real(attributes?.fan_speed_list)
+      : [];
     const fanSpeed = attributes?.fan_speed;
-    this.fanSender.sync({
-      device: typeof fanSpeed === "string" ? fanSpeed : null,
-      available,
-      options: exists ? options : [],
+    this.fanInput = this.feedStrength(this.fanSender, this.fanInput, {
+      exists:
+        visible.fan &&
+        buildFanSpeedChoice({ options: fanOptions, value: null }, undefined) !== null,
+      options: fanOptions,
+      available: this.vacuumState !== "unavailable" && this.vacuumState !== "unknown",
       locked,
+      device: typeof fanSpeed === "string" ? fanSpeed : null,
     });
-    this.fanInput = exists ? { options, available, locked } : null;
+
+    const mopEntityId = mopIntensityId(resolution, config);
+    if (mopEntityId !== this.mopEntityId) {
+      // A different mop entity (override or resolver): a pending value must not reach the new one.
+      this.mopSender.reset();
+      this.mopInput = null;
+    }
+    this.mopEntityId = mopEntityId;
+    const mop = mopEntityId === null ? undefined : hass?.states[mopEntityId];
+    const mopOptions = real(mop?.attributes.options);
+    const mopAvailable =
+      mop !== undefined && mop.state !== "unavailable" && mop.state !== "unknown";
+    this.mopInput = this.feedStrength(this.mopSender, this.mopInput, {
+      exists:
+        mop !== undefined &&
+        visible.mop &&
+        buildMopIntensityChoice({ options: mopOptions, value: null }, undefined) !== null,
+      options: mopOptions,
+      available: mopAvailable,
+      locked,
+      device: mopAvailable ? mop.state : null,
+    });
+  }
+
+  /** Syncs one sender; a choice the mode or the device hides sends its pending value at once (AC-215). */
+  private feedStrength(
+    sender: StrengthSender,
+    previous: StrengthInput | null,
+    next: StrengthInput & { exists: boolean; device: string | null },
+  ): StrengthInput | null {
+    const { exists, device, ...input } = next;
+    if (!exists && previous !== null) {
+      if (input.available) sender.flush(true);
+      sender.clearError();
+    }
+    if (exists && previous === null) sender.clearError();
+    sender.sync({
+      device,
+      ...input,
+      options: exists ? input.options : [],
+      locked: exists && input.locked,
+    });
+    return exists ? input : null;
   }
 
   /** Feeds the run controller and derives the announcement of the active room (AC-87). */
@@ -1182,21 +1287,21 @@ export class RoborockCard extends LitElement {
     );
   }
 
-  /** The fan speed choice with the value the sender shows; null when it does not exist. */
-  private fanView(): StrengthView | null {
-    const input = this.fanInput;
+  /** A strength choice with the value its sender shows; null when it does not exist. */
+  private strengthView(
+    input: StrengthInput | null,
+    sender: StrengthSender,
+    build: typeof buildFanSpeedChoice,
+  ): StrengthView | null {
     if (input === null) return null;
-    const choice = buildFanSpeedChoice(
-      { options: input.options, value: this.fanSender.shown },
-      this.hass?.language,
-    );
+    const choice = build({ options: input.options, value: sender.shown }, this.hass?.language);
     return choice === null
       ? null
       : {
           choice,
           lockedByMode: input.locked,
           unavailable: !input.available,
-          failed: this.fanSender.error,
+          failed: sender.error,
         };
   }
 
@@ -1214,7 +1319,8 @@ export class RoborockCard extends LitElement {
           labels: this.modeLabels,
           changeFailed: this.modeChangeFailed,
         },
-        fan: this.fanView(),
+        fan: this.strengthView(this.fanInput, this.fanSender, buildFanSpeedChoice),
+        mop: this.strengthView(this.mopInput, this.mopSender, buildMopIntensityChoice),
         settings: this.settings.view,
       },
       t,
@@ -1222,9 +1328,13 @@ export class RoborockCard extends LitElement {
         onRepeat: this.onRepeat,
         onModeChange: this.onModeChange,
         onFanSpeed: (value) => this.fanSender.choose(value),
+        onMopIntensity: (value) => this.mopSender.choose(value),
         onSettingsToggle: () => {
-          // Closing the area sends a pending fan speed at once (AC-215).
-          if (this.settings.view.open) this.fanSender.flush();
+          // Closing the area sends pending strengths at once (AC-215).
+          if (this.settings.view.open) {
+            this.fanSender.flush();
+            this.mopSender.flush();
+          }
           this.settings.toggle();
         },
       },

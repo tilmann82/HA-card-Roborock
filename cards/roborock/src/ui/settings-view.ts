@@ -43,6 +43,8 @@ export interface SettingsViewState {
   mode: ModePickerView;
   /** The fan speed choice; null when it does not exist (AC-194, AC-206). */
   fan?: StrengthView | null;
+  /** The mop intensity choice; null when it does not exist (AC-196, AC-206). */
+  mop?: StrengthView | null;
   /** The settings area (AC-128, AC-130): toggle state and whether the panel is taken out of the page. */
   settings: SettingsDisclosureView;
 }
@@ -51,6 +53,7 @@ export interface SettingsViewHandlers {
   onRepeat: (repeat: RepeatCount) => void;
   onModeChange: (option: string) => void;
   onFanSpeed: (value: string) => void;
+  onMopIntensity: (value: string) => void;
   onSettingsToggle: () => void;
 }
 
@@ -58,40 +61,45 @@ const REPEATS: readonly RepeatCount[] = [1, 2, 3];
 
 /** The area exists with a usable mode picker, a shown room list or a fan speed choice; otherwise there is nothing to set (AC-217). */
 export function hasSettings(
-  state: Pick<SettingsViewState, "roomsShown" | "mode" | "fan">,
+  state: Pick<SettingsViewState, "roomsShown" | "mode" | "fan" | "mop">,
 ): boolean {
   const { kind } = state.mode.picker;
-  return state.roomsShown || kind === "ready" || kind === "empty" || !!state.fan;
+  return state.roomsShown || kind === "ready" || kind === "empty" || !!state.fan || !!state.mop;
 }
 
-/** Suction power: caption, segments, value outside the options, hint and the persistent error region. */
-function fanSpeed(state: SettingsViewState, t: Translate, onChange: (value: string) => void) {
-  const { fan } = state;
-  if (!fan) return nothing;
-  const { choice } = fan;
-  const hintKey = fan.lockedByMode
+/** Suction power or mop intensity: caption, segments, value outside the options, hint and the persistent error region. */
+function strength(
+  kind: "fan" | "mop",
+  view: StrengthView | null | undefined,
+  idBase: string,
+  t: Translate,
+  onChange: (value: string) => void,
+) {
+  if (!view) return nothing;
+  const { choice } = view;
+  const hintKey = view.lockedByMode
     ? "strength_locked_mode"
-    : fan.unavailable
+    : view.unavailable
       ? "strength_unavailable"
       : null;
-  const hintId = `${state.idBase}-fan-hint`;
-  const errorId = `${state.idBase}-fan-error`;
-  const described = [...(hintKey === null ? [] : [hintId]), ...(fan.failed ? [errorId] : [])];
+  const hintId = `${idBase}-${kind}-hint`;
+  const errorId = `${idBase}-${kind}-error`;
+  const described = [...(hintKey === null ? [] : [hintId]), ...(view.failed ? [errorId] : [])];
   const describedBy = described.length === 0 ? undefined : described.join(" ");
-  return html`<div class="settings-fan">
+  return html`<div class="settings-${kind}">
     ${segmentedChoice<string>({
-      id: `${state.idBase}-fan`,
-      label: t("strength_fan_title"),
+      id: `${idBase}-${kind}`,
+      label: t(`strength_${kind}_title`),
       options: choice.options,
       value: choice.selected,
-      disabled: fan.lockedByMode || fan.unavailable,
+      disabled: view.lockedByMode || view.unavailable,
       describedBy,
       valueText: choice.selected === null ? (choice.outside ?? "–") : undefined,
       onChange,
     })}
     ${hintKey === null ? nothing : html`<p class="strength-hint" id=${hintId}>${t(hintKey)}</p>`}
     <div class="strength-error" id=${errorId} aria-live="polite">${
-      fan.failed ? html`${alertIcon()}<span>${t("strength_fan_error")}</span>` : nothing
+      view.failed ? html`${alertIcon()}<span>${t(`strength_${kind}_error`)}</span>` : nothing
     }</div>
   </div>`;
 }
@@ -197,7 +205,8 @@ export function renderSettings(
     <div class="rooms-settings-panel" id=${panelId} ?hidden=${hidden} ?inert=${!open}>
       <div class="rooms-settings-body">
         ${modePicker(state, t, handlers.onModeChange)}
-        ${fanSpeed(state, t, handlers.onFanSpeed)}
+        ${strength("fan", state.fan, state.idBase, t, handlers.onFanSpeed)}
+        ${strength("mop", state.mop, state.idBase, t, handlers.onMopIntensity)}
         ${state.roomsShown ? repeats(state, t, handlers.onRepeat) : nothing}
       </div>
     </div>

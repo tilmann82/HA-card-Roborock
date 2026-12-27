@@ -49,7 +49,7 @@ const ROLE_LABEL: Record<Role, string> = {
   map_image: "Kartenbild",
   cleaning_mode: "Reinigungsmodus",
   mop_mode: "Wischmodus",
-  mop_intensity: "Wischintensität",
+  mop_intensity: "Wisch-Intensität",
   dock_error: "Station: Fehler",
   dnd: "Nicht stören",
   last_clean_end: "Letztes Reinigungsende",
