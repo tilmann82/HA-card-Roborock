@@ -510,6 +510,16 @@ Vor der Umsetzung klären/spezifizieren (Discover), zusammen mit den Befunden au
    die Start-Taste behält sie (AC-182 ff.). Zu klären: Screenreader-Ansage der Auswahl (`aria-live`) und
    die Anzeige „Alle Räume“ ohne Auswahl.
 
+3. **Startfrist bei Modi mit Wischen verlängern.** Beobachtung des Nutzers (Gerätetest v0.4.0, 2026-12-27,
+   Modus „Saugen und Wischen“, Start mit „Alle Räume reinigen“): Der Roboter wäscht zu Beginn den Mopp
+   (Status „Moppwäsche“) und meldet erst danach `cleaning`. Die Karte zeigte währenddessen nach der
+   Startfrist (90 s, `START_TIMEOUT_MS`) „Keine Rückmeldung vom Gerät“. Soll: Bei einem Reinigungsmodus mit
+   Wischen (`vac_and_mop`, `mop`) ist die Frist bis zum Beginn der Reinigung länger. Zu klären: Dauer (am
+   Gerät messen), ob der Status „Moppwäsche“ (Status-Sensor) als Lebenszeichen gilt und die Frist
+   verlängert oder zurücksetzt (robuster als eine feste Zahl), und welcher Modus maßgeblich ist (Modus
+   des Geräts bzw. Standardmodus-Helfer zum Startzeitpunkt, vgl. `governingMode`). Betrifft
+   `action-runner.ts` (`START_TIMEOUT_MS`), `RunController` (Startfrist) und ADR W-4.
+
 ## Ausblick v0.4.2: Anpassbare Oberfläche (noch ohne AC; vorher als v0.4.1 geführt)
 
 **[Verbindlich]** Nutzerentscheidung 2026-12-26, Option C: Im Editor lässt sich jeder Bereich ein- und
