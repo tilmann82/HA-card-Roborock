@@ -510,7 +510,13 @@ Vor der Umsetzung klären/spezifizieren (Discover), zusammen mit den Befunden au
    die Start-Taste behält sie (AC-182 ff.). Zu klären: Screenreader-Ansage der Auswahl (`aria-live`) und
    die Anzeige „Alle Räume“ ohne Auswahl.
 
-3. **Startfrist bei Modi mit Wischen verlängern.** Beobachtung des Nutzers (Gerätetest v0.4.0, 2026-12-27,
+3. **(Präzisiert 2026-12-27 nach Verlaufsdaten `history-12.csv`: statusgesteuert statt längerer Frist.)**
+   Befund: Plan im Helfer 08:43:31, Status `washing_the_mop` 08:43:32, `cleaning` erst 08:45:50 (139 s).
+   Der Status-Sensor liefert das Lebenszeichen deterministisch; die Startfrist läuft nicht ab, solange der
+   Status NACH dem Start `washing_the_mop` oder `emptying_the_bin` ist (Achtung: beide kommen auch NACH
+   dem Lauf vor, z. B. 08:52:09; nur Statuswechsel nach dem Startzeitpunkt zählen), mit festem Höchstwert
+   (Vorschlag 10 min) gegen Hänger. Die ursprüngliche Beobachtung folgt.
+   **Startfrist bei Modi mit Wischen verlängern.** Beobachtung des Nutzers (Gerätetest v0.4.0, 2026-12-27,
    Modus „Saugen und Wischen“, Start mit „Alle Räume reinigen“): Der Roboter wäscht zu Beginn den Mopp
    (Status „Moppwäsche“) und meldet erst danach `cleaning`. Die Karte zeigte währenddessen nach der
    Startfrist (90 s, `START_TIMEOUT_MS`) „Keine Rückmeldung vom Gerät“. Soll: Bei einem Reinigungsmodus mit
@@ -519,6 +525,24 @@ Vor der Umsetzung klären/spezifizieren (Discover), zusammen mit den Befunden au
    verlängert oder zurücksetzt (robuster als eine feste Zahl), und welcher Modus maßgeblich ist (Modus
    des Geräts bzw. Standardmodus-Helfer zum Startzeitpunkt, vgl. `governingMode`). Betrifft
    `action-runner.ts` (`START_TIMEOUT_MS`), `RunController` (Startfrist) und ADR W-4.
+
+4. **Wisch-Intensität im Lauf ändern löst evtl. einen zweiten Lauf aus (ungeklärt).** Beobachtung des
+   Nutzers (2026-12-27): Wisch-Intensität im Lauf umgestellt (08:47:16) und Saugstärke (08:47:09,
+   08:48:39); nach dem Lauf folgte ab 08:56:38 ohne neuen Plan ein weiterer Lauf (kein Kartenstart). Ob
+   Wisch-Intensität oder Saugstärke ursächlich ist, ist aus den Daten nicht zu trennen. Vorgehen: zuerst
+   kontrollierter Gerätetest (zwei Läufe, je nur eine der beiden Änderungen), dann entscheiden: Hinweis
+   im Lauf oder Sperre nur für den Verursacher. Weitere Befunde aus `history-12.csv` für G-4: (a) Die
+   Wisch-Intensität springt am Lauf-Ende (`returning`) zusammen mit dem Modus auf `extreme`/`vac_and_mop`
+   zurück; (b) das Setzen des Modus `vacuum` setzt die Wisch-Intensität im selben Moment auf `off`
+   (der Modus beeinflusst die Intensität); Saugstärke dazu ungeprüft (Sensor lief erst ab 08:42).
+5. **Dock-Schalter in der Karte (neues Feature, Discover nötig).** Wunsch des Nutzers: vier Schalter
+   `switch.gastezimmer_robert_dock_mopp_trocknung`, `..._dock_moppwasche`, `..._dock_staubentleerung`,
+   `switch.robert_dock_kindersicherung`. Gestaltungsvorschlag: Gruppe „Dock“ im aufgeklappten
+   Einstellungsbereich unter „Wiederholungen“, 2×2 Kacheln (Icon, Beschriftung, Text An/Aus,
+   `role="switch"`, ≥ 44 px, An gefüllt in Akzentfarbe, Aus mit Rand); eigene SVG-Icons: Mopp mit
+   Heißluft-Wellen, Tropfen über Mopp, Behälter mit Pfeil nach unten, Schloss; vier optionale
+   Editorfelder mit automatischer Erkennung und Überschreibung (Namenspräfixe uneinheitlich). Version
+   offen (v0.4.1 oder später).
 
 ## Ausblick v0.4.2: Anpassbare Oberfläche (noch ohne AC; vorher als v0.4.1 geführt)
 
