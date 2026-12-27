@@ -51,6 +51,31 @@ describe("buildStartButton: intent when the robot can start (AC-185, AC-186)", (
   });
 });
 
+describe("buildStartButton: message order with the expectation (AC-242)", () => {
+  const expectedIn = (state: string | null, selected = 0) =>
+    buildStartButton({ selected, state, start: true, expected: true });
+
+  it.each(["unavailable", "unknown", null])(
+    "AC-242: %s takes precedence over 'already triggered'",
+    (state) => {
+      expect(expectedIn(state, 2).hint).toBe("rooms_block_unreachable");
+    },
+  );
+
+  it("AC-242: error takes precedence over 'already triggered'", () => {
+    expect(expectedIn("error", 2).hint).toBe("rooms_block_error");
+  });
+
+  it.each(["docked", "idle"])("AC-242: %s with the expectation shows 'already triggered'", (s) => {
+    expect(expectedIn(s).hint).toBe("start_hint_already_started");
+  });
+
+  it("AC-242: the expectation still locks the button", () => {
+    const model = expectedIn("docked", 1);
+    expect([model.intent, model.aria_disabled, model.disabled]).toEqual([null, true, false]);
+  });
+});
+
 describe("buildStartButton: paused resumes (AC-187)", () => {
   it.each([0, 1, 3])("AC-187: says Resume and resumes with %i chosen rooms", (n) => {
     const model = build(n, "paused");

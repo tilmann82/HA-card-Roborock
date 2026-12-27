@@ -101,7 +101,7 @@ async function start({ now = AFTER_RUN, live = LIVE_DONE, history = HISTORY_DONE
 }
 
 const launchNow = (controller: RunController, segments?: number[]): void =>
-  controller.launch(launchJob(Math.floor(Date.now() / 1000), segments), LAUNCH_ROOMS);
+  controller.launch(launchJob(Math.floor(Date.now() / 1000), segments), LAUNCH_ROOMS, null);
 
 const rowsOf = (controller: RunController): string[] =>
   controller.view.rows.map((row) => `${row.name}:${row.status}`);
@@ -134,7 +134,7 @@ describe("RunController.launch: waiting state after the own start (AC-166, AC-16
   it("AC-166: without a written job the view has no rows and the notice plan_unknown", async () => {
     const { controller } = await start();
 
-    controller.launch(null, LAUNCH_ROOMS);
+    controller.launch(null, LAUNCH_ROOMS, null);
 
     expect([rowsOf(controller), controller.view.notice]).toEqual([[], "plan_unknown"]);
   });

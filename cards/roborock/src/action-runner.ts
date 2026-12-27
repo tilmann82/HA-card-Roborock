@@ -10,7 +10,7 @@ export const START_TIMEOUT_MS = 90_000;
 /**
  * Runs one command at a time (AC-19, slow connection): while a command waits, further triggers
  * are ignored. The wait ends on a change of the observed state, a failure or after
- * ACTION_TIMEOUT_MS (only the action "start" waits START_TIMEOUT_MS, AC-181). `K` identifies the command (vacuum action, or the chosen map option).
+ * the limit passed to `trigger` (default ACTION_TIMEOUT_MS; start steps pass START_TIMEOUT_MS, AC-181). `K` identifies the command (vacuum action, or the chosen map option).
  */
 export class ActionRunner<K extends string = ActionId> implements ReactiveController {
   private readonly host: ReactiveControllerHost;
@@ -42,15 +42,19 @@ export class ActionRunner<K extends string = ActionId> implements ReactiveContro
   }
 
   /** Starts `call` unless another command is still waiting; `state` is the current vacuum state. */
-  trigger(action: K, state: string | null, call: () => Promise<void>): void {
+  trigger(
+    action: K,
+    state: string | null,
+    call: () => Promise<void>,
+    timeoutMs: number = ACTION_TIMEOUT_MS,
+  ): void {
     if (this._pending !== null) return;
     const run = ++this.run;
     this.baseline = state;
     this._pending = action;
     this._failed = null;
     this._timedOut = false;
-    const limit = action === "start" ? START_TIMEOUT_MS : ACTION_TIMEOUT_MS;
-    this.timer = setTimeout(() => this.settleRun(run), limit);
+    this.timer = setTimeout(() => this.settleRun(run), timeoutMs);
     this.host.requestUpdate();
     call().catch(() => {
       if (run === this.run && this._pending === action) {
@@ -67,6 +71,15 @@ export class ActionRunner<K extends string = ActionId> implements ReactiveContro
     this._failed = null;
     this._timedOut = false;
     this.baseline = state;
+  }
+
+  /** Ends the wait of `action` at once without a timeout or failure (Y-1, AC-225). */
+  release(action: K): void {
+    if (this._pending !== action) return;
+    this.run++; // a later failure or timeout of the released call is ignored
+    this.clearTimer();
+    this._pending = null;
+    this.host.requestUpdate();
   }
 
   /** Ends any wait and forgets an old failure, e.g. when the card is bound to another entity. */

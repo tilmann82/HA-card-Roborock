@@ -36,6 +36,8 @@ const ENDED: RunView = {
   waiting: false,
   started_at: T,
   whole_home: true,
+  start_sign: null,
+  start_alive: false,
 };
 
 const listState = (view: Partial<RunView> = {}, language = "de"): RunListState => ({

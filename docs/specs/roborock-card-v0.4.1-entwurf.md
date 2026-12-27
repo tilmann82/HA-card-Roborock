@@ -391,6 +391,11 @@ Weitere Annahmen:
 - **A-6 [Festgelegt, vom Nutzer mit der Freigabe übernommen]:** Ein Helferwert `custom` sperrt den Start nicht (gültige Select-Option, AC-222).
 - **A-7 [Festgelegt]:** Dock-Kacheln schalten ohne optimistische Anzeige; die Anzeige folgt dem Zustand in
   HA (AC-234).
+- **G-1 [Bekannte Grenze, Review 17b/17c, nicht umgesetzt]:** Fällt der Status-Sensor während eines
+  echten Lebenszeichens kurz auf `unavailable`/`unknown`, gilt das Zeichen als beendet; kehrt danach
+  `washing_the_mop` zurück, wird das als Wiederverbindung verworfen (AC-227). Die Lauffrist endet dann
+  90 s nach dem Ausfall, die Anzeige fällt auf „Roboter startet …“ zurück. Möglicher Fix (Backlog): Ein
+  unlesbarer Wert beendet ein anliegendes Zeichen nicht; kehrt dasselbe Zeichen zurück, läuft es weiter.
 - **SemVer-Hinweis:** Die Dock-Schalter sind eine neue Funktion; nach SemVer wäre v0.5.0 passend. Der
   Nutzer hat v0.4.1 entschieden (2026-12-27). Notiert, nicht blockierend; die anpassbare Oberfläche bleibt
   v0.4.2.

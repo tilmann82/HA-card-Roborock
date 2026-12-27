@@ -15,6 +15,8 @@ export interface StartButtonInput {
   start: boolean;
   /** A start waits for its effect (increment 16b). */
   waiting?: boolean;
+  /** A sign of life showed the start is under way: locked with the hint "already triggered" (AC-242). */
+  expected?: boolean;
   /** The label that applied when the start was triggered; kept while waiting (increment 16b). */
   frozen_label?: StartLabel | null;
 }
@@ -41,9 +43,22 @@ export function buildStartButton({
   state,
   start,
   waiting,
+  expected,
   frozen_label,
 }: StartButtonInput): StartButtonModel {
   const current: StartLabel = selected > 0 ? { kind: "selected", n: selected } : { kind: "all" };
+  // Unreachable robot and error outrank "already triggered" (AC-242): they fall through to the matrix.
+  const outranks =
+    state === null || state === "unavailable" || state === "unknown" || state === "error";
+  if (expected === true && !outranks) {
+    return {
+      label: current,
+      intent: null,
+      disabled: false,
+      aria_disabled: true,
+      hint: "start_hint_already_started",
+    };
+  }
   if (waiting === true) {
     return {
       label: frozen_label ?? current,

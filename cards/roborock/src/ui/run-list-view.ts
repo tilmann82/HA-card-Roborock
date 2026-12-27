@@ -64,6 +64,18 @@ function hints(state: RunListState, t: Translate) {
     ${view.notice === "plan_unknown" ? hint(infoIcon(), t("job_plan_unknown")) : nothing}`;
 }
 
+/** The waiting text: the sign of life (AC-225) or the plain "robot is starting". */
+function startingText(sign: RunView["start_sign"]): TextKey {
+  switch (sign) {
+    case "washing_the_mop":
+      return "job_start_washing_mop";
+    case "emptying_the_bin":
+      return "job_start_emptying_bin";
+    case null:
+      return "job_starting";
+  }
+}
+
 function summary(state: RunListState, t: Translate) {
   const { view } = state;
   // Nothing to summarise: no active room, no plan, no passing hint and no notice.
@@ -76,7 +88,7 @@ function summary(state: RunListState, t: Translate) {
   if (empty) return nothing;
   return html`<div class="job-summary">
     ${state.end_text === null ? nothing : html`<p class="job-end">${state.end_text}</p>`}
-    ${view.waiting ? hint(clockIcon(), t("job_starting")) : nothing}
+    ${view.waiting ? hint(clockIcon(), t(startingText(view.start_sign))) : nothing}
     ${view.current === null ? nothing : html`<p class="job-active">${circleDotIcon()}<span class="job-active-name">${view.current}</span></p>`}
     ${
       view.has_plan

@@ -1,5 +1,5 @@
 import { html, LitElement, nothing, type PropertyValues } from "lit";
-import { ActionRunner } from "./action-runner";
+import { ActionRunner, START_TIMEOUT_MS } from "./action-runner";
 import { validateConfig } from "./config";
 import { type ActionId, buildControls, type ControlsModel } from "./core/actions";
 import {
@@ -258,6 +258,8 @@ export class RoborockCard extends LitElement {
   private startFailed = false;
   /** The label of the last press; the button keeps it while the start waits (AC-189). */
   private frozenLabel: StartLabel | null = null;
+  /** Status sensor value read at the tap of the start (status_before of the launch, Y-1). */
+  private statusAtTap: string | null = null;
   /** Source of unique start ids; the two counters below hold the id of the live start of each kind. */
   private runSeq = 0;
   /** Live room start; every map change discards it. */
@@ -476,10 +478,6 @@ export class RoborockCard extends LitElement {
     this.vacuumState = vacuum?.state ?? null;
     this.actionRunner.sync(this.vacuumState);
     this.releaseUnansweredStart();
-    this.controls = buildControls({
-      supported_features: vacuum?.attributes.supported_features,
-      state: this.vacuumState,
-    });
     this.updateMapBar(hass, config, resolution);
     this.settings.sync(config.entity);
     this.updateRooms(hass, config.entity, vacuum?.attributes.supported_features);
@@ -489,6 +487,37 @@ export class RoborockCard extends LitElement {
       this.jobReadback.observe(hass?.states[config.job_helper]?.state);
     }
     this.updateRun(hass, config, resolution);
+    this.releaseAliveStart();
+    this.controls = buildControls({
+      supported_features: vacuum?.attributes.supported_features,
+      state: this.vacuumState,
+      start_expected: this.startExpected,
+    });
+  }
+
+  /** State of the status sensor now, or null without a sensor or entity. */
+  private statusValue(): string | null {
+    const { hass, _config: config } = this;
+    if (!hass || !config) return null;
+    const id = this.resolution(hass, config).roles.status;
+    return id === null ? null : (hass.states[id]?.state ?? null);
+  }
+
+  /** The start is under way (sign of life) while the run has not begun yet (Y-1, AC-224). */
+  private get startExpected(): boolean {
+    const { phase, start_alive } = this.runController.view;
+    return phase === "starting" && start_alive;
+  }
+
+  /**
+   * A sign of life ends the wait of the start button and frees the locks, so that Pause, Stop and Dock
+   * and the room chips work while the vacuum still says `docked` (AC-224, AC-225).
+   */
+  private releaseAliveStart(): void {
+    if (!this.startExpected) return;
+    this.actionRunner.release("start");
+    this.starting = false;
+    this.controlStartCalling = false;
   }
 
   /** Feeds the fan speed and mop intensity senders (AC-194, AC-196, AC-206). */
@@ -891,6 +920,7 @@ export class RoborockCard extends LitElement {
           state: this.vacuumState,
           start,
           waiting: this.startWaiting,
+          expected: this.startExpected,
           frozen_label: this.frozenLabel,
         })
       : null;
@@ -920,8 +950,11 @@ export class RoborockCard extends LitElement {
       case "resume":
       case "plain":
         // Neither resuming nor a plain start touches the cleaning mode or the plan (AC-116, AC-91).
-        this.actionRunner.trigger("start", this.vacuumState, () =>
-          callVacuumAction(hass, config.entity, "start"),
+        this.actionRunner.trigger(
+          "start",
+          this.vacuumState,
+          () => callVacuumAction(hass, config.entity, "start"),
+          START_TIMEOUT_MS,
         );
     }
   };
@@ -951,6 +984,7 @@ export class RoborockCard extends LitElement {
     if (!hass || !config || !this.idleForStart()) return;
     const run = ++this.runSeq;
     this.wholeHomeRun = run;
+    this.statusAtTap = this.statusValue();
     this.controlsHint = null;
     this.jobReadback.cancel();
     this.startWithDefaultMode("controls", () => this.launchWholeHome(run));
@@ -995,27 +1029,33 @@ export class RoborockCard extends LitElement {
     helperId: string | null,
     plan: WholeHomePlan | null,
   ): void {
-    this.actionRunner.trigger("start", this.vacuumState, async () => {
-      this.controlStartCalling = true;
-      this.startCall = { kind: "controls", run, running: false };
-      try {
-        await callVacuumAction(hass, entityId, "start");
-      } catch (error) {
-        if (helperId !== null && !this.robotRunning) this.releaseJob(run, hass, helperId);
-        throw error;
-      } finally {
-        // A call released earlier must not unlock a newer start.
-        if (this.startCall === null || this.startCall.run === run) {
-          this.startCall = null;
-          this.controlStartCalling = false;
+    const statusBefore = this.statusAtTap;
+    this.actionRunner.trigger(
+      "start",
+      this.vacuumState,
+      async () => {
+        this.controlStartCalling = true;
+        this.startCall = { kind: "controls", run, running: false };
+        try {
+          await callVacuumAction(hass, entityId, "start");
+        } catch (error) {
+          if (helperId !== null && !this.robotRunning) this.releaseJob(run, hass, helperId);
+          throw error;
+        } finally {
+          // A call released earlier must not unlock a newer start.
+          if (this.startCall === null || this.startCall.run === run) {
+            this.startCall = null;
+            this.controlStartCalling = false;
+          }
+          this.requestUpdate();
         }
-        this.requestUpdate();
-      }
-      if (run !== this.wholeHomeRun) return;
-      // Without a shared job the plan only serves the local display (AC-168); without rooms: AC-172.
-      if (plan === null) this.runController.launch(null, []);
-      else this.runController.launch(plan.job, plan.rooms);
-    });
+        if (run !== this.wholeHomeRun) return;
+        // Without a shared job the plan only serves the local display (AC-168); without rooms: AC-172.
+        if (plan === null) this.runController.launch(null, [], statusBefore);
+        else this.runController.launch(plan.job, plan.rooms, statusBefore);
+      },
+      START_TIMEOUT_MS,
+    );
   }
 
   /** Closes the stop dialog without a command and hands the focus back to the Start button. */
@@ -1081,6 +1121,7 @@ export class RoborockCard extends LitElement {
   private startRooms(): void {
     const run = ++this.runSeq;
     this.startRun = run;
+    this.statusAtTap = this.statusValue();
     this.startFailed = false;
     this.roomsHint = null;
     this.jobReadback.cancel();
@@ -1229,34 +1270,40 @@ export class RoborockCard extends LitElement {
     helperId: string | null,
     job: Job,
   ): void {
+    const statusBefore = this.statusAtTap;
     // Like the whole-home start, the last step runs through the ActionRunner: the button waits for the
     // robot's state change, at most START_TIMEOUT_MS (X-1, AC-181, AC-189).
-    this.actionRunner.trigger("start", this.vacuumState, async () => {
-      this.startCall = { kind: "rooms", run, running: false };
-      try {
-        await callSegmentClean(hass, entityId, selection, repeat);
-        if (this.startCall?.run === run) this.startCall = null;
-      } catch (error) {
-        if (this.startCall?.run === run) this.startCall = null;
-        if (helperId !== null && !this.robotRunning) this.releaseJob(run, hass, helperId);
-        if (run === this.startRun) {
-          this.starting = false;
-          this.startFailed = true;
-          this.roomsHint = null;
+    this.actionRunner.trigger(
+      "start",
+      this.vacuumState,
+      async () => {
+        this.startCall = { kind: "rooms", run, running: false };
+        try {
+          await callSegmentClean(hass, entityId, selection, repeat);
+          if (this.startCall?.run === run) this.startCall = null;
+        } catch (error) {
+          if (this.startCall?.run === run) this.startCall = null;
+          if (helperId !== null && !this.robotRunning) this.releaseJob(run, hass, helperId);
+          if (run === this.startRun) {
+            this.starting = false;
+            this.startFailed = true;
+            this.roomsHint = null;
+          }
+          this.requestUpdate();
+          throw error;
         }
+        if (run !== this.startRun) return;
+        // Only after the successful call: the run view waits for the robot (AC-166).
+        const map = selectedMap(this.roomsLoader.load.maps ?? [], this.roomsMapState);
+        this.runController.launch(helperId === null ? null : job, map?.rooms ?? [], statusBefore);
+        // The selection is over, the hint on the job stays.
+        const hint = this.roomsHint;
+        this.discardSelection();
+        this.roomsHint = hint;
         this.requestUpdate();
-        throw error;
-      }
-      if (run !== this.startRun) return;
-      // Only after the successful call: the run view waits for the robot (AC-166).
-      const map = selectedMap(this.roomsLoader.load.maps ?? [], this.roomsMapState);
-      this.runController.launch(helperId === null ? null : job, map?.rooms ?? []);
-      // The selection is over, the hint on the job stays.
-      const hint = this.roomsHint;
-      this.discardSelection();
-      this.roomsHint = hint;
-      this.requestUpdate();
-    });
+      },
+      START_TIMEOUT_MS,
+    );
   }
 
   /** What the room area shows: during a reload the last settled state stays. */

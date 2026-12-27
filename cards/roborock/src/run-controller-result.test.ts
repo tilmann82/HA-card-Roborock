@@ -299,7 +299,7 @@ describe("RunController: result of a finished run after reloading (AC-155, AC-71
 
   it("AC-155: an own launch while the maps load stays after the replay", async () => {
     const { controller, hass, src } = await start({ now: NEXT_DAY, sources: LOADING });
-    controller.launch(null, []);
+    controller.launch(null, [], null);
 
     controller.sync(hass, { ...src, maps: MAPS, maps_loading: false });
 
@@ -573,7 +573,7 @@ describe("RunController: plan survives hiding a replayed result (AC-67, AC-155)"
       live: { ...LIVE_DONE, helper: ["", T - 2] },
       answer: () => pending,
     });
-    controller.launch(null, MAPS[0]?.rooms ?? []);
+    controller.launch(null, MAPS[0]?.rooms ?? [], null);
 
     release(historyAnswer(HISTORY_DONE));
     await flush();

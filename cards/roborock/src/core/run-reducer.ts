@@ -60,7 +60,14 @@ export type RunEvent =
   /** Time passes (v0.3.2, ADR 0006 V-2): lets a deadline from `nextDeadline` expire. */
   | { type: "clock"; at: number }
   /** Own start call returned successfully (v0.3.2, ADR 0006 V-1); `job` null = helper not written. */
-  | { type: "launch"; at: number; job: Job | null; rooms: readonly Room[] }
+  | {
+      type: "launch";
+      at: number;
+      job: Job | null;
+      rooms: readonly Room[];
+      /** Status sensor value when the start was triggered (Y-1); absent = no sensor. */
+      status_before?: string | null;
+    }
   /** Status sensor, e.g. "segment_cleaning", "cleaning", "washing_the_mop". */
   | { type: "status"; at: number; status: string }
   /** Helper content: decoded job (null = empty or invalid), selected map flag, rooms of that map. */
@@ -106,6 +113,14 @@ export interface RunView {
   started_at: number | null;
   /** The plan is a whole home plan (AC-173); false for a room plan, without plan and when empty. */
   whole_home: boolean;
+  /**
+   * Y-1 contract: sign of life in phase `starting` (AC-224). `start_sign` is the status that is
+   * present right now ("washing_the_mop" | "emptying_the_bin"), else null; `start_alive` is true once
+   * one occurred since the trigger and stays true until `starting` ends. Both are false/null outside
+   * the phase `starting`.
+   */
+  start_sign: "washing_the_mop" | "emptying_the_bin" | null;
+  start_alive: boolean;
 }
 
 /** Seconds of vacuum state `cleaning` after the run start until the prior room value counts. */
@@ -114,10 +129,44 @@ export const PRIOR_GRACE_SECONDS = 85;
 /** Seconds after a successful own start call until the display falls back (AC-166). */
 export const START_GRACE_SECONDS = 90;
 
+/** Upper limit in seconds from the trigger until the expected run start expires (Y-1, AC-226). */
+export const START_MAX_SECONDS = 600;
+
 /** Next point in time at which `reduce` needs a `clock` event, or null (V-2). */
 export function nextDeadline(state: RunState): number | null {
   const { launch, run } = machineOf(state);
-  return launch ? launch.at + START_GRACE_SECONDS : priorDeadline(run);
+  return launch ? launchDeadline(launch) : priorDeadline(run);
+}
+
+type StartSign = "washing_the_mop" | "emptying_the_bin";
+
+/** Status values that show the robot is busy preparing the start (Y-1, AC-224). */
+const START_SIGN_STATUSES: readonly string[] = ["washing_the_mop", "emptying_the_bin"];
+
+const isStartSign = (status: string | null): status is StartSign =>
+  status !== null && START_SIGN_STATUSES.includes(status);
+
+/** A readable status value; a change out of an unreadable one is a reconnect, no sign (AC-227). */
+const isReadable = (status: string | null): status is string =>
+  status !== null && status !== "unavailable" && status !== "unknown";
+
+type Launch = {
+  at: number;
+  plan: readonly PlanRow[] | null;
+  whole_home: boolean;
+  /** Sign of life present right now, null = none. */
+  sign: StartSign | null;
+  /** A sign occurred since the trigger. */
+  alive: boolean;
+  /** Time the last sign ended, null = none ended yet. */
+  sign_end: number | null;
+};
+
+/** End of the expected run start: 600 s while a sign is present, else 90 s after the last sign (AC-226). */
+function launchDeadline(launch: Launch): number {
+  const cap = launch.at + START_MAX_SECONDS;
+  if (launch.sign !== null) return cap;
+  return Math.min(cap, (launch.sign_end ?? launch.at) + START_GRACE_SECONDS);
 }
 
 /** Plan written at most this long before the run start. */
@@ -176,7 +225,9 @@ type Machine = {
    * Own start call without run start yet (AC-166): covers `run` (kept untouched) until the run starts
    * or the start grace period expires. `plan` holds the rows of the written job, null without helper.
    */
-  launch: { at: number; plan: readonly PlanRow[] | null; whole_home: boolean } | null;
+  launch: Launch | null;
+  /** Latest status sensor value (Y-1); null = none seen. */
+  status_now: string | null;
 };
 
 /** RunState is opaque to callers; only this module creates it, so the narrowing is safe. */
@@ -294,10 +345,34 @@ function startRun(machine: Machine, at: number): Machine {
 function onLaunch(machine: Machine, event: Extract<RunEvent, { type: "launch" }>): Machine {
   if (isActive(machine.run)) return machine;
   const plan = event.job ? openRows(event.job, event.rooms) : null;
+  // A sign that already changed before the call returned counts, one that was there before does not.
+  const sign =
+    isStartSign(machine.status_now) &&
+    isReadable(event.status_before ?? null) &&
+    machine.status_now !== event.status_before
+      ? machine.status_now
+      : null;
   return {
     ...machine,
-    launch: { at: event.at, plan, whole_home: plan !== null && !!event.job?.whole_home },
+    launch: {
+      at: event.at,
+      plan,
+      whole_home: plan !== null && !!event.job?.whole_home,
+      sign,
+      alive: sign !== null,
+      sign_end: null,
+    },
   };
+}
+
+/** Follows signs of life while the start is expected: order and value only, no time comparison (A-2). */
+function trackSign(launch: Launch, at: number, status: string, previous: string | null): Launch {
+  if (isStartSign(status)) {
+    return status === previous || !isReadable(previous)
+      ? launch
+      : { ...launch, sign: status, alive: true };
+  }
+  return launch.sign === null ? launch : { ...launch, sign: null, sign_end: at };
 }
 
 /** End of the prior grace period, or null when no prior value is waiting or the clock is held. */
@@ -307,11 +382,14 @@ function priorDeadline(run: Run | null): number | null {
 }
 
 /** Rates the prior value at the end of its period before any later event (AC-164, AC-148). */
-function settle(covered: Machine, at: number): Machine {
+function settle(covered: Machine, at: number, status: boolean): Machine {
+  // A status report exactly at the deadline still counts as a sign of life (A-2: order, not time).
+  const expired = (launch: Launch): boolean => {
+    const deadline = launchDeadline(launch);
+    return status ? at > deadline : at >= deadline;
+  };
   const machine =
-    covered.launch && at >= covered.launch.at + START_GRACE_SECONDS
-      ? { ...covered, launch: null }
-      : covered;
+    covered.launch && expired(covered.launch) ? { ...covered, launch: null } : covered;
   const { run } = machine;
   const deadline = priorDeadline(run);
   if (!isActive(run) || deadline === null || at < deadline) return machine;
@@ -382,7 +460,12 @@ function report(tracked: Machine, at: number, name: string | null): Machine {
   });
 }
 
-function onStatus(machine: Machine, at: number, status: string): Machine {
+function onStatus(tracked: Machine, at: number, status: string): Machine {
+  const machine: Machine = {
+    ...tracked,
+    status_now: status,
+    launch: tracked.launch && trackSign(tracked.launch, at, status, tracked.status_now),
+  };
   if (status !== "cleaning") return machine;
   const next: Machine = { ...machine, cleaning_status_at: at };
   const { run } = next;
@@ -423,12 +506,13 @@ export function createRunState(): RunState {
     helper: null,
     run: null,
     launch: null,
+    status_now: null,
   };
   return machine;
 }
 
 export function reduce(state: RunState, event: RunEvent): RunState {
-  const machine = settle(machineOf(state), event.at);
+  const machine = settle(machineOf(state), event.at, event.type === "status");
   switch (event.type) {
     case "vacuum":
       return onVacuum(machine, event.at, event.state);
@@ -463,6 +547,8 @@ const EMPTY_VIEW: RunView = {
   waiting: false,
   started_at: null,
   whole_home: false,
+  start_sign: null,
+  start_alive: false,
 };
 
 const SORT_RANK: Readonly<Record<RowStatus, number>> = {
@@ -489,10 +575,12 @@ function rowsOf(run: Run): RoomRow[] {
 }
 
 /** The display between own start call and run start (AC-166): waiting, written rooms all open. */
-const startingView = (launch: NonNullable<Machine["launch"]>): RunView => {
+const startingView = (launch: Launch): RunView => {
   const { plan, whole_home } = launch;
   return {
     ...EMPTY_VIEW,
+    start_sign: launch.sign,
+    start_alive: launch.alive,
     whole_home,
     phase: "starting",
     has_plan: plan !== null,
@@ -524,5 +612,7 @@ export function selectRunView(state: RunState): RunView {
     waiting: active && !run.real,
     started_at: run.started,
     whole_home: run.whole_home,
+    start_sign: null,
+    start_alive: false,
   };
 }

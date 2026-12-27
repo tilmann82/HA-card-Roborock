@@ -126,3 +126,51 @@ describe("buildControls: unavailable device (AC-17)", () => {
     expect(actions.some((a) => a.enabled)).toBe(false);
   });
 });
+
+describe("buildControls: start expected (AC-225, ADR 0006 Y-1)", () => {
+  const withExpected = (state: string | null, id: ActionId): boolean | undefined =>
+    buildControls({ supported_features: ALL, state, start_expected: true }).actions.find(
+      (a) => a.id === id,
+    )?.enabled;
+
+  it.each(["docked", "idle"])("AC-225: enables pause while %s and the start is expected", (s) => {
+    expect(withExpected(s, "pause")).toBe(true);
+  });
+
+  it.each(["docked", "idle"])("AC-225: enables stop while %s and the start is expected", (s) => {
+    expect(withExpected(s, "stop")).toBe(true);
+  });
+
+  it("AC-225: keeps return_home disabled while docked and the start is expected", () => {
+    expect(withExpected("docked", "return_home")).toBe(false);
+  });
+
+  it("AC-225: leaves return_home as without the expectation while idle", () => {
+    expect(withExpected("idle", "return_home")).toBe(enabled(ALL, "idle", "return_home"));
+  });
+
+  it.each(["docked", "idle"])("AC-225: leaves start as without the expectation while %s", (s) => {
+    expect(withExpected(s, "start")).toBe(enabled(ALL, s, "start"));
+  });
+
+  it.each(["unavailable", "unknown", null])(
+    "AC-225: keeps every action disabled while %s although the start is expected",
+    (state) => {
+      const actions = buildControls({
+        supported_features: ALL,
+        state,
+        start_expected: true,
+      }).actions;
+      expect(actions.some((a) => a.enabled)).toBe(false);
+    },
+  );
+
+  it.each(["docked", "idle", "cleaning", "paused", "returning", "error"])(
+    "AC-225: changes nothing while %s with start_expected false",
+    (state) => {
+      expect(buildControls({ supported_features: ALL, state, start_expected: false })).toEqual(
+        buildControls({ supported_features: ALL, state }),
+      );
+    },
+  );
+});

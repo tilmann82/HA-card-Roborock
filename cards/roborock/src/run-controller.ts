@@ -8,7 +8,7 @@ import {
   type RunState,
   type RunView,
   reduce,
-  START_GRACE_SECONDS,
+  START_MAX_SECONDS,
   selectRunView,
   type VacuumState,
 } from "./core/run-reducer";
@@ -106,7 +106,7 @@ const isUnreadableVacuum = (event: RunEvent): boolean =>
   event.type === "vacuum" && (event.state === "unavailable" || event.state === "unknown");
 
 /** Stable sort by time, then by event type. */
-const sortEvents = (events: readonly RunEvent[]): RunEvent[] =>
+export const sortEvents = (events: readonly RunEvent[]): RunEvent[] =>
   [...events].sort((a, b) => a.at - b.at || RANK[a.type] - RANK[b.type]);
 
 function roleIds(sources: RunSources): Partial<Record<Role, string>> {
@@ -232,9 +232,15 @@ export class RunController implements ReactiveController {
    * list of the started map. The event is dated with the corrected server time and kept in memory,
    * because the history does not contain it and a replay starts from a fresh reducer state.
    */
-  launch(job: Job | null, rooms: readonly Room[]): void {
+  launch(job: Job | null, rooms: readonly Room[], statusBefore: string | null): void {
     if (!this.connected || this.key === null) return;
-    const event: RunEvent = { type: "launch", at: this.serverNow(), job, rooms };
+    const event: RunEvent = {
+      type: "launch",
+      at: this.serverNow(),
+      job,
+      rooms,
+      status_before: statusBefore,
+    };
     this.ownLaunch = event;
     this.feed(event);
     this.refreshView();
@@ -242,8 +248,9 @@ export class RunController implements ReactiveController {
   }
 
   /**
-   * Forgets the own launch once its job is done: a run began after it (`cleaning` seen live) or the start
-   * grace period is over. Otherwise a replay would bring the waiting state back (AC-145, AC-166).
+   * Forgets the own launch once its job is done: a run began after it (`cleaning` seen live), the reducer
+   * no longer holds the waiting state, or the upper limit is over. Otherwise a replay would bring the
+   * waiting state back (AC-145, AC-166, AC-226).
    */
   private spendLaunch(events: readonly RunEvent[]): void {
     const launch = this.ownLaunch;
@@ -251,7 +258,10 @@ export class RunController implements ReactiveController {
     const began = events.some(
       (event) => event.type === "vacuum" && event.state === "cleaning" && event.at >= launch.at,
     );
-    if (began || this.serverNow() >= launch.at + START_GRACE_SECONDS) this.ownLaunch = null;
+    const expired = this.serverNow() >= launch.at + START_MAX_SECONDS;
+    // While the history loads the reducer sees no live events (they are buffered), so its phase says nothing.
+    const over = this.historyState !== "loading" && this.runView.phase !== "starting";
+    if (began || expired || over) this.ownLaunch = null;
   }
 
   hostConnected(): void {

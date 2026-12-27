@@ -20,6 +20,8 @@ export interface ControlsInput {
   supported_features: unknown;
   /** State of the vacuum entity; null while unknown. */
   state: string | null;
+  /** The start is under way (sign of life): Pause, Stop and Dock work although the robot is docked. */
+  start_expected?: boolean;
 }
 
 const ORDER: readonly ActionId[] = ["start", "pause", "stop", "return_home"];
@@ -32,11 +34,18 @@ const ACTIVE_IN: Record<ActionId, readonly string[]> = {
   return_home: ["cleaning", "paused", "idle", "error"],
 };
 
-export function buildControls({ supported_features, state }: ControlsInput): ControlsModel {
+export function buildControls({
+  supported_features,
+  state,
+  start_expected = false,
+}: ControlsInput): ControlsModel {
   const features = parseFeatures(supported_features);
+  const early = start_expected && (state === "docked" || state === "idle");
   const actions = ORDER.filter((id) => features[id]).map((id) => ({
     id,
-    enabled: state !== null && ACTIVE_IN[id].includes(state),
+    enabled:
+      state !== null &&
+      (ACTIVE_IN[id].includes(state) || (early && (id === "pause" || id === "stop"))),
   }));
   const isEnabled = (id: ActionId): boolean => actions.some((a) => a.id === id && a.enabled);
   const emphasis = isEnabled("pause") ? "pause" : isEnabled("start") ? "start" : null;

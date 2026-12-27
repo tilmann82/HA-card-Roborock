@@ -29,9 +29,9 @@ function makeHost(): Host {
 }
 
 /** A runner whose service call never ends, triggered with `action` while the robot is `docked`. */
-function waitingFor<K extends string>(action: K) {
+function waitingFor<K extends string>(action: K, timeoutMs?: number) {
   const runner = new ActionRunner<K>(makeHost());
-  runner.trigger(action, "docked", () => new Promise<void>(() => {}));
+  runner.trigger(action, "docked", () => new Promise<void>(() => {}), timeoutMs);
   return runner;
 }
 
@@ -47,7 +47,7 @@ describe("time limits (AC-181)", () => {
 
 describe("wait after start (AC-181)", () => {
   it("AC-181: still waits 25 seconds after start", async () => {
-    const runner = waitingFor<ActionId>("start");
+    const runner = waitingFor<ActionId>("start", START_TIMEOUT_MS);
 
     await vi.advanceTimersByTimeAsync(25_000);
 
@@ -55,7 +55,7 @@ describe("wait after start (AC-181)", () => {
   });
 
   it("AC-181: a state change after 33 seconds ends the wait without timeout", async () => {
-    const runner = waitingFor<ActionId>("start");
+    const runner = waitingFor<ActionId>("start", START_TIMEOUT_MS);
     await vi.advanceTimersByTimeAsync(33_000);
     const before = [runner.pending, runner.timedOut];
 
@@ -68,7 +68,7 @@ describe("wait after start (AC-181)", () => {
   });
 
   it("AC-181: a state change after 33 seconds leaves no timeout behind later", async () => {
-    const runner = waitingFor<ActionId>("start");
+    const runner = waitingFor<ActionId>("start", START_TIMEOUT_MS);
     await vi.advanceTimersByTimeAsync(33_000);
     runner.sync("cleaning");
 
@@ -78,7 +78,7 @@ describe("wait after start (AC-181)", () => {
   });
 
   it("AC-181: still waits just before 90 seconds", async () => {
-    const runner = waitingFor<ActionId>("start");
+    const runner = waitingFor<ActionId>("start", START_TIMEOUT_MS);
 
     await vi.advanceTimersByTimeAsync(89_999);
 
@@ -86,7 +86,7 @@ describe("wait after start (AC-181)", () => {
   });
 
   it("AC-90: ends the wait after 90 seconds without a state change as timed out", async () => {
-    const runner = waitingFor<ActionId>("start");
+    const runner = waitingFor<ActionId>("start", START_TIMEOUT_MS);
 
     await vi.advanceTimersByTimeAsync(90_000);
 
@@ -96,7 +96,7 @@ describe("wait after start (AC-181)", () => {
   it("AC-181: asks the host to update when the 90 seconds expire", async () => {
     const host = makeHost();
     const runner = new ActionRunner<ActionId>(host);
-    runner.trigger("start", "docked", () => new Promise<void>(() => {}));
+    runner.trigger("start", "docked", () => new Promise<void>(() => {}), START_TIMEOUT_MS);
     host.requestUpdate.mockClear();
 
     await vi.advanceTimersByTimeAsync(90_000);
@@ -146,7 +146,7 @@ describe("wait after the other commands (AC-181, AC-90)", () => {
   });
 
   it("AC-181: a command after a finished start uses 20 seconds again", async () => {
-    const runner = waitingFor<ActionId>("start");
+    const runner = waitingFor<ActionId>("start", START_TIMEOUT_MS);
     runner.sync("cleaning");
 
     runner.trigger("pause", "cleaning", () => new Promise<void>(() => {}));
