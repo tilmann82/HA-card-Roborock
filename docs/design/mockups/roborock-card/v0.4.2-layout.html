@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="de" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Kein Netzwerkzugriff: nur Inline-Skript/-Stil, Bilder nur blob:/data: -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>Roborock-Karte · Mock-up v0.4.2 Layout-Test</title>
+<style>
+/* ---- Harness: simuliert das HA-Theme (nur im Mock-up, nicht Teil der Karte) ---- */
+:root,[data-theme=light]{--primary-color:#0a64c8;--text-primary-color:#fff;--primary-text-color:#1c1c1e;--secondary-text-color:#5c5c61;
+--card-background-color:#fff;--divider-color:rgba(60,60,67,.18);--error-color:#c62828;--success-color:#2e7d32;--warn-color:#8a5a00;
+--ha-card-border-radius:16px;--page:#f2f2f7;--panel:#fff;--okbg:#e3f4e6;--warnbg:#fff1d6;--badbg:#fde4e2}
+[data-theme=dark]{--primary-color:#5aa9ff;--text-primary-color:#001a33;--primary-text-color:#f2f2f7;--secondary-text-color:#a1a1a8;
+--card-background-color:#1c1c1e;--divider-color:rgba(255,255,255,.16);--error-color:#ff8a80;--success-color:#6fcf7f;--warn-color:#ffcc66;
+--page:#000;--panel:#1c1c1e;--okbg:#14301b;--warnbg:#3a2c0a;--badbg:#3d1714;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--primary-text-color);font:400 1rem/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+button,input,select{font-family:inherit;font-size:inherit}
+:focus-visible{outline:3px solid var(--primary-color);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.icon{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ---- Seite ---- */
+.page{max-width:1500px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:24px}
+.page>header h1{margin:0;font-size:1.75rem;line-height:1.15;letter-spacing:-.015em}
+.lead{margin:4px 0 0;max-width:75ch;color:var(--secondary-text-color);font-size:.9375rem}
+.privacy{display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;padding:12px;border-radius:12px;background:var(--okbg);font-size:.875rem;max-width:75ch}
+.privacy .icon{color:var(--success-color);margin-top:1px}
+.work{display:grid;gap:24px;grid-template-columns:minmax(0,1fr);align-items:start}
+@media (min-width:1000px){.work{grid-template-columns:340px minmax(0,1fr)}.panel{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
+
+/* ---- Steuerung ---- */
+.panel{display:grid;gap:16px;padding:16px;border-radius:16px;background:var(--panel);box-shadow:0 0 0 1px var(--divider-color)}
+fieldset{margin:0;padding:0;border:0;min-width:0;display:grid;gap:8px}
+legend{float:left;width:100%;padding:0;margin-bottom:8px;font-size:.8125rem;font-weight:400;text-transform:uppercase;letter-spacing:.04em;color:var(--secondary-text-color)}
+legend+*{clear:both}
+.group{display:grid;border-radius:12px;background:color-mix(in srgb,var(--primary-text-color) 6%,transparent);overflow:hidden}
+.row{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px;cursor:pointer}
+.row+.row{box-shadow:inset 0 1px 0 var(--divider-color)}
+.row input{width:22px;height:22px;margin:0;accent-color:var(--primary-color);flex:none}
+.row .t{flex:1;min-width:0}
+.row small{display:block;color:var(--secondary-text-color);font-size:.8125rem;line-height:1.25}
+.row:hover{background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}
+.row:has(input:focus-visible){outline:3px solid var(--primary-color);outline-offset:-3px}
+.row[aria-disabled=true],.row.off{cursor:not-allowed;color:var(--secondary-text-color)}
+.hint{margin:0;font-size:.8125rem;color:var(--secondary-text-color)}
+.slider{display:grid;gap:4px}
+.slider label{display:flex;justify-content:space-between;gap:8px;font-weight:600;font-size:.9375rem}
+.slider output{font-variant-numeric:tabular-nums;font-weight:400;color:var(--secondary-text-color)}
+input[type=range]{width:100%;min-height:44px;margin:0;accent-color:var(--primary-color)}
+input[type=range]:disabled{opacity:.4}
+.btn{min-height:44px;padding:8px 16px;border:0;border-radius:12px;background:var(--primary-color);color:var(--text-primary-color);font-weight:600;cursor:pointer;
+transition:transform .2s cubic-bezier(.32,.72,0,1),filter .2s}
+.btn:hover{filter:brightness(1.08)}.btn:active{transform:scale(.97)}
+.btn.sec{background:color-mix(in srgb,var(--primary-text-color) 8%,transparent);color:var(--primary-text-color)}
+.drop{display:grid;justify-items:center;gap:4px;padding:16px;border-radius:12px;text-align:center;border:2px dashed var(--divider-color);transition:background-color .2s,border-color .2s}
+.drop.over{border-color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 10%,transparent)}
+.drop .icon{width:28px;height:28px;color:var(--secondary-text-color)}
+.msg{margin:0;padding:8px 12px;border-radius:10px;background:var(--badbg);color:var(--error-color);font-size:.875rem;font-weight:600}
+.grp{display:grid;gap:16px;padding:12px;border-radius:14px;box-shadow:0 0 0 1px var(--divider-color)}
+.grp>h3{margin:0;font-size:1rem;line-height:1.25}
+.grp>h3 span{font-weight:400;color:var(--secondary-text-color);font-size:.875rem}
+.grp.sim{background:color-mix(in srgb,var(--primary-color) 5%,transparent)}
+.grp.aid{border:1.5px dashed var(--divider-color);box-shadow:none}
+.field select{min-height:44px;padding:8px 12px;border:0;border-radius:12px;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color) 6%,transparent);box-shadow:inset 0 0 0 1.5px var(--divider-color);width:100%}
+.statcap{grid-column:1/-1;margin:0;font-size:.8125rem;text-transform:uppercase;letter-spacing:.04em;color:var(--secondary-text-color)}
+.msg[hidden],.field[hidden],fieldset[hidden],.note[hidden],.hint[hidden]{display:none}
+.note{margin:0;padding:8px 12px;border-radius:10px;background:var(--warnbg);color:var(--primary-text-color);font-size:.8125rem;line-height:1.3;border-left:4px solid var(--warn-color)}
+.field{display:grid;gap:4px}
+.field label{font-weight:600;font-size:.9375rem}
+.field input{min-height:44px;padding:8px 12px;border:0;border-radius:12px;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color) 6%,transparent);box-shadow:inset 0 0 0 1.5px var(--divider-color);width:100%}
+.field input[aria-invalid=true]{box-shadow:inset 0 0 0 2px var(--error-color)}
+.row:has(input[role=switch]){align-items:flex-start}
+.row input[role=switch]{margin-top:2px}
+
+/* ---- Kennzahlen ---- */
+.stats{display:grid;gap:12px;padding:16px;border-radius:16px;background:var(--panel);box-shadow:0 0 0 1px var(--divider-color);grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:center}
+.cov{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px}
+.cov .pct{font-size:2.125rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.cov .lbl{font-size:.875rem;font-weight:600;line-height:1.25}
+.cov small{display:block;font-weight:400;color:var(--secondary-text-color)}
+.cov[data-level=ok]{background:var(--okbg);color:var(--success-color)}
+.cov[data-level=warn]{background:var(--warnbg);color:var(--warn-color)}
+.cov[data-level=bad]{background:var(--badbg);color:var(--error-color)}
+.cov[data-level=none]{background:color-mix(in srgb,var(--primary-text-color) 6%,transparent);color:var(--secondary-text-color)}
+.cov .lbl{color:var(--primary-text-color)}
+dl.kv{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:.875rem}
+dl.kv dt{color:var(--secondary-text-color)}dl.kv dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+.stage{display:grid;gap:16px;min-width:0}
+.scroller{overflow:auto;padding:16px;border-radius:16px;background:color-mix(in srgb,var(--primary-text-color) 4%,transparent);box-shadow:inset 0 0 0 1px var(--divider-color)}
+.scrollnote{margin:8px 0 0;font-size:.8125rem;color:var(--warn-color);font-weight:600}
+.scrollnote[hidden]{display:none}
+
+/* ---- Karte (Tokens wie v0.4.1) ---- */
+.card{container-type:inline-size;position:relative;max-width:none;
+--rc-accent:var(--primary-color,#0a64c8);--rc-on-accent:var(--text-primary-color,#fff);
+--rc-text:var(--primary-text-color,#1c1c1e);--rc-text2:var(--secondary-text-color,#5c5c61);
+--rc-line:var(--divider-color,rgba(60,60,67,.18));--rc-bg:var(--card-background-color,#fff);
+--rc-fill:color-mix(in srgb,var(--rc-text) 6%,transparent);--rc-ease:cubic-bezier(.32,.72,0,1);
+background:var(--rc-bg);color:var(--rc-text);border-radius:var(--ha-card-border-radius,16px);box-shadow:0 0 0 1px var(--rc-line);overflow:hidden}
+.card.fixed{overflow:auto}
+.inner{display:flex;flex-direction:column;gap:12px;padding:16px;min-height:100%}
+.card[data-w=narrow] .inner{padding:12px}
+.cols{display:grid;gap:12px;align-items:start;flex:1 1 auto;min-height:0}
+.fixed .cols{align-items:stretch}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.row2{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.sec{display:flex;flex-direction:column;gap:8px;min-width:0}
+.sec>h4{margin:0 0 0 4px;font-size:.8125rem;font-weight:400;text-transform:uppercase;letter-spacing:.04em;color:var(--rc-text2)}
+.sec>h4.hid{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+.fixed .sec.map,.fixed .col.mapcol{flex:1 1 0}
+.fixed .col.mapcol .sec.map{flex:1 1 0}
+.mapview{position:relative;width:100%;border-radius:12px;overflow:hidden;
+background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--rc-text) 7%,transparent) 0 6px,color-mix(in srgb,var(--rc-text) 3%,transparent) 6px 12px)}
+.fixed .mapview{flex:1 1 0;min-height:120px}
+.mapview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.mapview .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--rc-text2);font-size:.875rem;padding:16px;text-align:center}
+.outline .sec{outline:1.5px dashed color-mix(in srgb,var(--rc-accent) 70%,transparent);outline-offset:3px}
+.outline .sec::before{content:attr(data-name);align-self:flex-start;font-size:.6875rem;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--rc-accent);color:var(--rc-on-accent)}
+
+/* Kopf, Fortschritt, Liste */
+.head{display:flex;align-items:center;gap:12px;min-width:0}
+.avatar{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--rc-fill);flex:none}
+.head .nm{font-size:1.0625rem;font-weight:700;line-height:1.2}
+.head .st{font-size:.875rem;color:var(--rc-text2)}
+.head .bat{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:.875rem;font-weight:600;font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:4px;background:var(--rc-fill);overflow:hidden}
+.bar i{display:block;height:100%;width:42%;border-radius:4px;background:var(--rc-accent)}
+.prog{display:flex;justify-content:space-between;font-size:.8125rem;color:var(--rc-text2)}
+ul.list{margin:0;padding:0;list-style:none;border-radius:12px;background:var(--rc-fill);overflow:hidden}
+ul.list li{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px}
+ul.list li+li{box-shadow:inset 0 1px 0 var(--rc-line)}
+ul.list .s{margin-left:auto;font-size:.8125rem;color:var(--rc-text2)}
+/* Bedienung */
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cbtn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px;border:0;border-radius:12px;background:var(--rc-fill);color:var(--rc-text);font-weight:600;cursor:pointer;
+transition:background-color .2s,transform .2s var(--rc-ease)}
+.cbtn:hover{background:color-mix(in srgb,var(--rc-text) 11%,transparent)}.cbtn:active{transform:scale(.97)}
+.cbtn.pri{background:var(--rc-accent);color:var(--rc-on-accent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.chip{min-height:44px;padding:8px 14px;border:0;border-radius:22px;background:transparent;color:var(--rc-text);font-weight:600;cursor:pointer;
+box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--rc-text) 32%,transparent);transition:background-color .2s,transform .2s var(--rc-ease)}
+.chip:active{transform:scale(.97)}
+.chip[aria-pressed=true]{background:var(--rc-accent);color:var(--rc-on-accent);box-shadow:none}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;border-radius:12px;background:var(--rc-fill)}
+.seg button{min-height:44px;padding:4px 6px;border:0;border-radius:10px;background:transparent;color:var(--rc-text);font-weight:600;cursor:pointer;font-size:.875rem}
+.seg button[aria-checked=true]{background:var(--rc-bg);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.setrow{display:grid;gap:6px}
+.setrow>span{font-size:.875rem;font-weight:600}
+/* Dock */
+.dk{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.dt{display:grid;gap:6px;align-content:start;width:100%;min-height:76px;padding:12px;border:0;border-radius:14px;text-align:left;color:var(--rc-text);background:transparent;
+box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--rc-text) 32%,transparent);cursor:pointer;transition:background-color .2s,transform .2s var(--rc-ease)}
+.dt:hover{background:var(--rc-fill)}.dt:active{transform:scale(.97)}
+.dt .lb{font-size:.9375rem;font-weight:600;line-height:1.2}.dt .tx{font-size:.8125rem;line-height:1.2;color:var(--rc-text2)}
+.dt[aria-pressed=true]{background:var(--rc-accent);color:var(--rc-on-accent);box-shadow:none}
+.dt[aria-pressed=true] .tx{color:var(--rc-on-accent);font-weight:600}
+:focus-visible.cbtn,.cbtn:focus-visible,.chip:focus-visible,.dt:focus-visible,.seg button:focus-visible{outline:3px solid var(--rc-accent);outline-offset:2px}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+  <h1>Roborock-Karte v0.4.2 · Layout-Test</h1>
+  <p class="lead">Interaktives Mock-up zu Vorlagen, Spaltenanteilen und Kartenbild-Einpassung (AC-243 bis AC-264). Laden Sie Ihr eigenes Kartenbild und prüfen Sie, wie viel Rand bleibt.</p>
+  <p class="privacy"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+  <span><strong>Das Bild bleibt im Browser.</strong> Es wird nur lokal angezeigt, nicht hochgeladen, nicht gespeichert und nicht ins Repo übernommen. Diese Seite lädt keine externen Ressourcen.</span></p>
+</header>
+
+<div class="work">
+<form class="panel" aria-label="Einstellungen für den Layout-Test" onsubmit="return false">
+<section class="grp" aria-labelledby="g1">
+  <h3 id="g1">Karteneinstellungen <span>(im Editor der Karte)</span></h3>
+  <fieldset>
+    <legend>Bereiche</legend>
+    <div class="group" id="secGroup">
+      <label class="row"><input type="checkbox" data-sec="map" checked><span class="t">Karte</span></label>
+      <label class="row"><input type="checkbox" data-sec="job" checked><span class="t">Auftrag<small>Kopf, Fortschritt, Auftragsliste</small></span></label>
+      <label class="row"><input type="checkbox" data-sec="ctrl" checked><span class="t">Bedienung<small>Start/Pause/Stopp, Räume, Einstellungen</small></span></label>
+      <label class="row"><input type="checkbox" data-sec="dock" checked><span class="t">Dock</span></label>
+    </div>
+    <p class="hint" id="lastHint" hidden>Mindestens ein Bereich muss sichtbar bleiben (AC-247).</p>
+    <p class="hint" id="minInfo"></p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Anordnung</legend>
+    <div class="group" role="radiogroup" aria-label="Anordnung">
+      <label class="row"><input type="radio" name="tpl" value="standard" checked><span class="t">Standard<small>wie v0.4.1</small></span></label>
+      <label class="row"><input type="radio" name="tpl" value="stacked"><span class="t">Gestapelt</span></label>
+      <label class="row"><input type="radio" name="tpl" value="left"><span class="t">Karte links</span></label>
+      <label class="row"><input type="radio" name="tpl" value="right"><span class="t">Karte rechts</span></label>
+    </div>
+    <p class="note" id="tplNote" hidden>Bei fester Höhe im Raster erhält das Kartenbild nur die Resthöhe. Für ein großes Kartenbild ‚Karte links‘ oder ‚Karte rechts‘ wählen oder ‚Höhe folgt Breite‘ mit automatischer Höhe nutzen. (AC-284)</p>
+  </fieldset>
+
+  <fieldset id="ratioSet">
+    <legend>Spaltenanteil (Karte : Rest)</legend>
+    <div class="group" role="radiogroup" aria-label="Spaltenanteil">
+      <label class="row"><input type="radio" name="ratio" value="auto"><span class="t">Automatisch<small>Kartenspalte = Seitenverhältnis × Referenzhöhe, begrenzt auf 1/3 bis 2/3 (AC-282)</small></span></label>
+      <label class="row"><input type="radio" name="ratio" value="1fr 1fr" checked><span class="t">1:1</span></label>
+      <label class="row"><input type="radio" name="ratio" value="3fr 2fr"><span class="t">3:2</span></label>
+      <label class="row"><input type="radio" name="ratio" value="2fr 1fr"><span class="t">2:1</span></label>
+    </div>
+    <p class="hint" id="ratioHint"></p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Höhe des Kartenbilds</legend>
+    <label class="row" style="border-radius:12px;background:color-mix(in srgb,var(--primary-text-color) 6%,transparent)"><input type="checkbox" id="follow" role="switch" aria-describedby="followHint"><span class="t">Höhe folgt Breite<small id="followHint">Das Kartenbild wird so hoch, wie sein Seitenverhältnis bei der verfügbaren Breite braucht.</small></span></label>
+    <p class="hint" id="followState" hidden></p>
+    <div class="field" id="mhField" hidden>
+      <label for="mh">Höchsthöhe Kartenbild (px)</label>
+      <input type="number" id="mh" inputmode="numeric" min="120" max="4000" step="1" placeholder="keine Grenze" aria-describedby="mhHint mhErr">
+      <small class="hint" id="mhHint">120 bis 4000, leer = keine Grenze.</small>
+      <p class="msg" id="mhErr" role="alert" hidden></p>
+    </div>
+  </fieldset>
+</section>
+
+<section class="grp sim" aria-labelledby="g2">
+  <h3 id="g2">Von Home Assistant bestimmt <span>(hier nur simuliert)</span></h3>
+  <p class="hint">In Home Assistant stellt man Ansicht, Spalten und Zeilen im Dashboard und im Layout-Dialog der Karte ein, nicht im Editor dieser Karte.</p>
+  <fieldset>
+    <legend>Ansicht</legend>
+    <div class="group" role="radiogroup" aria-label="Ansicht">
+      <label class="row"><input type="radio" name="view" value="sections" checked><span class="t">Sections<small>Raster mit 12 Spalten, Zeilen je 56 px</small></span></label>
+      <label class="row"><input type="radio" name="view" value="masonry"><span class="t">Masonry · Panel<small>keine Rasterhöhe, nur automatische Höhe</small></span></label>
+    </div>
+  </fieldset>
+  <div class="slider">
+    <label for="w"><span id="wLabel">Section-Breite</span> <output id="wOut" for="w"></output></label>
+    <input type="range" id="w" min="320" max="1400" step="10" value="1000">
+    <p class="hint" id="wHint"></p>
+  </div>
+  <div class="field" id="spanSet">
+    <label for="span">Spalten der Karte (von 12)</label>
+    <select id="span" aria-describedby="minWarn">
+      <option value="3">3 von 12</option><option value="6">6 von 12</option><option value="9">9 von 12</option><option value="12" selected>12 von 12</option>
+    </select>
+    <p class="note" id="minWarn" role="status" hidden></p>
+  </div>
+  <div class="field" id="rowsSet">
+    <label for="rows">Zeilen (Rasterhöhe)</label>
+    <select id="rows" aria-describedby="rowsHint"></select>
+    <small class="hint" id="rowsHint">Höhe = Zeilen × 56 + (Zeilen − 1) × 8 px. „Automatisch“: die Karte liefert keine Zeilen, Home Assistant ignoriert die Rasterhöhe, die Karte ist so hoch wie ihr Inhalt.</small>
+  </div>
+  <p class="note" id="autoOnly" hidden>Nur automatische Höhe: Masonry und Panel kennen keine Rasterhöhe, Zeilen werden ignoriert. Die Kartenbreite ergibt sich aus Dashboard und Spaltenzahl.</p>
+  <div class="slider">
+    <label for="vh">Simulierte Fensterhöhe <output id="vhOut" for="vh"></output></label>
+    <input type="range" id="vh" min="500" max="1400" step="10" value="900">
+    <p class="hint">Bestimmt die 60-%-Grenze bei automatischer Höhe.</p>
+  </div>
+  <fieldset>
+    <legend>Darstellung</legend>
+    <div class="group" role="radiogroup" aria-label="Darstellung">
+      <label class="row"><input type="radio" name="theme" value="light" checked><span class="t">Hell</span></label>
+      <label class="row"><input type="radio" name="theme" value="dark"><span class="t">Dunkel</span></label>
+    </div>
+  </fieldset>
+</section>
+
+<section class="grp aid" aria-labelledby="g3">
+  <h3 id="g3">Nur Prüfhilfe <span>(nicht Teil der Karte)</span></h3>
+  <fieldset>
+    <legend>Kartenbild</legend>
+    <div class="group" role="radiogroup" aria-label="Kartenbild wählen" id="srcGroup">
+      <label class="row"><input type="radio" name="src" value="portrait" checked><span class="t">Platzhalter hochkant 1:2</span></label>
+      <label class="row"><input type="radio" name="src" value="landscape"><span class="t">Platzhalter quer 2:1</span></label>
+      <label class="row"><input type="radio" name="src" value="square"><span class="t">Platzhalter quadratisch 1:1</span></label>
+      <label class="row off" id="customRow" aria-disabled="true"><input type="radio" name="src" value="custom" disabled><span class="t">Eigenes Bild<small id="customName">noch keins geladen</small></span></label>
+    </div>
+    <div class="drop" id="drop">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M7 9l5-5 5 5M5 20h14"/></svg>
+      <span>Bild hierher ziehen oder</span>
+      <button type="button" class="btn" id="pickBtn">Eigenes Kartenbild laden</button>
+      <input class="sr" type="file" id="file" accept="image/*" aria-label="Eigenes Kartenbild laden" tabindex="-1">
+      <small class="hint">Bleibt im Browser, wird nicht gespeichert.</small>
+    </div>
+    <p class="msg" id="err" role="alert" hidden></p>
+  </fieldset>
+  <label class="row" style="border-radius:12px;background:color-mix(in srgb,var(--primary-text-color) 6%,transparent)"><input type="checkbox" id="outline"><span class="t">Bereichsrahmen anzeigen</span></label>
+  <p class="hint">Die Abdeckungs-Kennzahl steht rechts über der Vorschau.</p>
+</section>
+</form>
+
+<main class="stage">
+  <section class="stats" aria-label="Kennzahlen zur Bildeinpassung (nur Prüfhilfe)">
+    <p class="statcap">Nur Prüfhilfe · Abdeckung und Messwerte</p>
+    <div class="cov" id="cov" data-level="none">
+      <span class="pct" id="pct">–</span>
+      <span class="lbl"><span id="covLbl">Kein Bild</span><small>Abdeckung der Bildfläche durch das Bild, <span id="covTarget">Ziel ≥ 90 %</span></small></span>
+    </div>
+    <dl class="kv">
+      <dt>Layout</dt><dd id="kLayout">–</dd>
+      <dt>Bildfläche</dt><dd id="kArea">–</dd>
+      <dt>Bild</dt><dd id="kImg">–</dd>
+      <dt>Höhe</dt><dd id="kH">–</dd>
+      <dt>Spalten</dt><dd id="kCols">–</dd>
+    </dl>
+  </section>
+  <div class="scroller" id="scroller" tabindex="0" role="group" aria-label="Kartenvorschau, bei großer Breite horizontal scrollbar">
+    <article class="card" id="card" aria-label="Roborock-Karte (Attrappe)"><div class="inner" id="inner"></div></article>
+    <p class="scrollnote" id="scrollNote" hidden>Inhalte brauchen mehr als die feste Höhe: Bildlauf innerhalb der Karte (Ausgang offen, siehe Spec).</p>
+  </div>
+</main>
+</div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+
+  var state = { src: "portrait", vis: { map: true, job: true, ctrl: true, dock: true }, tpl: "standard",
+    cols: "1fr 1fr", w: 1000, sw: 1000, view: "sections", span: 12, rows: 0, fixed: false, h: 600, vh: 900, follow: false, maxH: null,
+    autoCols: false, mapFirst: true, clamped: false, refH: 0, mapPx: 0 };
+  var urls = { portrait: null, landscape: null, square: null, custom: null };
+  var names = { map: "Karte", job: "Auftrag", ctrl: "Bedienung", dock: "Dock" };
+  var ORDER = ["map", "job", "ctrl", "dock"];
+
+  /* ---- Platzhalter-Grundrisse: abstrakt, keine echten Daten ---- */
+  var PAL = ["#cfe3f7", "#f7e3c6", "#d8efd2", "#eadbf5", "#f5d6d6"];
+  function plan(w, h) {
+    var rooms = [], n = 0;
+    function split(x, y, ww, hh, d) {
+      if (d === 0 || ww < 120 || hh < 120) { rooms.push([x, y, ww, hh, PAL[n++ % PAL.length]]); return; }
+      var f = [0.45, 0.58, 0.4, 0.52][n % 4] + (d % 2) * 0.05;
+      if (ww >= hh) { split(x, y, ww * f, hh, d - 1); split(x + ww * f, y, ww * (1 - f), hh, d - 1); }
+      else { split(x, y, ww, hh * f, d - 1); split(x, y + hh * f, ww, hh * (1 - f), d - 1); }
+    }
+    var m = 20;
+    split(m, m, w - 2 * m, h - 2 * m, 3);
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' +
+      '<rect width="' + w + '" height="' + h + '" fill="#fbfbfd"/>';
+    rooms.forEach(function (r) {
+      s += '<rect x="' + r[0].toFixed(1) + '" y="' + r[1].toFixed(1) + '" width="' + r[2].toFixed(1) + '" height="' + r[3].toFixed(1) +
+        '" fill="' + r[4] + '" stroke="#4a4a52" stroke-width="6"/>';
+    });
+    var a = rooms[0], b = rooms[rooms.length - 1];
+    s += '<path d="M' + (a[0] + a[2] / 2) + ' ' + (a[1] + a[3] / 2) + ' L' + (b[0] + b[2] / 2) + ' ' + (a[1] + a[3] / 2) +
+      ' L' + (b[0] + b[2] / 2) + ' ' + (b[1] + b[3] / 2) + '" fill="none" stroke="#0a64c8" stroke-width="5" stroke-dasharray="14 10" stroke-linecap="round"/>';
+    s += '<circle cx="' + (a[0] + 40) + '" cy="' + (a[1] + 40) + '" r="16" fill="#2e7d32"/></svg>';
+    return s;
+  }
+  var DIMS = { portrait: [500, 1000], landscape: [1000, 500], square: [800, 800] };
+  Object.keys(DIMS).forEach(function (k) {
+    urls[k] = URL.createObjectURL(new Blob([plan(DIMS[k][0], DIMS[k][1])], { type: "image/svg+xml" }));
+  });
+
+  /* ---- Attrappen der Bereiche ---- */
+  var I = {
+    robot: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>',
+    bat: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="16" height="9" rx="2"/><path d="M21 11v3"/></svg>',
+    play: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>',
+    pause: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>',
+    stop: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+    dock: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14M7 20V9l5-4 5 4v11"/></svg>'
+  };
+  var HTML = {
+    job: '<div class="head">' + '<span class="avatar">' + I.robot + '</span><div><div class="nm">Roborock S8</div><div class="st">Reinigt · Flur</div></div>' +
+      '<span class="bat" aria-label="Akku 78 Prozent">' + I.bat + '78 %</span></div>' +
+      '<div class="bar" role="progressbar" aria-label="Fortschritt" aria-valuenow="42" aria-valuemin="0" aria-valuemax="100"><i></i></div>' +
+      '<div class="prog"><span>42 %</span><span>noch ca. 18 min</span></div>' +
+      '<ul class="list"><li>Küche<span class="s">Fertig</span></li><li>Flur<span class="s">Läuft</span></li><li>Wohnzimmer<span class="s">Wartet</span></li></ul>',
+    ctrl: '<div class="ctl"><button type="button" class="cbtn pri" data-act="run">' + I.play + '<span>Start</span></button>' +
+      '<button type="button" class="cbtn">' + I.pause + '<span>Pause</span></button><button type="button" class="cbtn">' + I.stop + '<span>Stopp</span></button></div>' +
+      '<ul class="chips" aria-label="Räume"><li><button type="button" class="chip" aria-pressed="true">Küche</button></li><li><button type="button" class="chip" aria-pressed="false">Flur</button></li>' +
+      '<li><button type="button" class="chip" aria-pressed="true">Wohnzimmer</button></li><li><button type="button" class="chip" aria-pressed="false">Bad</button></li></ul>' +
+      '<div class="setrow"><span id="s1">Saugstärke</span><div class="seg" role="radiogroup" aria-labelledby="s1"><button type="button" role="radio" aria-checked="false">Leise</button>' +
+      '<button type="button" role="radio" aria-checked="true">Standard</button><button type="button" role="radio" aria-checked="false">Max</button></div></div>' +
+      '<div class="setrow"><span id="s2">Wischen</span><div class="seg" role="radiogroup" aria-labelledby="s2"><button type="button" role="radio" aria-checked="false">Aus</button>' +
+      '<button type="button" role="radio" aria-checked="true">Mittel</button><button type="button" role="radio" aria-checked="false">Hoch</button></div></div>',
+    dock: '<ul class="dk">' + ["Entleeren|Beutel 80 %", "Wischer waschen|Bereit", "Trocknen|Aus", "Frischwasser|Voll"].map(function (t) {
+      var p = t.split("|"); return '<li><button type="button" class="dt" aria-pressed="false">' + I.dock + '<span class="lb">' + p[0] + '</span><span class="tx">' + p[1] + '</span></button></li>';
+    }).join("") + '</ul>'
+  };
+
+  function secEl(k) {
+    var s = document.createElement("section");
+    s.className = "sec " + k; s.dataset.name = names[k];
+    var id = "h-" + k;
+    s.setAttribute("aria-labelledby", id);
+    var h = document.createElement("h4"); h.id = id; h.textContent = names[k];
+    if (k === "map" || k === "job") h.className = "hid";
+    s.appendChild(h);
+    if (k === "map") {
+      var v = document.createElement("div"); v.className = "mapview"; v.id = "mapview";
+      var img = document.createElement("img"); img.id = "img"; img.alt = "Kartenbild"; img.decoding = "async";
+      img.addEventListener("load", function () { applyHeight(); updateStats(); });
+      img.addEventListener("error", function () { showErr("Das Bild konnte nicht dargestellt werden. Bitte ein anderes Format wählen."); });
+      v.appendChild(img); s.appendChild(v);
+    } else {
+      var d = document.createElement("div"); d.style.display = "contents"; d.innerHTML = HTML[k]; s.appendChild(d);
+      if (k === "job") { s.style.gap = "10px"; }
+    }
+    return s;
+  }
+  function wrap(cls, kids) { var d = document.createElement("div"); d.className = cls; kids.forEach(function (c) { d.appendChild(c); }); return d; }
+
+  /* ---- Layout + Messung ---- */
+  var card = $("#card"), inner = $("#inner");
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  function render() {
+    var vis = ORDER.filter(function (k) { return state.vis[k]; });
+    var wide = state.w >= 800;
+    var two = wide && (state.tpl === "left" || state.tpl === "right") && state.vis.map && vis.length > 1;
+    var el = {}; vis.forEach(function (k) { el[k] = secEl(k); });
+    var rest = vis.filter(function (k) { return k !== "map"; }).map(function (k) { return el[k]; });
+    var kids, layout;
+    if (two) {
+      var mc = wrap("col mapcol", [el.map]), rc = wrap("col", rest);
+      var cols = wrap("cols", state.tpl === "left" ? [mc, rc] : [rc, mc]);
+      var f = (state.cols === "auto" ? "1fr 1fr" : state.cols).split(" "), mapF = f[0], restF = f[1];
+      state.mapFirst = state.tpl === "left";
+      cols.style.gridTemplateColumns = state.tpl === "left" ? "minmax(0," + mapF + ") minmax(0," + restF + ")" : "minmax(0," + restF + ") minmax(0," + mapF + ")";
+      kids = [cols]; layout = "zweispaltig, Karte " + (state.tpl === "left" ? "links" : "rechts");
+    } else if (state.tpl === "standard" && wide) {
+      kids = [];
+      if (el.map) kids.push(el.map);
+      var mid = ["job", "ctrl"].filter(function (k) { return el[k]; }).map(function (k) { return el[k]; });
+      if (mid.length === 2) kids.push(wrap("row2", mid)); else mid.forEach(function (m) { kids.push(m); });
+      if (el.dock) kids.push(el.dock);
+      layout = "Standard, ab 800 px";
+    } else {
+      kids = vis.map(function (k) { return el[k]; });
+      layout = (state.tpl === "left" || state.tpl === "right") && wide ? "einspaltig (AC-256)" : wide ? "einspaltig, gestapelt" : "einspaltig (< 800 px)";
+    }
+    state.autoCols = two && state.cols === "auto";
+    inner.replaceChildren.apply(inner, kids);
+    card.style.width = state.w + "px";
+    card.dataset.w = state.w < 420 ? "narrow" : "normal";
+    card.classList.toggle("fixed", state.fixed);
+    card.classList.toggle("outline", $("#outline").checked);
+    card.style.height = state.fixed ? state.h + "px" : "";
+    var img = $("#img");
+    if (img) { var want = urls[state.src]; if (img.getAttribute("src") !== want) { img.src = want; } }
+    state.layout = layout;
+    applyHeight();
+    updateStats();
+  }
+
+  function imgRatio() { var i = $("#img"); return i && i.naturalWidth ? i.naturalWidth / i.naturalHeight : 0; }
+
+  function applyHeight() {
+    var v = $("#mapview"); if (!v) return;
+    state.clamped = false; state.capped = false; state.mapPx = 0;
+    var known = imgRatio(), r = known || 1;
+    var cols = inner.querySelector(".cols");
+    if (state.autoCols && cols) {
+      /* AC-282, vereinfacht: Referenzhöhe wird einmal bei 1:1-Spalten gemessen (Nachbarspalte bzw. feste
+         Rasterhöhe), danach nur die Spaltenbreite gesetzt; keine Iteration, kein Stabilitätsfilter (AC-283). */
+      var gap = 12, total = cols.clientWidth - gap;
+      cols.style.gridTemplateColumns = "minmax(0,1fr) minmax(0,1fr)";
+      v.style.height = ""; v.style.flex = "";
+      var rc = cols.querySelector(".col:not(.mapcol)");
+      var refH = Math.max(120, state.fixed ? cols.clientHeight : rc.offsetHeight);
+      var want = r * refH, mw = clamp(want, total / 3, total * 2 / 3);
+      state.clamped = Math.abs(mw - want) > 0.5; state.refH = refH; state.mapPx = mw;
+      cols.style.gridTemplateColumns = state.mapFirst ? "minmax(0," + mw + "px) minmax(0," + (total - mw) + "px)" : "minmax(0," + (total - mw) + "px) minmax(0," + mw + "px)";
+      if (!state.fixed) { v.style.flex = "none"; v.style.height = Math.round(refH) + "px"; }
+      return;
+    }
+    if (state.fixed) { v.style.height = ""; v.style.flex = ""; return; }
+    var w = v.clientWidth, h;
+    if (state.follow && known) {
+      /* AC-278/AC-279: volle Spaltenbreite, Verhältnis des Ausschnitts, keine 360-px-/60-%-Grenze, keine 1/2…2/1-Klammer */
+      h = w / r;
+      if (state.maxH && h > state.maxH) { h = state.maxH; state.capped = true; }
+    } else {
+      var cap = (state.tpl === "standard" && state.w >= 800) ? 360 : 0.6 * state.vh;
+      h = Math.min(w / clamp(r, 0.5, 2), cap);
+    }
+    v.style.flex = "none"; v.style.height = Math.round(h) + "px";
+  }
+
+  function updateStats() {
+    var v = $("#mapview"), r = imgRatio();
+    $("#kLayout").textContent = state.layout || "–";
+    $("#kH").textContent = state.fixed ? "fest " + state.rows + " Zeilen = " + state.h + " px" + (state.follow ? " (Vorrang vor „Höhe folgt Breite“)" : "")
+      : state.autoCols ? "automatisch, Referenzhöhe " + Math.round(state.refH) + " px (Nachbarspalte)"
+      : state.follow && r ? "folgt Breite" + (state.capped ? ", Höchsthöhe " + state.maxH + " px greift" : state.maxH ? " (Höchsthöhe " + state.maxH + " px)" : " (keine Grenze)") : "automatisch";
+    $("#kCols").textContent = state.autoCols ? "Automatisch: " + Math.round(100 * state.mapPx / (inner.querySelector(".cols").clientWidth - 12)) + " % Karte" + (state.clamped ? " (Grenze 1/3 bzw. 2/3 erreicht)" : "") : (inner.querySelector(".cols") ? "fest " + state.cols.replace(/fr/g, "").replace(" ", ":") : "einspaltig");
+    $("#scrollNote").hidden = !(state.fixed && card.scrollHeight > card.clientHeight + 1);
+    var cov = $("#cov");
+    if (!v || !r) {
+      $("#pct").textContent = "–"; $("#covLbl").textContent = v ? "Bild lädt" : "Bereich „Karte“ ist ausgeblendet";
+      cov.dataset.level = "none"; $("#kArea").textContent = "–"; $("#kImg").textContent = r ? r.toFixed(2) + " : 1" : "–"; return;
+    }
+    var bw = v.clientWidth, bh = v.clientHeight;
+    var ar = bw / bh, c = Math.round(100 * Math.min(r / ar, ar / r));
+    /* Ziele laut Spec: 90 % (AC-261 bis AC-263), 95 % Automatisch innerhalb der Grenzen (AC-283), 99 % Höhe folgt Breite (AC-281) */
+    var target = 90, tNote = "Ziel ≥ 90 %";
+    if (state.autoCols) {
+      if (state.clamped) tNote = "Ziel 95 % entfällt: Grenze 1/3 bzw. 2/3 erreicht (AC-283)";
+      else { target = 95; tNote = "Ziel ≥ 95 % (Automatisch, AC-283)"; }
+    } else if (state.follow && !state.fixed) {
+      if (state.capped) tNote = "Ziel 99 % entfällt: Höchsthöhe greift (AC-279)";
+      else { target = 99; tNote = "Ziel ≥ 99 % (Höhe folgt Breite, AC-281)"; }
+    } else if (state.fixed) tNote = "Ziel ≥ 90 % (feste Rasterhöhe, AC-263)";
+    $("#covTarget").textContent = tNote;
+    var lvl = c >= target ? "ok" : c >= target - 15 ? "warn" : "bad";
+    $("#pct").textContent = c + " %";
+    $("#covLbl").textContent = lvl === "ok" ? "Gut ausgefüllt" : lvl === "warn" ? "Ränder sichtbar" : "Viel Rand";
+    cov.dataset.level = lvl;
+    $("#kArea").textContent = Math.round(bw) + " × " + Math.round(bh) + " px" + (bh <= 120 ? " (Minimum)" : "");
+    $("#kImg").textContent = r.toFixed(2) + " : 1" + (state.fixed ? "" : (state.autoCols || state.follow && !state.capped ? "" : (r < 0.5 || r > 2 ? " (auf 1/2…2/1 begrenzt)" : "")));
+  }
+
+  /* ---- Bedienelemente ---- */
+  function showErr(t) { var e = $("#err"); e.textContent = t; e.hidden = !t; }
+
+  $$("input[name=src]").forEach(function (i) { i.addEventListener("change", function () { state.src = i.value; showErr(""); render(); }); });
+  $$("#secGroup input").forEach(function (i) {
+    i.addEventListener("change", function () {
+      state.vis[i.dataset.sec] = i.checked;
+      var on = ORDER.filter(function (k) { return state.vis[k]; });
+      $$("#secGroup input").forEach(function (j) {
+        var last = on.length === 1 && j.checked;
+        j.disabled = last; j.closest(".row").classList.toggle("off", last);
+        if (last) j.closest(".row").setAttribute("aria-disabled", "true"); else j.closest(".row").removeAttribute("aria-disabled");
+      });
+      $("#lastHint").hidden = on.length !== 1;
+      syncRatio();
+      render();
+    });
+  });
+  $("#outline").addEventListener("change", render);
+  $$("input[name=tpl]").forEach(function (i) { i.addEventListener("change", function () { state.tpl = i.value; syncRatio(); render(); }); });
+  $("#follow").addEventListener("change", function () { state.follow = this.checked; $("#mhField").hidden = !this.checked; syncRatio(); render(); });
+  $("#mh").addEventListener("input", function () {
+    var t = this.value.trim(), e = $("#mhErr"), n = Number(t);
+    if (t === "") { state.maxH = null; e.hidden = true; this.removeAttribute("aria-invalid"); }
+    else if (!/^\d+$/.test(t) || n < 120 || n > 4000) { state.maxH = null; e.textContent = "Ungültig: ganze Zahl von 120 bis 4000 erforderlich. Die Karte übernimmt den Wert nicht."; e.hidden = false; this.setAttribute("aria-invalid", "true"); }
+    else { state.maxH = n; e.hidden = true; this.removeAttribute("aria-invalid"); }
+    render();
+  });
+  $$("input[name=ratio]").forEach(function (i) { i.addEventListener("change", function () { state.cols = i.value; syncRatio(); render(); }); });
+  $$("input[name=view]").forEach(function (i) { i.addEventListener("change", function () { state.view = i.value; syncRatio(); render(); }); });
+  $("#span").addEventListener("change", function () { state.span = +this.value; syncRatio(); render(); });
+  var rowsSel = $("#rows");
+  for (var rn = 0; rn <= 24; rn++) {
+    if (rn === 1) continue;
+    var op = document.createElement("option"); op.value = rn;
+    op.textContent = rn === 0 ? "Automatisch (keine Zeilen)" : rn + " Zeilen · " + (rn * 56 + (rn - 1) * 8) + " px";
+    rowsSel.appendChild(op);
+  }
+  rowsSel.addEventListener("change", function () { state.rows = +this.value; syncRatio(); render(); });
+  $$("input[name=theme]").forEach(function (i) { i.addEventListener("change", function () { document.documentElement.dataset.theme = i.value; }); });
+
+  function bindRange(id, key, out, fmt) {
+    var s = $("#" + id), o = $("#" + out);
+    function go() { state[key] = +s.value; o.textContent = fmt(+s.value); }
+    s.addEventListener("input", function () { go(); if (id === "w") syncRatio(); render(); });
+    go();
+  }
+  bindRange("w", "sw", "wOut", function (v) { return v + " px"; });
+  bindRange("vh", "vh", "vhOut", function (v) { return v + " px"; });
+
+  function syncRatio() {
+    var sec = state.view === "sections";
+    /* Kartenbreite: Sections = Section-Breite × Spalten/12; Masonry/Panel = Breite aus dem Dashboard */
+    state.w = sec ? Math.round(state.sw * state.span / 12) : state.sw;
+    state.fixed = sec && state.rows > 0;
+    state.h = state.rows > 0 ? state.rows * 56 + (state.rows - 1) * 8 : 0;
+    $("#spanSet").hidden = !sec; $("#rowsSet").hidden = !sec; $("#autoOnly").hidden = sec;
+    $("#wLabel").textContent = sec ? "Section-Breite" : "Kartenbreite (Dashboard)";
+    $("#wOut").textContent = sec ? state.sw + " px → Karte " + state.w + " px" : state.w + " px";
+    /* getGridOptions: min_columns laut AC-272 */
+    var minC = (state.vis.map || state.vis.ctrl) ? 6 : 3;
+    $("#minInfo").innerHTML = "<strong>Mindestbreite</strong> (getGridOptions): <strong>min_columns = " + minC + "</strong> von 12 Spalten, " +
+      (minC === 6 ? "weil „Karte“ oder „Bedienung“ sichtbar ist" : "weil weder „Karte“ noch „Bedienung“ sichtbar ist") + ". Standard: 12 Spalten, Höhe automatisch (AC-272).";
+    var mw = $("#minWarn"), low = sec && state.span < minC;
+    mw.hidden = !low;
+    if (low) mw.textContent = "Achtung: " + state.span + " Spalten liegen unter min_columns = " + minC + ". Home Assistant lässt diese Breite im Layout-Dialog nicht zu; die Vorschau zeigt sie nur zur Prüfung.";
+    $("#tplNote").hidden = !(state.tpl === "standard" || state.tpl === "stacked");
+    var fs = $("#followState"), two2 = state.tpl === "left" || state.tpl === "right";
+    fs.hidden = !(state.follow && ((state.cols === "auto" && two2 && state.w >= 800) || state.fixed));
+    fs.textContent = state.fixed ? "Feste Rasterhöhe hat Vorrang vor „Höhe folgt Breite“ (AC-260)." : "Bei Spaltenanteil „Automatisch“ wirkt „Höhe folgt Breite“ nicht (AC-282).";
+    var two = state.tpl === "left" || state.tpl === "right";
+    var wide = state.w >= 800;
+    $$("input[name=ratio]").forEach(function (i) { i.disabled = !(two && wide); i.closest(".row").classList.toggle("off", !(two && wide)); });
+    $("#ratioHint").textContent = !two ? "Wirkt nur bei „Karte links“ und „Karte rechts“." : !wide ? "Wirkt erst ab 800 px Breite." : "";
+    $("#wHint").textContent = wide ? "Ab 800 px: Vorlage wirkt." : "Unter 800 px: einspaltig, alle Vorlagen gleich (AC-251).";
+  }
+
+  /* ---- Eigenes Bild: nur lokal per Object-URL ---- */
+  function loadFile(f) {
+    showErr("");
+    if (!f) return;
+    if (!/^image\//.test(f.type)) { showErr("„" + f.name + "“ ist keine Bilddatei."); return; }
+    if (urls.custom) URL.revokeObjectURL(urls.custom);
+    urls.custom = URL.createObjectURL(f);
+    var r = $("input[name=src][value=custom]"); r.disabled = false; r.checked = true;
+    $("#customRow").classList.remove("off"); $("#customRow").removeAttribute("aria-disabled");
+    $("#customName").textContent = f.name;
+    state.src = "custom";
+    render();
+  }
+  $("#pickBtn").addEventListener("click", function () { $("#file").click(); });
+  $("#file").addEventListener("change", function (e) { loadFile(e.target.files && e.target.files[0]); e.target.value = ""; });
+  var drop = $("#drop");
+  ["dragenter", "dragover"].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
+  ["dragleave", "drop"].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
+  drop.addEventListener("drop", function (e) { loadFile(e.dataTransfer && e.dataTransfer.files[0]); });
+  /* Verhindert, dass der Browser ein daneben fallengelassenes Bild als Seite öffnet */
+  window.addEventListener("dragover", function (e) { e.preventDefault(); });
+  window.addEventListener("drop", function (e) { e.preventDefault(); });
+
+  /* ---- Attrappen-Interaktion (delegiert) ---- */
+  inner.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    if (b.classList.contains("chip") || b.classList.contains("dt")) b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    else if (b.getAttribute("role") === "radio") {
+      Array.prototype.forEach.call(b.parentNode.children, function (c) { c.setAttribute("aria-checked", c === b ? "true" : "false"); });
+    }
+  });
+
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { updateStats(); }).observe(card);
+  }
+  window.addEventListener("resize", function () { applyHeight(); updateStats(); });
+  window.addEventListener("pagehide", function () { Object.keys(urls).forEach(function (k) { if (urls[k]) URL.revokeObjectURL(urls[k]); }); });
+
+  syncRatio();
+  render();
+})();
+</script>
+</body>
+</html>
