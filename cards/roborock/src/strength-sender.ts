@@ -1,4 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
+import { PSEUDO_STRENGTH_OPTIONS } from "./core/strengths";
 
 /** Pause after the last choice before the value is sent (AC-211). */
 export const STRENGTH_SEND_DELAY_MS = 1000;
@@ -8,7 +9,7 @@ export interface StrengthSyncInput {
   device: string | null;
   /** False for unavailable or unknown entities. */
   available: boolean;
-  /** Options without off, smart_mode and custom. */
+  /** Real options; off, smart_mode and custom are dropped by the sender as well. */
   options: readonly string[];
   /** True in custom and smart_mode (AC-219). */
   locked: boolean;
@@ -62,7 +63,7 @@ export class StrengthSender implements ReactiveController {
   sync(input: StrengthSyncInput): void {
     this.device = input.device;
     this.available = input.available;
-    this.options = input.options;
+    this.options = input.options.filter((option) => !PSEUDO_STRENGTH_OPTIONS.includes(option));
     this.locked = input.locked;
     if (this.locked) {
       this.failed = false;
@@ -92,6 +93,15 @@ export class StrengthSender implements ReactiveController {
   discard(): void {
     this.stopTimer();
     this.pending = null;
+  }
+
+  /** Forgets everything of the former entity: running call, pending value, error, timer. */
+  reset(): void {
+    this.callId++;
+    this.inFlight = null;
+    this.failed = false;
+    this.discard();
+    this.host.requestUpdate();
   }
 
   clearError(): void {

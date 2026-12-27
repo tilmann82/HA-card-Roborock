@@ -4,6 +4,7 @@ import { live } from "lit/directives/live.js";
 import type { ModePicker } from "../core/default-mode";
 import type { RepeatCount } from "../core/room-selection";
 import { buildSettingsSummary } from "../core/settings-summary";
+import type { StrengthChoice } from "../core/strengths";
 import { fill, type Translate } from "../i18n";
 import type { SettingsDisclosureView } from "../settings-disclosure";
 import { alertIcon, chevronDownIcon } from "./icons";
@@ -18,6 +19,17 @@ export interface ModePickerView {
   changeFailed: boolean;
 }
 
+/** One strength choice (AC-194, AC-199, AC-212, AC-219). */
+export interface StrengthView {
+  choice: StrengthChoice;
+  /** Not adjustable in custom and smart_mode (AC-219). */
+  lockedByMode: boolean;
+  /** The vacuum is unavailable or unknown (AC-199). */
+  unavailable: boolean;
+  /** The last call failed (AC-212). */
+  failed: boolean;
+}
+
 export interface SettingsViewState {
   /** Unique per card instance; links the toggle to its panel and the group to its note. */
   idBase: string;
@@ -29,6 +41,8 @@ export interface SettingsViewState {
   /** A start waits for the robot: the repeats are locked (AC-189). */
   locked: boolean;
   mode: ModePickerView;
+  /** The fan speed choice; null when it does not exist (AC-194, AC-206). */
+  fan?: StrengthView | null;
   /** The settings area (AC-128, AC-130): toggle state and whether the panel is taken out of the page. */
   settings: SettingsDisclosureView;
 }
@@ -36,15 +50,50 @@ export interface SettingsViewState {
 export interface SettingsViewHandlers {
   onRepeat: (repeat: RepeatCount) => void;
   onModeChange: (option: string) => void;
+  onFanSpeed: (value: string) => void;
   onSettingsToggle: () => void;
 }
 
 const REPEATS: readonly RepeatCount[] = [1, 2, 3];
 
-/** The area exists with a usable mode picker or a shown room list; otherwise there is nothing to set (AC-217). */
-export function hasSettings(state: Pick<SettingsViewState, "roomsShown" | "mode">): boolean {
+/** The area exists with a usable mode picker, a shown room list or a fan speed choice; otherwise there is nothing to set (AC-217). */
+export function hasSettings(
+  state: Pick<SettingsViewState, "roomsShown" | "mode" | "fan">,
+): boolean {
   const { kind } = state.mode.picker;
-  return state.roomsShown || kind === "ready" || kind === "empty";
+  return state.roomsShown || kind === "ready" || kind === "empty" || !!state.fan;
+}
+
+/** Suction power: caption, segments, value outside the options, hint and the persistent error region. */
+function fanSpeed(state: SettingsViewState, t: Translate, onChange: (value: string) => void) {
+  const { fan } = state;
+  if (!fan) return nothing;
+  const { choice } = fan;
+  const hintKey = fan.lockedByMode
+    ? "strength_locked_mode"
+    : fan.unavailable
+      ? "strength_unavailable"
+      : null;
+  const hintId = `${state.idBase}-fan-hint`;
+  const errorId = `${state.idBase}-fan-error`;
+  const described = [...(hintKey === null ? [] : [hintId]), ...(fan.failed ? [errorId] : [])];
+  const describedBy = described.length === 0 ? undefined : described.join(" ");
+  return html`<div class="settings-fan">
+    ${segmentedChoice<string>({
+      id: `${state.idBase}-fan`,
+      label: t("strength_fan_title"),
+      options: choice.options,
+      value: choice.selected,
+      disabled: fan.lockedByMode || fan.unavailable,
+      describedBy,
+      valueText: choice.selected === null ? (choice.outside ?? "–") : undefined,
+      onChange,
+    })}
+    ${hintKey === null ? nothing : html`<p class="strength-hint" id=${hintId}>${t(hintKey)}</p>`}
+    <div class="strength-error" id=${errorId} aria-live="polite">${
+      fan.failed ? html`${alertIcon()}<span>${t("strength_fan_error")}</span>` : nothing
+    }</div>
+  </div>`;
 }
 
 const repeats = (state: SettingsViewState, t: Translate, onRepeat: (r: RepeatCount) => void) => {
@@ -148,6 +197,7 @@ export function renderSettings(
     <div class="rooms-settings-panel" id=${panelId} ?hidden=${hidden} ?inert=${!open}>
       <div class="rooms-settings-body">
         ${modePicker(state, t, handlers.onModeChange)}
+        ${fanSpeed(state, t, handlers.onFanSpeed)}
         ${state.roomsShown ? repeats(state, t, handlers.onRepeat) : nothing}
       </div>
     </div>

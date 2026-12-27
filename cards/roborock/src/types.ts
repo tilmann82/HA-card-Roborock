@@ -43,6 +43,8 @@ export interface Hass {
   entities?: Record<string, HassEntityRegistryEntry>;
   devices?: Record<string, HassDeviceRegistryEntry>;
   language?: string;
+  /** False while the HA frontend has no connection to the server; absent means unknown (X-4). */
+  connected?: boolean;
   /** User profile locale of the HA frontend (language, 12/24 h, time zone choice). */
   locale?: HassLocale;
   /** HA core configuration; only the server time zone is used. */

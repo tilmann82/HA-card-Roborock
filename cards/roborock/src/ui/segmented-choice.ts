@@ -1,4 +1,4 @@
-import { html, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 
 export interface SegmentOption<T extends string | number> {
@@ -19,6 +19,8 @@ export interface SegmentedChoiceProps<T extends string | number> {
   disabled?: boolean;
   /** Id of an element that describes the group (e.g. a note, AC-193). */
   describedBy?: string;
+  /** Text next to the caption (e.g. the label of a value without segment); absent renders nothing. */
+  valueText?: string;
   onChange: (value: T) => void;
 }
 
@@ -44,7 +46,7 @@ function targetIndex(key: string, current: number, count: number): number {
 export function segmentedChoice<T extends string | number>(
   props: SegmentedChoiceProps<T>,
 ): TemplateResult {
-  const { id, label, options, value, disabled = false, describedBy, onChange } = props;
+  const { id, label, options, value, disabled = false, describedBy, valueText, onChange } = props;
   const labelId = `${id}-label`;
   const chosen = options.findIndex((option) => option.value === value);
   const tabStop = Math.max(chosen, 0);
@@ -62,6 +64,7 @@ export function segmentedChoice<T extends string | number>(
 
   return html`<div class="segmented-field">
     <span class="segmented-label" id=${labelId}>${label}</span>
+    ${valueText === undefined ? nothing : html`<span class="segmented-value">${valueText}</span>`}
     <div
       class="segmented"
       role="radiogroup"

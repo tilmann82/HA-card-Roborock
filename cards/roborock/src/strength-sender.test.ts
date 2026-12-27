@@ -515,3 +515,65 @@ describe("in-flight call and errors (AC-212)", () => {
     expect(sender.shown).toBe("max");
   });
 });
+
+describe("reset: entity change (review 16e, AC-215, AC-212)", () => {
+  /** A sender with a call in flight that the test can fail later. */
+  async function inFlightSender() {
+    const { sender, send } = setup();
+    let rejectCall: (error: Error) => void = () => {};
+    send.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectCall = reject;
+        }),
+    );
+    sender.choose("turbo");
+    await vi.advanceTimersByTimeAsync(STRENGTH_SEND_DELAY_MS);
+    return { sender, send, rejectCall: (error: Error) => rejectCall(error) };
+  }
+
+  it("AC-215: shows the device value of the new entity instead of the running call's value", async () => {
+    const { sender } = await inFlightSender();
+    sender.reset();
+    sender.sync(ready({ device: "max" }));
+    expect(sender.shown).toBe("max");
+  });
+
+  it("AC-212: shows no error when the call of the former entity fails after the reset", async () => {
+    const { sender, rejectCall } = await inFlightSender();
+    sender.reset();
+    sender.sync(ready({ device: "max" }));
+    rejectCall(new Error("late"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sender.error).toBe(false);
+  });
+
+  it("AC-215: drops a pending value and its timer on reset", async () => {
+    const { sender, send } = setup();
+    sender.choose("turbo");
+    sender.reset();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("AC-212: clears an existing error on reset", async () => {
+    const { sender, send } = setup();
+    send.mockRejectedValueOnce(new Error("denied"));
+    sender.choose("turbo");
+    await vi.advanceTimersByTimeAsync(STRENGTH_SEND_DELAY_MS);
+    sender.reset();
+    expect(sender.error).toBe(false);
+  });
+});
+
+describe("only filtered options are sent (review 16e, AC-220)", () => {
+  it.each(["off", "smart_mode", "custom"])(
+    "AC-220: never sends %s even when the synced options contain it",
+    async (pseudo) => {
+      const { sender, send } = setup({ options: [...OPTIONS, pseudo] });
+      sender.choose(pseudo);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+});

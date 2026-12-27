@@ -33,6 +33,12 @@ export async function callHelperOption(
   await hass.callService("input_select", "select_option", { entity_id: entityId, option });
 }
 
+/** Sets the fan speed of the vacuum; rejects when the call fails. */
+export async function callFanSpeed(hass: Hass, entityId: string, fanSpeed: string): Promise<void> {
+  if (!hass.callService) throw new Error("hass.callService is not available");
+  await hass.callService("vacuum", "set_fan_speed", { entity_id: entityId, fan_speed: fanSpeed });
+}
+
 /** Writes the text of an input_text helper; rejects when the call fails. */
 export async function callJobValue(hass: Hass, entityId: string, value: string): Promise<void> {
   if (!hass.callService) throw new Error("hass.callService is not available");

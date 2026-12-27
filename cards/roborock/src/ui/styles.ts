@@ -797,14 +797,56 @@ export const statusViewStyles = css`
   /* Segment choice (increment 16c, AC-203): caption above a group whose segments wrap into further rows. */
   .segmented-field {
     display: grid;
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
     min-inline-size: 0;
+  }
+
+  .segmented-field > [role="radiogroup"] {
+    grid-column: 1 / -1;
   }
 
   .segmented-label {
     color: var(--primary-text-color, #1c1c1e);
     font-size: 15px;
     font-weight: 500;
+  }
+
+  /* Caption (left) and a value without segment (right) share the first row and wrap instead of overlapping; the group follows below. */
+  .segmented-value {
+    justify-self: end;
+    text-align: end;
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 70%, var(--primary-text-color, #1c1c1e));
+  }
+
+  /* Hint and error of a strength choice (AC-199, AC-212, AC-219). */
+  .strength-hint {
+    margin: 4px 0 0;
+    font-size: 13px;
+    line-height: 1.35;
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
+  }
+
+  .strength-error:not(:empty) {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    box-sizing: border-box;
+    margin: 4px 0 0;
+    padding: 12px;
+    border-radius: 12px;
+    font-size: 15px;
+    background: color-mix(in srgb, var(--error-color, #c62828) 12%, transparent);
+    color: var(--primary-text-color, #1c1c1e);
+  }
+
+  .strength-error .icon {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    color: color-mix(in srgb, var(--error-color, #c62828) 70%, var(--primary-text-color, #1c1c1e));
   }
 
   .segmented {
@@ -2019,8 +2061,14 @@ export const statusViewStyles = css`
     }
 
     .rooms-mode-warning .icon,
-    .rooms-mode-error .icon {
+    .rooms-mode-error .icon,
+    .strength-error .icon {
       color: CanvasText;
+    }
+
+    /* The error tint is dropped in forced colors: a border keeps the message recognizable. */
+    .strength-error:not(:empty) {
+      border: 1px solid CanvasText;
     }
 
     button.room-chip[aria-disabled="true"],

@@ -32,12 +32,20 @@ import {
 } from "./core/room-selection";
 import { buildRoomList, type Room, type RoomListModel, selectedMap } from "./core/rooms";
 import { buildStartButton, type StartButtonModel, type StartLabel } from "./core/start-button";
+import {
+  buildFanSpeedChoice,
+  governingMode,
+  lockedByMode,
+  PSEUDO_STRENGTH_OPTIONS,
+  visibleStrengths,
+} from "./core/strengths";
 import { buildStatusViewModel, type StatusViewModel, textOf } from "./core/view-model";
 import { type ConfigForm, configForm } from "./editor-schema";
 import { mapEntityIds, toMapCandidates, toMapReading, toMapSelectReading } from "./ha/map-input";
 import { toModeEntity } from "./ha/mode-input";
 import { toRoleResolutionInput } from "./ha/role-input";
 import {
+  callFanSpeed,
   callHelperOption,
   callJobValue,
   callSegmentClean,
@@ -53,13 +61,14 @@ import { ModeStartRunner, type StartSource } from "./mode-start-runner";
 import { RoomsLoader } from "./rooms-loader";
 import { RunController } from "./run-controller";
 import { SettingsDisclosure } from "./settings-disclosure";
+import { StrengthSender } from "./strength-sender";
 import type { Hass, RoborockCardConfig } from "./types";
 import { renderControls } from "./ui/controls-view";
 import { renderMapBar } from "./ui/map-select-view";
 import { renderMap } from "./ui/map-view";
 import { renderRooms } from "./ui/rooms-view";
 import { renderRunList } from "./ui/run-list-view";
-import { renderSettings } from "./ui/settings-view";
+import { renderSettings, type StrengthView } from "./ui/settings-view";
 import { type BannerContent, renderStatusView } from "./ui/status-view";
 import { renderStopDialog } from "./ui/stop-dialog-view";
 import { statusViewStyles } from "./ui/styles";
@@ -112,6 +121,7 @@ export class RoborockCard extends LitElement {
       this.jobReadback.cancel();
       this.invalidateStart();
       this.discardSelection();
+      this.fanSender.reset();
       this.stopDialogOpen = false;
       this.announcedRoom = undefined;
       this.runAnnouncement = "";
@@ -196,6 +206,14 @@ export class RoborockCard extends LitElement {
   private scrollActiveRow = false;
   /** Open state of the settings area; remembered per vacuum (AC-128 to AC-133). */
   private readonly settings = new SettingsDisclosure(this);
+  /** Sends the chosen fan speed one second after the last choice; a lost HA connection silently sends nothing (X-4). */
+  private readonly fanSender = new StrengthSender(this, async (value) => {
+    const { hass, _config: config } = this;
+    if (!hass || !config || hass.connected === false) return;
+    await callFanSpeed(hass, config.entity, value);
+  });
+  /** What the fan speed choice is built from; null when the choice does not exist (AC-194, AC-206). */
+  private fanInput: { options: string[]; available: boolean; locked: boolean } | null = null;
   private readonly idBase = `map-bar-${++cardCount}`;
   private readonly roomsIdBase = `rooms-${cardCount}`;
   private rooms: RoomListModel = { visible: false, state: "empty", rooms: [] };
@@ -405,10 +423,46 @@ export class RoborockCard extends LitElement {
     this.settings.sync(config.entity);
     this.updateRooms(hass, config.entity, vacuum?.attributes.supported_features);
     this.updateDefaultMode(hass, config, resolution);
+    this.updateFanSpeed(hass, config);
     if (config.job_helper !== undefined) {
       this.jobReadback.observe(hass?.states[config.job_helper]?.state);
     }
     this.updateRun(hass, config, resolution);
+  }
+
+  /** Feeds the fan speed sender; a choice the mode or the device hides sends its pending value at once (AC-215). */
+  private updateFanSpeed(hass: Hass | undefined, config: RoborockCardConfig): void {
+    const attributes = hass?.states[config.entity]?.attributes;
+    const list = attributes?.fan_speed_list;
+    const mode = governingMode({
+      ...this.modeInput(hass, config),
+      vacuum_state: this.vacuumState,
+    });
+    const options =
+      parseFeatures(attributes?.supported_features).fan_speed && Array.isArray(list)
+        ? list.filter(
+            (option): option is string =>
+              typeof option === "string" && !PSEUDO_STRENGTH_OPTIONS.includes(option),
+          )
+        : [];
+    const available = this.vacuumState !== "unavailable" && this.vacuumState !== "unknown";
+    const exists =
+      visibleStrengths(mode).fan &&
+      buildFanSpeedChoice({ options, value: null }, undefined) !== null;
+    const locked = exists && lockedByMode(mode);
+    if (!exists && this.fanInput !== null) {
+      if (available) this.fanSender.flush(true);
+      this.fanSender.clearError();
+    }
+    if (exists && this.fanInput === null) this.fanSender.clearError();
+    const fanSpeed = attributes?.fan_speed;
+    this.fanSender.sync({
+      device: typeof fanSpeed === "string" ? fanSpeed : null,
+      available,
+      options: exists ? options : [],
+      locked,
+    });
+    this.fanInput = exists ? { options, available, locked } : null;
   }
 
   /** Feeds the run controller and derives the announcement of the active room (AC-87). */
@@ -1128,6 +1182,24 @@ export class RoborockCard extends LitElement {
     );
   }
 
+  /** The fan speed choice with the value the sender shows; null when it does not exist. */
+  private fanView(): StrengthView | null {
+    const input = this.fanInput;
+    if (input === null) return null;
+    const choice = buildFanSpeedChoice(
+      { options: input.options, value: this.fanSender.shown },
+      this.hass?.language,
+    );
+    return choice === null
+      ? null
+      : {
+          choice,
+          lockedByMode: input.locked,
+          unavailable: !input.available,
+          failed: this.fanSender.error,
+        };
+  }
+
   /** The settings area below the room area, independent of the room list (AC-217). */
   private renderSettingsArea(t: Translate) {
     return renderSettings(
@@ -1142,13 +1214,19 @@ export class RoborockCard extends LitElement {
           labels: this.modeLabels,
           changeFailed: this.modeChangeFailed,
         },
+        fan: this.fanView(),
         settings: this.settings.view,
       },
       t,
       {
         onRepeat: this.onRepeat,
         onModeChange: this.onModeChange,
-        onSettingsToggle: () => this.settings.toggle(),
+        onFanSpeed: (value) => this.fanSender.choose(value),
+        onSettingsToggle: () => {
+          // Closing the area sends a pending fan speed at once (AC-215).
+          if (this.settings.view.open) this.fanSender.flush();
+          this.settings.toggle();
+        },
       },
     );
   }
