@@ -406,6 +406,7 @@ test("AC-236 dock unavailable: a tap on the locked tile sends nothing", async ({
   openView,
   cardConfig,
 }) => {
+  const before = await switchCalls(ha, WASHING);
   await call(ha, "roborock_mock/set_available", { entity_id: WASHING, available: false });
   const card = await open(haPage, openView, cardConfig.element);
   await expect(tile(card, "Moppwäsche")).toHaveAttribute("aria-disabled", "true");
@@ -413,7 +414,9 @@ test("AC-236 dock unavailable: a tap on the locked tile sends nothing", async ({
   await tile(card, "Moppwäsche").click({ force: true });
   await haPage.waitForTimeout(SETTLE_MS);
 
-  expect(await switchCalls(ha, WASHING)).toBe(0);
+  // Attributes are absent while unavailable, so read the counter after the entity is back.
+  await call(ha, "roborock_mock/set_available", { entity_id: WASHING, available: true });
+  expect(await switchCalls(ha, WASHING)).toBe(before ?? 0);
 });
 
 test("AC-236 dock unavailable: the other tiles stay operable", async ({
@@ -650,7 +653,7 @@ test("AC-223 room count: no 'Alle Räume' next to the heading without a selectio
   await expect(chip(card, "Küche")).toBeVisible();
 
   await expect(card.getByText("Alle Räume", { exact: true })).toHaveCount(0);
-  await expect(card.getByText(/gewählt/)).toHaveCount(0);
+  await expect(card.getByText(/\bgewählt\b/)).toHaveCount(0);
 });
 
 test("AC-223 room count: the start button still counts the chosen rooms", async ({

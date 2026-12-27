@@ -464,7 +464,7 @@ test("AC-219 mode custom: a tap on a segment sends nothing", async ({
   await setMode(ha, "custom");
   const card = await openWithSettings(haPage, openView, cardConfig.element);
 
-  await fanRadio(card, "Turbo").click({ force: true });
+  await fanRadio(card, "Turbo").dispatchEvent("click");
   await haPage.waitForTimeout(SETTLE_MS);
 
   expect(await fanCalls(ha)).toBe(0);
