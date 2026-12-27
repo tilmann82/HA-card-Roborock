@@ -364,9 +364,10 @@ Weitere Annahmen:
 - **A-2 [Festgelegt]:** „Nach dem Start“ heißt: Der Wechsel des Status-Sensors liegt zeitlich nach dem
   Auslösen in dieser Karte (vergleichbar mit der bestehenden Regel für `cleaning`, ADR 0006 W-1 ff.). Den
   Umgang mit Uhrversatz zwischen Browser und Server legt das ADR fest.
-- **A-3 [Annahme, am Gerät zu prüfen]:** Das Vacuum meldet während der Moppwäsche vor dem Start `docked`
-  oder `idle` (sonst hätte der Wartezustand schon nach AC-189 geendet), und `vacuum.pause` / `vacuum.stop`
-  werden in diesem Zustand vom Gerät angenommen.
+- **A-3 [Teilweise bestätigt, 2026-12-27, `history-12.csv`]:** Das Vacuum meldet während der Moppwäsche
+  vor dem Start `docked` (08:41:19 bis 08:45:50, Status-Sensor `washing_the_mop` ab 08:43:32); der
+  Text „Moppwäsche“ stammt vom Status-Sensor, nicht vom Vacuum-Zustand. Weiter am Gerät zu prüfen:
+  `vacuum.pause` / `vacuum.stop` werden in diesem Zustand vom Gerät angenommen.
 - **A-4 [Festgelegt]:** Rechenregel der Lauffrist (AC-226: 90 s Nachlauf nach dem letzten Lebenszeichen,
   höchstens 10 min ab Auslösen) und Rangfolge der Hinweise (AC-229) sind Präzisierungen des
   requirements-interviewers.
