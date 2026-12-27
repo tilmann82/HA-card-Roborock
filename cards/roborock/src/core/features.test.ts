@@ -20,6 +20,22 @@ describe("parseFeatures: known flags (AC-11)", () => {
   });
 });
 
+describe("parseFeatures: FAN_SPEED (AC-194, AC-48)", () => {
+  const FAN_SPEED = 32;
+
+  it("AC-194: recognizes FAN_SPEED (32)", () => {
+    expect(parseFeatures(ALL_FOUR | FAN_SPEED).fan_speed).toBe(true);
+  });
+
+  it("AC-48: reports FAN_SPEED as unsupported when the flag is missing", () => {
+    expect(parseFeatures(ALL_FOUR).fan_speed).toBe(false);
+  });
+
+  it("AC-48: reports FAN_SPEED as unsupported when the attribute is not available", () => {
+    expect(parseFeatures(undefined).fan_speed).toBe(false);
+  });
+});
+
 describe("parseFeatures: missing single flags (AC-12)", () => {
   it.each([
     ["start", ALL_FOUR & ~START],
