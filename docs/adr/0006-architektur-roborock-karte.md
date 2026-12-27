@@ -167,6 +167,9 @@ Drag-and-Drop-Bibliothek. Das ist per Tastatur bedienbar und erfüllt die 44-px-
 
 ### Entscheidung
 
+*(Ab v0.4.2 teilweise ersetzt durch ADR 0008, Z-2: Editor als eigenes Element mit `ha-form` und
+datenabhängigem Schema statt `getConfigForm`; Entitätsfelder und Erkennung bleiben.)*
+
 Gewählt: **2A.** Ankerpunkt der Konfiguration ist die Vacuum-Entität (`entity`), nicht eine
 Geräte-ID. Das Gerät ergibt sich aus `hass.entities[entity].device_id`. Damit gibt es nur einen
 Pflichtwert, und die Startkonfiguration (AC-4) braucht nur `entity`.
@@ -350,6 +353,9 @@ Gewählt: **4B.**
 - Nachteile: fragen die Fenster-, nicht die Kartenbreite ab. Widerspricht der Spec. Verworfen.
 
 ### Entscheidung
+
+*(Ab v0.4.2 ergänzt durch ADR 0008: Vorlagen, Spalten-Container, benannter Container `rc-card`,
+`getGridOptions` je Instanz mit `min_columns` nach Bereichen, `rows: "auto"` belegt.)*
 
 Gewählt: **5A.**
 

@@ -290,7 +290,8 @@ prüfbar.
 - Ein manueller Zoom ist ausdrücklich Nicht-Ziel, wäre aber über dieselben Custom Properties anschließbar.
 
 **Später teuer:**
-- Anpassung der Bildfläche an eine feste Rasterhöhe (Umbau des Kartenlayouts).
+- Anpassung der Bildfläche an eine feste Rasterhöhe (Umbau des Kartenlayouts). *(Umgesetzt mit v0.4.2,
+  siehe ADR 0008, Z-5 und Z-6.)*
 - Berechnung im Worker (Build-Artefakt, HACS-Einzeldatei).
 - Abhängigkeit vom Timing „`load` und Bildwechsel in derselben Aufgabe“: Wer die Bildquelle künftig asynchron
   setzt (z. B. per `decode()`), muss das Zwischenbild neu absichern.
