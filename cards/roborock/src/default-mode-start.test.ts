@@ -43,7 +43,7 @@ import {
  *       de "Standard-Reinigungsmodus „<Wert>“ ist am Gerät nicht verfügbar",
  *       en "Default cleaning mode “<value>” is not available on the device"
  * - Fallback (helper configured but missing/unavailable/unknown): start without select_option, and
- *   before the start `.rooms .rooms-mode-notice` reads de "Standard-Reinigungsmodus nicht verfügbar
+ *   before the start `.rooms-mode-notice` reads de "Standard-Reinigungsmodus nicht verfügbar
  *   – das Gerät entscheidet", en "Default cleaning mode not available – the device decides".
  * Not covered here: writing the job helper (increment 11); it must come after the confirmation.
  */

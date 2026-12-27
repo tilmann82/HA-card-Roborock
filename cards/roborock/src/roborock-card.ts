@@ -59,6 +59,7 @@ import { renderMapBar } from "./ui/map-select-view";
 import { renderMap } from "./ui/map-view";
 import { renderRooms } from "./ui/rooms-view";
 import { renderRunList } from "./ui/run-list-view";
+import { renderSettings } from "./ui/settings-view";
 import { type BannerContent, renderStatusView } from "./ui/status-view";
 import { renderStopDialog } from "./ui/stop-dialog-view";
 import { statusViewStyles } from "./ui/styles";
@@ -134,7 +135,7 @@ export class RoborockCard extends LitElement {
     this.wholeHomeRun = ++this.runSeq;
   }
 
-  /** The panel of the settings area, if the room area is rendered (host of the disclosure). */
+  /** The panel of the settings area, if it is rendered (host of the disclosure). */
   settingsPanel(): HTMLElement | null {
     return this.shadowRoot?.querySelector<HTMLElement>(".rooms-settings-panel") ?? null;
   }
@@ -1099,10 +1100,15 @@ export class RoborockCard extends LitElement {
     });
   }
 
+  /** What the room area shows: during a reload the last settled state stays. */
+  private shownRooms(): Pick<RoomListModel, "state" | "rooms"> {
+    return this.roomsLoader.reloading ? this.roomsSettled : this.rooms;
+  }
+
   private renderRoomArea(t: Translate) {
     if (!this.rooms.visible) return undefined;
     const reloading = this.roomsLoader.reloading;
-    const shown = reloading ? this.roomsSettled : this.rooms;
+    const shown = this.shownRooms();
     // An unreachable robot cannot answer a reload: only a loaded list stays visible (AC-17, AC-124).
     const offline = this.viewModel?.kind === "unavailable";
     if (offline && (shown.state === "empty" || shown.state === "error")) return undefined;
@@ -1115,8 +1121,22 @@ export class RoborockCard extends LitElement {
         announceError: this.rooms.state === "error" && this.roomsLoader.settledByReload,
         idBase: this.roomsIdBase,
         selection: this.selection,
-        repeat: this.repeat,
         starting: this.startWaiting,
+      },
+      t,
+      { onReload: this.onRoomsReload, onToggle: this.onRoomToggle },
+    );
+  }
+
+  /** The settings area below the room area, independent of the room list (AC-217). */
+  private renderSettingsArea(t: Translate) {
+    return renderSettings(
+      {
+        idBase: this.roomsIdBase,
+        roomsShown: this.rooms.visible && this.shownRooms().state === "rooms",
+        repeat: this.repeat,
+        noRoomChosen: this.selection.length === 0,
+        locked: this.startWaiting,
         mode: {
           picker: this.modePicker,
           labels: this.modeLabels,
@@ -1126,8 +1146,6 @@ export class RoborockCard extends LitElement {
       },
       t,
       {
-        onReload: this.onRoomsReload,
-        onToggle: this.onRoomToggle,
         onRepeat: this.onRepeat,
         onModeChange: this.onModeChange,
         onSettingsToggle: () => this.settings.toggle(),
@@ -1196,6 +1214,7 @@ export class RoborockCard extends LitElement {
       this.onMapSelect,
     );
     const rooms = this.renderRoomArea(t);
+    const settings = this.renderSettingsArea(t);
     const job = renderRunList(
       {
         view: this.runController.view,
@@ -1215,7 +1234,7 @@ export class RoborockCard extends LitElement {
           onDock: this.onStopDialogDock,
         })
       : nothing;
-    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, job, banner })}</ha-card>${dialog}`;
+    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, settings, job, banner })}</ha-card>${dialog}`;
   }
 
   /** The end sensor role; an override without registry entry resolves to null (no line, no error). */

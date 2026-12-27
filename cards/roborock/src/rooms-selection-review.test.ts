@@ -6,6 +6,7 @@ import { hassForRooms, keyedResponse, SPIKE_MAPS, sendCommandCalls } from "./roo
 import {
   byRole,
   deepText,
+  groupName,
   mountCard,
   openSettings,
   queryAllDeep,
@@ -45,8 +46,6 @@ async function flush(card: CardRef): Promise<void> {
 
 const FAILURE_DE = /Raumreinigung konnte nicht gestartet werden/;
 
-const nameOf = (el: Element): string =>
-  el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
 const ariaDisabled = (el: Element | undefined): string | null =>
   el?.getAttribute("aria-disabled") ?? null;
 
@@ -62,7 +61,7 @@ const pressed = (root: ParentNode): string[] =>
 
 const repeatGroup = (root: ParentNode) =>
   queryAllDeep(root, '[role="radiogroup"]').find((g) =>
-    /Wiederholungen|Repetitions/i.test(nameOf(g)),
+    /Wiederholungen|Repetitions/i.test(groupName(g)),
   );
 const radios = (root: ParentNode): HTMLElement[] =>
   queryAllDeep(repeatGroup(root) ?? root, '[role="radio"]') as HTMLElement[];

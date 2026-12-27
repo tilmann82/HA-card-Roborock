@@ -340,8 +340,8 @@ describe("the one start button locks while a start waits (AC-113, AC-189)", () =
 
 describe("the invalid default value is set apart (AC-121)", () => {
   const warningValue = (root: ParentNode): string | undefined =>
-    queryAllDeep(root, ".rooms .rooms-mode-warning strong, .rooms .rooms-mode-warning b")[0]
-      ?.textContent ?? undefined;
+    queryAllDeep(root, ".rooms-mode-warning strong, .rooms-mode-warning b")[0]?.textContent ??
+    undefined;
 
   it("AC-121: puts the raw value alone into a strong element of the warning", async () => {
     const m = await mountMode({ helper: "turbo", helperOptions: ["turbo", "mop"] });
@@ -366,7 +366,7 @@ describe("a late failure of an older picker change leaves no message (AC-121)", 
       helperSelectOption: () => (++calls === 1 ? first.promise : Promise.resolve({})),
     });
     await openSettings(m.card);
-    const select = queryAllDeep(m.root, ".rooms .rooms-mode select")[0] as HTMLSelectElement;
+    const select = queryAllDeep(m.root, ".rooms-mode select")[0] as HTMLSelectElement;
     select.value = "vacuum";
     select.dispatchEvent(new Event("change", { bubbles: true }));
     await flush(m.card);

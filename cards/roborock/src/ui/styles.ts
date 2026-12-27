@@ -686,7 +686,8 @@ export const statusViewStyles = css`
   }
 
   /* Rooms (increments 9 and 10). */
-  .rooms {
+  .rooms,
+  .rooms-settings {
     /*
      * Accent for text, borders and fills of the selection UI. The plain --rc-fill reaches only 4.0:1 against white
      * with the HA default blue and 2.3:1 in dark themes; mixed 40 % towards the text color it holds 4.5:1 for text on
@@ -694,6 +695,9 @@ export const statusViewStyles = css`
      */
     --rc-accent: color-mix(in srgb, var(--rc-fill) 60%, var(--primary-text-color, #1c1c1e));
     --rc-on-accent: var(--card-background-color, #fff);
+  }
+
+  .rooms {
     display: grid;
     gap: 12px;
     min-inline-size: 0;
@@ -790,30 +794,33 @@ export const statusViewStyles = css`
     font-size: 15px;
   }
 
-  /* Groups sit 16 px apart: the grid gap is 12 px, plus 4 px here. */
-  .room-repeats {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
+  /* Segment choice (increment 16c, AC-203): caption above a group whose segments wrap into further rows. */
+  .segmented-field {
+    display: grid;
     gap: 8px;
-    margin-block-start: 4px;
-    font-size: 16px;
+    min-inline-size: 0;
+  }
+
+  .segmented-label {
+    color: var(--primary-text-color, #1c1c1e);
+    font-size: 15px;
     font-weight: 500;
   }
 
-  .room-repeat-group {
+  .segmented {
     display: flex;
+    flex-wrap: wrap;
     gap: 2px;
     padding: 2px;
     border-radius: 12px;
     background: var(--rc-track);
   }
 
-  /* Narrow: the three segments share the full width (at least 56 x 44 each). */
-  .room-repeat-group button {
-    flex: 1;
+  .segmented button {
+    flex: 1 1 auto;
     box-sizing: border-box;
-    min-inline-size: 56px;
+    /* 48 px: three numerals plus gaps still fit one row in a 239 px card (171 px inside the group). */
+    min-inline-size: 48px;
     min-block-size: 44px;
     padding: 0 12px;
     border: 2px solid transparent;
@@ -821,14 +828,46 @@ export const statusViewStyles = css`
     background: transparent;
     color: var(--primary-text-color, #1c1c1e);
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+    transition: background-color 150ms, border-color 150ms;
+  }
+
+  @media (hover: hover) {
+    .segmented button[aria-checked="false"]:hover:not([aria-disabled="true"]) {
+      background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 6%, transparent);
+    }
+  }
+
+  .segmented button[aria-checked="false"]:active:not([aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 10%, transparent);
+    transform: none;
   }
 
   /* A visible accent border (not only a pale card-colored thumb) keeps the selected segment at 3:1 against the track. */
-  .room-repeat-group button[aria-checked="true"] {
+  .segmented button[aria-checked="true"] {
     border-color: var(--rc-accent);
     background: var(--card-background-color, #fff);
-    color: var(--rc-accent);
+    /* Pulled 30 % towards the text color: the bare accent drops to 4.3:1 on the card with a yellow theme primary. */
+    color: color-mix(in srgb, var(--rc-accent) 70%, var(--primary-text-color, #1c1c1e));
+    font-weight: 600;
+  }
+
+  /* No scale on press (the generic button rule would shrink the chosen segment). */
+  .segmented button:active {
+    transform: none;
+  }
+
+  /* The ring stays inside: the settings area clips its overflow. */
+  .segmented button:focus-visible {
+    outline: 3px solid var(--rc-accent);
+    outline-offset: -3px;
+  }
+
+  /* The chosen segment already has an accent border (and always holds the focus): the ring sits inside it in the text color. */
+  .segmented button[aria-checked="true"]:focus-visible {
+    outline-color: var(--primary-text-color, #1c1c1e);
+    outline-offset: -5px;
   }
 
   /* Note below the repeats while no room is chosen (AC-193). */
@@ -843,7 +882,7 @@ export const statusViewStyles = css`
 
   /* Locked while a start waits (AC-189): content dimmed by color, not opacity; still focusable. */
   button.room-chip[aria-disabled="true"],
-  .room-repeat-group button[aria-disabled="true"] {
+  .segmented button[aria-disabled="true"] {
     color: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 60%, transparent);
     cursor: progress;
   }
@@ -975,7 +1014,7 @@ export const statusViewStyles = css`
 
   /* Settings area (increment 10c): grouped inset surface with a header row and a collapsible panel. */
   .rooms-settings {
-    margin-block-start: 4px;
+    margin-block: 0;
     border-radius: 14px;
     background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 6%, transparent);
     overflow: clip;
@@ -1033,6 +1072,10 @@ export const statusViewStyles = css`
     overflow-wrap: anywhere;
     /* The plain secondary color reaches only 4.3:1 on the tint (3.9:1 on hover) with the HA default theme. */
     color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 70%, var(--primary-text-color, #1c1c1e));
+  }
+
+  .rooms-settings-summary:empty {
+    display: none;
   }
 
   .rooms-settings-warning {
@@ -1595,22 +1638,11 @@ export const statusViewStyles = css`
       height: 56px;
     }
 
-    /* Settings panel: repetitions and mode as two rows (label left, control right); the start button stays below. */
-    .room-repeats,
+    /* Settings panel: the mode as a row (label left, control right); segment choices keep one column. */
     .rooms-mode {
       grid-template-columns: auto minmax(0, 1fr);
       align-items: center;
       gap: 12px;
-    }
-
-    .room-repeats {
-      display: grid;
-    }
-
-    .room-repeat-group {
-      justify-self: end;
-      inline-size: 100%;
-      max-inline-size: 320px;
     }
 
     .rooms-mode-field {
@@ -1677,6 +1709,12 @@ export const statusViewStyles = css`
     .view:has(.controls:not(:empty)) > .rooms {
       grid-column: 2;
       grid-row: 4;
+      align-self: start;
+    }
+
+    /* Settings: right column, in the next free row below the rooms (the row is left to auto-placement). */
+    .view:has(.controls:not(:empty)) > .rooms-settings {
+      grid-column: 2;
       align-self: start;
     }
 
@@ -1749,6 +1787,7 @@ export const statusViewStyles = css`
     button.primary,
     button.rooms-settings-toggle,
     .rooms-settings-toggle > .icon,
+    .segmented button,
     .rooms-mode select {
       transition: none;
     }
@@ -1844,11 +1883,11 @@ export const statusViewStyles = css`
       background: color-mix(in srgb, var(--rc-accent) 24%, transparent);
     }
 
-    .room-repeat-group button[aria-checked="true"] {
+    .segmented button[aria-checked="true"] {
       border-color: var(--primary-text-color, #1c1c1e);
     }
 
-    .room-repeat-group {
+    .segmented {
       border: 1px solid var(--primary-text-color, #1c1c1e);
     }
 
@@ -1985,7 +2024,7 @@ export const statusViewStyles = css`
     }
 
     button.room-chip[aria-disabled="true"],
-    .room-repeat-group button[aria-disabled="true"] {
+    .segmented button[aria-disabled="true"] {
       color: GrayText;
       border-color: GrayText;
     }
@@ -1997,8 +2036,17 @@ export const statusViewStyles = css`
     button.room-chip,
     .rooms-empty,
     .rooms-settings,
-    .room-repeat-group {
+    .segmented {
       border: 1px solid CanvasText;
+    }
+
+    .segmented button:focus-visible {
+      outline-color: Highlight;
+    }
+
+    /* The chosen segment is filled with Highlight: the ring needs the paired text color to stay visible. */
+    .segmented button[aria-checked="true"]:focus-visible {
+      outline-color: HighlightText;
     }
 
     .rooms-settings-body {
@@ -2026,7 +2074,7 @@ export const statusViewStyles = css`
     }
 
     /* System color pairs only; without the opt-out the browser paints a Canvas backplate behind the digit. */
-    .room-repeat-group button[aria-checked="true"] {
+    .segmented button[aria-checked="true"] {
       forced-color-adjust: none;
       background: Highlight;
       color: HighlightText;

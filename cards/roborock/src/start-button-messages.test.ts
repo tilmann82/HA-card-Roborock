@@ -7,6 +7,7 @@ import {
   deepText,
   describedBy,
   filledAlerts,
+  groupName,
   mountCard,
   openSettings,
   queryAllDeep,
@@ -201,8 +202,8 @@ describe("other messages of the start stand at the button (AC-192)", () => {
 
 describe("repeats without a selection (AC-193)", () => {
   const group = (root: ParentNode): HTMLElement | undefined =>
-    queryAllDeep(root, '.rooms [role="radiogroup"]').find((g) =>
-      /Wiederholungen|Repetitions/i.test(g.getAttribute("aria-label") ?? ""),
+    queryAllDeep(root, '.rooms-settings [role="radiogroup"]').find((g) =>
+      /Wiederholungen|Repetitions/i.test(groupName(g)),
     ) as HTMLElement | undefined;
   const radio = (root: ParentNode, n: number): HTMLElement | undefined =>
     queryAllDeep(group(root) ?? root, '[role="radio"]').find((r) => text(r) === String(n)) as
@@ -227,17 +228,19 @@ describe("repeats without a selection (AC-193)", () => {
     expect(noteOf(root)).toBe(REPEAT_NOTE_EN);
   });
 
-  it("AC-193: shows the note as visible text in the room area", async () => {
+  it("AC-193: shows the note as visible text in the settings area", async () => {
     const { root, card } = await mountCard(hassForRooms());
     await openSettings(card);
-    expect(deepText(queryAllDeep(root, ".rooms")[0] ?? root)).toContain(REPEAT_NOTE_DE);
+    expect(deepText(queryAllDeep(root, ".rooms-settings")[0] ?? root)).toContain(REPEAT_NOTE_DE);
   });
 
   it("AC-193: shows no note once a room is chosen", async () => {
     const { root, card } = await mountCard(hassForRooms());
     await openSettings(card);
     await tap(card, chip(root, "Küche"));
-    expect(deepText(queryAllDeep(root, ".rooms")[0] ?? root)).not.toContain(REPEAT_NOTE_DE);
+    expect(deepText(queryAllDeep(root, ".rooms-settings")[0] ?? root)).not.toContain(
+      REPEAT_NOTE_DE,
+    );
   });
 
   it("AC-193: links nothing to the group once a room is chosen", async () => {

@@ -57,6 +57,8 @@ export interface StatusSlots {
   mapBar?: TemplateResult | typeof nothing;
   /** Room area below the controls; the ready and the unavailable view show it (AC-124). */
   rooms?: TemplateResult;
+  /** Settings area right after the room area, or after the controls without one (AC-217). */
+  settings?: TemplateResult | typeof nothing;
   /** Job area (increment 14): between progress/error and the controls. */
   job?: TemplateResult | typeof nothing;
   /** Replaces the plain error text of the view model (interrupted run, AC-120). */
@@ -66,7 +68,7 @@ export interface StatusSlots {
 function ready(
   vm: StatusViewModel,
   t: Translate,
-  { controls, map, mapBar, rooms, job, banner }: StatusSlots,
+  { controls, map, mapBar, rooms, settings, job, banner }: StatusSlots,
 ) {
   const shown = banner === undefined ? { label: null, text: vm.error } : banner;
   return html`
@@ -75,14 +77,14 @@ function ready(
       <h2 aria-live="polite">${vm.status}</h2>
       ${metrics(vm, t)} ${mapBar}
     </div>
-    ${progressBar(vm.progress, t)} ${errorBanner(shown)} ${job} ${controlsSlot(controls)} ${rooms}
+    ${progressBar(vm.progress, t)} ${errorBanner(shown)} ${job} ${controlsSlot(controls)} ${rooms} ${settings}
   `;
 }
 
 function unavailable(
   vm: StatusViewModel,
   t: Translate,
-  { controls, map, mapBar, rooms, job }: StatusSlots,
+  { controls, map, mapBar, rooms, settings, job }: StatusSlots,
 ) {
   const hasValues = [vm.battery, vm.progress].some((value) => value?.percent != null);
   return html`
@@ -92,7 +94,7 @@ function unavailable(
       <p class="hint">${t(hasValues ? "unavailable_stale_hint" : "unavailable_hint")}</p>
       ${metrics(vm, t)} ${mapBar}
     </div>
-    ${progressBar(vm.progress, t)} ${job} ${controlsSlot(controls)} ${rooms}
+    ${progressBar(vm.progress, t)} ${job} ${controlsSlot(controls)} ${rooms} ${settings}
   `;
 }
 

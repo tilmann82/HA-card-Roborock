@@ -13,6 +13,7 @@ import { withSelectedMap } from "./map-select-fixtures";
 import { callOrder, HELPER_ID, vacuumStartCalls, withMode } from "./mode-fixtures";
 import { sendCommandCalls } from "./rooms-fixtures";
 import {
+  groupName,
   mountCard,
   openSettings,
   queryAllDeep,
@@ -93,8 +94,6 @@ async function mountJob(options: JobHassOptions = {}, config: Record<string, unk
   return { hass, ...mounted };
 }
 
-const nameOf = (el: Element): string =>
-  el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
 const isAriaDisabled = (el: Element | undefined): boolean =>
   el?.getAttribute("aria-disabled") === "true";
 
@@ -108,7 +107,7 @@ const pressed = (root: ParentNode): string[] =>
     .map((c) => (c.querySelector(".room-chip-name")?.textContent ?? "").trim());
 const radio = (root: ParentNode, n: number): HTMLElement | undefined => {
   const group = queryAllDeep(root, '[role="radiogroup"]').find((g) =>
-    /Wiederholungen|Repetitions/i.test(nameOf(g)),
+    /Wiederholungen|Repetitions/i.test(groupName(g)),
   );
   return queryAllDeep(group ?? root, '[role="radio"]').find(
     (r) => (r.textContent ?? "").trim() === String(n),

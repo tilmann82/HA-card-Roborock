@@ -179,7 +179,7 @@ describe("no order anywhere in the room area (AC-144)", () => {
   it("AC-144: has no tab stop between the last chip and the settings toggle", async () => {
     const { root, card } = await mountCard(hassForRooms());
     await select(card, root, "Küche", "Flur", "Esszimmer");
-    const all = queryAllDeep(root, ".rooms button");
+    const all = queryAllDeep(root, ".rooms button, .rooms-settings-toggle");
     const lastChip = all.indexOf(chipEls(root).at(-1) as Element);
     const toggle = all.findIndex((b) => b.classList.contains("rooms-settings-toggle"));
     expect(toggle - lastChip).toBe(1);
@@ -212,16 +212,16 @@ describe("settings area placement and start (AC-38, AC-128, AC-143)", () => {
   ])("AC-128: places the settings area after the chips %s", async (_label, names) => {
     const { root, card } = await mountCard(hassForRooms());
     await select(card, root, ...names);
-    const all = queryAllDeep(root, ".rooms *");
+    const all = queryAllDeep(root, ".room-chip, .rooms-settings-toggle");
     const at = (el: Element | undefined) => (el ? all.indexOf(el) : -1);
     const lastChip = at(chipEls(root).at(-1));
-    const toggle = at(queryAllDeep(root, ".rooms .rooms-settings-toggle")[0]);
+    const toggle = at(queryAllDeep(root, ".rooms-settings-toggle")[0]);
     expect([lastChip >= 0, lastChip < toggle]).toEqual([true, true]);
   });
 
   it("AC-128: keeps the repeats in the settings area, outside the visible part while closed", async () => {
     const { root } = await mountCard(hassForRooms());
-    const panel = queryAllDeep(root, ".rooms .rooms-settings-panel")[0];
+    const panel = queryAllDeep(root, ".rooms-settings-panel")[0];
     expect([
       panel?.querySelector('[role="radiogroup"]') !== null,
       panel?.hasAttribute("hidden"),

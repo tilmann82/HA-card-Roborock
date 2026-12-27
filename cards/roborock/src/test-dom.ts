@@ -88,13 +88,30 @@ export async function settle(card: RoborockCard): Promise<void> {
 }
 
 /**
- * Opens the collapsed settings area of the room area (AC-128, AC-130) like a user: presses the
- * toggle button `.rooms .rooms-settings-toggle` when it reports aria-expanded="false". Does nothing
- * when it is already open. Fails loudly when the toggle does not exist.
+ * Accessible name of a group: the text of the elements named by `aria-labelledby` (looked up in the
+ * element's own root), else `aria-label`, else "". Segmented choices are labelled by their visible
+ * caption (AC-203).
+ */
+export function groupName(el: Element): string {
+  const ids = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean);
+  const root = el.getRootNode() as Document | ShadowRoot;
+  const named = ids
+    .map((id) => root.getElementById(id))
+    .filter((target): target is HTMLElement => target !== null)
+    .map((target) => deepText(target))
+    .join(" ");
+  return named || (el.getAttribute("aria-label") ?? "");
+}
+
+/**
+ * Opens the collapsed settings area (AC-128, AC-130, AC-217) like a user: presses the toggle button
+ * `.rooms-settings-toggle` (rendered by the card below the room area, not inside `.rooms`) when it
+ * reports aria-expanded="false". Does nothing when it is already open. Fails loudly when the toggle
+ * does not exist.
  */
 export async function openSettings(card: RoborockCard): Promise<void> {
   const root = card.shadowRoot ?? card;
-  const toggle = queryAllDeep(root, ".rooms .rooms-settings-toggle")[0] as HTMLElement | undefined;
+  const toggle = queryAllDeep(root, ".rooms-settings-toggle")[0] as HTMLElement | undefined;
   if (!toggle) throw new Error("test: settings toggle not found");
   if (toggle.getAttribute("aria-expanded") === "true") return;
   toggle.click();

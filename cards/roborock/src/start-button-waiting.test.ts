@@ -3,7 +3,7 @@ import { deferred, withVacuumState } from "./controls-fixtures";
 import "./index";
 import { HELPER_ID, hassForMode, vacuumStartCalls } from "./mode-fixtures";
 import { hassForRooms, sendCommandCalls } from "./rooms-fixtures";
-import { mountCard, openSettings, queryAllDeep, settle, startButton } from "./test-dom";
+import { groupName, mountCard, openSettings, queryAllDeep, settle, startButton } from "./test-dom";
 
 /*
  * Increment 16b (ADR 0006 X-1, Wartezustand; AC-189, AC-181, AC-191; design brief section 5):
@@ -43,15 +43,15 @@ const pressedNames = (root: ParentNode): string[] =>
     .filter((c) => c.getAttribute("aria-pressed") === "true")
     .map((c) => text(c.querySelector(".room-chip-name") ?? undefined));
 const radio = (root: ParentNode, n: number): HTMLElement | undefined => {
-  const group = queryAllDeep(root, '.rooms [role="radiogroup"]').find((g) =>
-    /Wiederholungen|Repetitions/i.test(g.getAttribute("aria-label") ?? ""),
+  const group = queryAllDeep(root, '.rooms-settings [role="radiogroup"]').find((g) =>
+    /Wiederholungen|Repetitions/i.test(groupName(g)),
   );
   return queryAllDeep(group ?? root, '[role="radio"]').find((r) => text(r) === String(n)) as
     | HTMLElement
     | undefined;
 };
 const checkedRepeat = (root: ParentNode): string[] =>
-  queryAllDeep(root, '.rooms [role="radio"][aria-checked="true"]').map((r) => text(r));
+  queryAllDeep(root, '.rooms-settings [role="radio"][aria-checked="true"]').map((r) => text(r));
 
 async function tap(card: CardRef, el: HTMLElement | undefined): Promise<void> {
   el?.click();

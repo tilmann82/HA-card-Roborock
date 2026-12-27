@@ -14,6 +14,7 @@ import {
   byRole,
   deepText,
   filledAlerts,
+  groupName,
   mountCard,
   openSettings,
   queryAllDeep,
@@ -59,8 +60,6 @@ const ID: Record<string, number> = Object.fromEntries(
   Object.entries(SPIKE_ROOMS).map(([id, name]) => [name, Number(id)]),
 );
 
-const nameOf = (el: Element): string =>
-  el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
 const isDisabled = (el: Element | undefined): boolean =>
   el !== undefined && (el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true");
 
@@ -76,7 +75,7 @@ const pressed = (root: ParentNode): string[] =>
 
 const repeatGroup = (root: ParentNode) =>
   queryAllDeep(root, '[role="radiogroup"]').find((g) =>
-    /Wiederholungen|Repetitions/i.test(nameOf(g)),
+    /Wiederholungen|Repetitions/i.test(groupName(g)),
   );
 const radio = (root: ParentNode, n: number): HTMLElement | undefined =>
   repeatGroup(root) &&

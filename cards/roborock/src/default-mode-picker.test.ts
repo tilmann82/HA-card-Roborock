@@ -14,9 +14,10 @@ import { deepText, mountCard, openSettings, queryAllDeep, settle } from "./test-
 
 /*
  * DOM contract assumed by these tests (increment 10b; AC-121; the ui-designer may refine the look,
- * not the contract). Everything lives inside the room area `.rooms`, which exists only with
- * SEND_COMMAND (AC-35), and only with a configured `cleaning_mode_helper`:
- * - Helper usable: `.rooms .rooms-mode select` (native select, keyboard operable) with the accessible
+ * not the contract). Everything lives inside the settings area `.rooms-settings` (since 16c rendered
+ * by the card below the room area, independent of the room list, AC-217), and only with a configured
+ * `cleaning_mode_helper`:
+ * - Helper usable: `.rooms-mode select` (native select, keyboard operable) with the accessible
  *   name de "Standard-Reinigungsmodus" / en "Default cleaning mode" (aria-label, aria-labelledby or
  *   <label>). One option per helper option that is also an option of the select "Reinigungsmodus", in
  *   helper order; option value = raw option, option text = hass.formatEntityState of the SELECT
@@ -25,16 +26,16 @@ import { deepText, mountCard, openSettings, queryAllDeep, settle } from "./test-
  * - Change event on that select: exactly one input_select.select_option {entity_id: <helper>,
  *   option} and no call on the device select. The shown value always follows the helper state of
  *   hass, so after a failed call the old value is shown again.
- * - Failure: `.rooms .rooms-mode-error` (persistent role="alert" container, empty before) gets
+ * - Failure: `.rooms-mode-error` (persistent role="alert" container, empty before) gets
  *   de "Standard-Reinigungsmodus konnte nicht geändert werden", en "Default cleaning mode could
  *   not be changed". The next successful change or a new helper state clears it.
- * - No helper option is a select option: no `select` there, `.rooms .rooms-mode-empty` with de
+ * - No helper option is a select option: no `select` there, `.rooms-mode-empty` with de
  *   "Passe die Optionen des Helfers an die Optionen des Reinigungsmodus an.", en "Match the
  *   helper's options to the options of the cleaning mode."
  * - Helper value is no select option (but other options fit): picker still shown, plus
- *   `.rooms .rooms-mode-warning` containing the raw value and de "ist am Gerät nicht verfügbar",
+ *   `.rooms-mode-warning` containing the raw value and de "ist am Gerät nicht verfügbar",
  *   en "is not available on the device".
- * - Helper missing/unavailable/unknown: no `select`, `.rooms .rooms-mode-notice` (see
+ * - Helper missing/unavailable/unknown: no `select`, `.rooms-mode-notice` (see
  *   default-mode-start.test.ts). Not configured: none of these elements exists.
  * Not testable in happy-dom: touch target of at least 44 px (ui-designer/reviewer check).
  */
@@ -73,7 +74,7 @@ async function mountMode(options: ModeHassOptions = {}, helperConfigured = true)
 }
 
 const picker = (root: ParentNode): HTMLSelectElement | undefined =>
-  queryAllDeep(root, ".rooms .rooms-mode select")[0] as HTMLSelectElement | undefined;
+  queryAllDeep(root, ".rooms-mode select")[0] as HTMLSelectElement | undefined;
 const textOf = (root: ParentNode, selector: string): string | undefined => {
   const el = queryAllDeep(root, selector)[0];
   return el ? deepText(el) : undefined;
@@ -152,9 +153,13 @@ describe("default mode picker: display (AC-121)", () => {
     expect(picker(m.root)?.value).toBe("custom");
   });
 
-  it("AC-121: shows the picker in the room area only, not without SEND_COMMAND", async () => {
+  it("AC-217: shows exactly one picker in the settings area without SEND_COMMAND and without repeats", async () => {
     const m = await mountMode({ supported_features: DEFAULT_FEATURES });
-    expect(picker(m.root)).toBeUndefined();
+    expect([
+      queryAllDeep(m.root, "select").length,
+      queryAllDeep(m.root, ".rooms-settings .rooms-mode select").length,
+      queryAllDeep(m.root, '.rooms-settings [role="radiogroup"]').length,
+    ]).toEqual([1, 1, 0]);
   });
 
   it("AC-115: shows no picker when no helper is configured", async () => {
@@ -214,18 +219,18 @@ describe("default mode picker: change (AC-121)", () => {
 
   it("AC-121: shows no error before anything fails", async () => {
     const m = await mountMode();
-    expect(textOf(m.root, ".rooms .rooms-mode-error")).toBe("");
+    expect(textOf(m.root, ".rooms-mode-error")).toBe("");
   });
 
   it("AC-121: keeps the error container as a live region", async () => {
     const m = await mountMode();
-    expect(queryAllDeep(m.root, ".rooms .rooms-mode-error")[0]?.getAttribute("role")).toBe("alert");
+    expect(queryAllDeep(m.root, ".rooms-mode-error")[0]?.getAttribute("role")).toBe("alert");
   });
 
   it("AC-121: shows an error when the call fails", async () => {
     const m = await mountMode({ helperSelectOption: () => Promise.reject(new Error("denied")) });
     await choose(m, "vacuum");
-    expect(textOf(m.root, ".rooms .rooms-mode-error")).toMatch(/konnte nicht geändert werden/);
+    expect(textOf(m.root, ".rooms-mode-error")).toMatch(/konnte nicht geändert werden/);
   });
 
   it("AC-121: shows the error in English", async () => {
@@ -234,7 +239,7 @@ describe("default mode picker: change (AC-121)", () => {
       helperSelectOption: () => Promise.reject(new Error("denied")),
     });
     await choose(m, "vacuum");
-    expect(textOf(m.root, ".rooms .rooms-mode-error")).toMatch(/could not be changed/);
+    expect(textOf(m.root, ".rooms-mode-error")).toMatch(/could not be changed/);
   });
 
   it("AC-121: keeps showing the old value when the call fails", async () => {
@@ -251,7 +256,7 @@ describe("default mode picker: change (AC-121)", () => {
     await choose(m, "vacuum");
     fail = false;
     await choose(m, "custom");
-    expect(textOf(m.root, ".rooms .rooms-mode-error")).toBe("");
+    expect(textOf(m.root, ".rooms-mode-error")).toBe("");
   });
 });
 
@@ -265,34 +270,34 @@ describe("default mode picker: empty and invalid states (AC-121)", () => {
 
   it("AC-121: tells the user to adapt the helper options in the empty state", async () => {
     const m = await mountMode(unmatched);
-    expect(textOf(m.root, ".rooms .rooms-mode-empty")).toMatch(/Optionen des Helfers/);
+    expect(textOf(m.root, ".rooms-mode-empty")).toMatch(/Optionen des Helfers/);
   });
 
   it("AC-121: tells the user in English to adapt the helper options", async () => {
     const m = await mountMode({ ...unmatched, language: "en" });
-    expect(textOf(m.root, ".rooms .rooms-mode-empty")).toMatch(/helper's options/);
+    expect(textOf(m.root, ".rooms-mode-empty")).toMatch(/helper's options/);
   });
 
   it("AC-121: shows the empty state when the select Reinigungsmodus does not exist", async () => {
     const m = await mountMode({ mode: null });
-    expect(queryAllDeep(m.root, ".rooms .rooms-mode-empty")).toHaveLength(1);
+    expect(queryAllDeep(m.root, ".rooms-mode-empty")).toHaveLength(1);
   });
 
   const invalid = { helper: "turbo", helperOptions: ["turbo", "vacuum", "mop"] };
 
   it("AC-121: shows the unreadable helper value in a warning", async () => {
     const m = await mountMode(invalid);
-    expect(textOf(m.root, ".rooms .rooms-mode-warning")).toMatch(/turbo/);
+    expect(textOf(m.root, ".rooms-mode-warning")).toMatch(/turbo/);
   });
 
   it("AC-121: says in the warning that the value is not available on the device", async () => {
     const m = await mountMode(invalid);
-    expect(textOf(m.root, ".rooms .rooms-mode-warning")).toMatch(/ist am Gerät nicht verfügbar/);
+    expect(textOf(m.root, ".rooms-mode-warning")).toMatch(/ist am Gerät nicht verfügbar/);
   });
 
   it("AC-121: says in the English warning that the value is not available on the device", async () => {
     const m = await mountMode({ ...invalid, language: "en" });
-    expect(textOf(m.root, ".rooms .rooms-mode-warning")).toMatch(/not available on the device/);
+    expect(textOf(m.root, ".rooms-mode-warning")).toMatch(/not available on the device/);
   });
 
   it("AC-121: still offers the valid options next to the warning", async () => {
