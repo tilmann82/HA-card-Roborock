@@ -1,5 +1,8 @@
 """Mock of the Roborock integration for the E2E tests of the roborock card.
 
+Also provides four dock switches (`switch.ruby_dock_mopp_trocknung`, `..._moppwasche`,
+`..._staubentleerung`, `..._kindersicherung`); `set_value` takes `on`/`off` for them.
+
 Only invented data. Provides `vacuum.ruby` with SEND_COMMAND and FAN_SPEED, the selects
 `select.ruby_wisch_intensitat` and `select.ruby_reinigungsmodus`, the response action
 `roborock.get_maps` and control actions for the tests (`roborock_mock.set_state`, `reset`,
@@ -28,7 +31,15 @@ CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
 
 SET_STATE_SCHEMA = vol.Schema({vol.Required("state"): vol.In([a.value for a in VacuumActivity])})
 
-MOCK_ENTITY_IDS = [VACUUM_ID, "select.ruby_wisch_intensitat", "select.ruby_reinigungsmodus"]
+MOCK_ENTITY_IDS = [
+    VACUUM_ID,
+    "select.ruby_wisch_intensitat",
+    "select.ruby_reinigungsmodus",
+    "switch.ruby_dock_mopp_trocknung",
+    "switch.ruby_dock_moppwasche",
+    "switch.ruby_dock_staubentleerung",
+    "switch.ruby_dock_kindersicherung",
+]
 SET_VALUE_SCHEMA = vol.Schema(
     {vol.Required("entity_id"): vol.In(MOCK_ENTITY_IDS), vol.Required("value"): cv.string}
 )
@@ -59,7 +70,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     def mock_entity(entity_id: str):
         if entity_id == VACUUM_ID:
             return vacuum_entity()
-        entity = hass.data[DOMAIN].get("selects", {}).get(entity_id)
+        entity = hass.data[DOMAIN].get("selects", {}).get(entity_id) or hass.data[DOMAIN].get(
+            "switches", {}
+        ).get(entity_id)
         if entity is None:
             raise ServiceValidationError(f"{entity_id} is not a mock entity (or not loaded yet)")
         return entity
@@ -68,6 +81,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         hass.data[DOMAIN]["fail_calls"] = False
         for select in hass.data[DOMAIN].get("selects", {}).values():
             select.reset()
+        for switch in hass.data[DOMAIN].get("switches", {}).values():
+            switch.reset()
         vacuum_entity().reset()
 
     async def set_value(call: ServiceCall) -> None:
@@ -75,6 +90,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         entity = mock_entity(call.data["entity_id"])
         if call.data["entity_id"] == VACUUM_ID:
             entity.set_fan_speed_value(call.data["value"])
+        elif call.data["entity_id"].startswith("switch."):
+            if call.data["value"] not in ("on", "off"):
+                raise ServiceValidationError("Switch value must be 'on' or 'off'")
+            entity.set_value(call.data["value"])
         else:
             entity.set_option(call.data["value"])
 
@@ -82,7 +101,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         mock_entity(call.data["entity_id"]).set_available(call.data["available"])
 
     async def set_failure(call: ServiceCall) -> None:
-        """While active, `set_fan_speed` and `select_option` are counted but raise an error."""
+        """While active, `set_fan_speed` and `select_option` and the dock switch calls are counted but raise an error."""
         hass.data[DOMAIN]["fail_calls"] = call.data["fail"]
 
     hass.services.async_register(
@@ -96,4 +115,5 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     hass.async_create_task(discovery.async_load_platform(hass, "vacuum", DOMAIN, {}, config))
     hass.async_create_task(discovery.async_load_platform(hass, "select", DOMAIN, {}, config))
+    hass.async_create_task(discovery.async_load_platform(hass, "switch", DOMAIN, {}, config))
     return True

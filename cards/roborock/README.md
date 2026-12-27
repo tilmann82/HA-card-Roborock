@@ -24,12 +24,40 @@ entities: # optional: Rollen von Hand zuordnen
 - `entity` (Pflicht): die `vacuum.*`-Entität des Roborock-Geräts.
 - `name`: optionaler Titel.
 - `entities`: optionale Überschreibungen je Rolle (`status`, `battery`, `error`, `progress`, `current_room`,
-  `selected_map`, `map_image`, `cleaning_mode`, `mop_mode`, `mop_intensity`, `dock_error`, `dnd`, `last_clean_end`). Ohne Angabe
+  `selected_map`, `map_image`, `cleaning_mode`, `mop_mode`, `mop_intensity`, `dock_error`, `dnd`, `last_clean_end`, `dock_mop_drying`, `dock_mop_washing`, `dock_dust_emptying`, `dock_child_lock`). Ohne Angabe
   ordnet die Karte die Entitäten des Geräts automatisch zu (Hilfetext „automatisch“ im Editor).
 - `cleaning_mode_helper`: optionale `input_select.*`-Entität mit dem Standard-Reinigungsmodus (siehe v0.3).
 - `job_helper`: optionale `input_text.*`-Entität als Auftrags-Speicher (siehe v0.3).
 
 Der visuelle Editor bietet dieselben Felder; die Überschreibungen liegen im Aufklapper „Entitäten überschreiben“.
+
+## Funktionsumfang v0.4.1
+
+Zusätzlich zu v0.4.0:
+
+- **Modus „Benutzerdefiniert“ nicht wählbar:** Die Auswahl des Standard-Reinigungsmodus bietet ihn nicht
+  mehr an. Steht der Helfer trotzdem auf „Benutzerdefiniert“, zeigt die Karte den Wert
+  gesperrt mit dem Hinweis „In der Karte nicht wählbar“; der Start bleibt möglich. „Smart“ bleibt wählbar.
+- **Raumzahl nur an der Start-Taste:** Die Zahl neben der Überschrift „Räume“ entfällt.
+- **Statusgesteuerte Startfrist:** Beginnt der Roboter nach dem Start zuerst mit der Moppwäsche oder der
+  Staubentleerung, erkennt die Karte das am Status-Sensor als Lebenszeichen. Der Wartezustand der
+  Start-Taste endet dann, Pause und Stopp sind frei, die Taste ist gesperrt mit dem Hinweis „Start bereits
+  ausgelöst“, und der Auftragsbereich zeigt „Moppwäsche …“ bzw. „Staubentleerung …“. Die Karte wartet danach
+  auf den Reinigungsbeginn, insgesamt höchstens 10 Minuten (90 s nach dem Ende des letzten Lebenszeichens). Ohne
+  Lebenszeichen bleibt es bei 90 s.
+- **Wisch-Intensität im Lauf gesperrt:** Eine Änderung der Wisch-Intensität während der Reinigung kann am
+  Gerät einen ungewollten zweiten Lauf auslösen. Deshalb ist sie ab dem Start (auch im Wartezustand und
+  während Moppwäsche oder Entleerung nach dem Start) und solange der Roboter reinigt, pausiert oder
+  zurückfährt gesperrt („Im Lauf nicht änderbar“). Die Saugstärke bleibt änderbar. Ein noch nicht gesendeter
+  Wert der Wisch-Intensität wird beim Start zuerst gesendet, höchstens 5 Sekunden lang.
+- **Bereich „Dock“:** Vier Schalter für Mopp-Trocknung, Moppwäsche, Staubentleerung und Kindersicherung,
+  immer sichtbar unter den Einstellungen, auch im Lauf bedienbar. Die Karte erkennt die Schalter am
+  Dock-Gerät (ersatzweise am Roboter) automatisch; im Editor lassen sie sich über die Felder
+  `entities.dock_mop_drying`, `dock_mop_washing`, `dock_dust_emptying` und `dock_child_lock` (`switch.*`)
+  von Hand zuordnen. Fehlende Schalter werden ausgeblendet; ohne jeden Schalter entfällt der Bereich. Die
+  Anzeige folgt dem Zustand in Home Assistant (kein Vorgriff). Mopp-Trocknung, Moppwäsche und
+  Staubentleerung sind Aktionsschalter: „An“ heißt, die Aktion läuft; das Dock schaltet sie selbst wieder
+  aus. Ist der Roboter nicht verfügbar, sind alle Kacheln gesperrt.
 
 ## Funktionsumfang v0.4
 
@@ -144,13 +172,26 @@ Grenzen ab v0.3.3:
 - Restrisiko: Startet jemand innerhalb von 120 s nach einem eigenen Ganz-Haus-Auftrag in der App eine
   Raumreinigung, kann sie dem alten Plan zugeordnet werden.
 
-Grenzen ab v0.4.0 (am Gerät noch nicht geprüft; Änderungen folgen ggf. in einer späteren Version):
+Grenzen ab v0.4.1:
 
-- Ob Saugstärke und Wisch-Intensität nach einem Lauf auf einen Standardwert zurückspringen, ist am Gerät
-  noch nicht geprüft. Die Karte setzt sie nur auf Wunsch und hat dafür keinen Standard-Helfer.
-- Ob das Setzen des Reinigungsmodus die Saugstärke oder die Wisch-Intensität verändert, ist ungeprüft.
-- Ob eine Änderung während eines laufenden Auftrags sofort wirkt, ist ungeprüft. Die Karte sendet sie in
-  jedem Fall.
+- Die Wisch-Intensität springt am Lauf-Ende zusammen mit dem Reinigungsmodus auf einen Gerätewert zurück
+  (am Referenzgerät: `extreme` und „Saugen und Wischen“). Die Karte hat dafür keinen Standard-Helfer.
+- Der Modus „Nur Saugen“ setzt die Wisch-Intensität am Gerät auf „Aus“. Die Karte sendet beim Start den
+  Wert der Wisch-Intensität vor dem Modus; setzt der Moduswechsel sie zurück, geht der gewählte Wert
+  verloren.
+- Ob eine Änderung der Saugstärke im Lauf einen Folgelauf auslöst, ist am Gerät nicht geprüft. Die Karte
+  lässt sie im Lauf zu.
+- Ob Pause und Stopp während der Moppwäsche vor dem Start vom Roboter angenommen werden, ist ungeprüft.
+- Fällt der Status-Sensor während der Moppwäsche kurz auf „nicht verfügbar“, endet die Lauffrist 90 s nach
+  dem Ausfall, und die Anzeige fällt auf „Roboter startet …“ zurück.
+- Die Schlüssel der Dock-Schalter (`translation_key`) sind gegen HA Core geprüft, am eigenen Gerät aber nur
+  beim Referenzgerät beobachtet. Werden Schalter nicht erkannt, helfen die Editorfelder.
+
+Grenzen ab v0.4.0:
+
+- Wie sich der Reinigungsmodus beim Setzen auf die Stärken auswirkt: siehe „Grenzen ab v0.4.1“.
+- Eine Änderung der Saugstärke während des Laufs wirkt laut Nutzerbeobachtung am Gerät sofort; die der
+  Wisch-Intensität ist ab v0.4.1 im Lauf gesperrt.
 - In den Modi „Benutzerdefiniert“ und „Smart“ sind Saugstärke und Wisch-Intensität nicht einstellbar; die
   Karte zeigt sie gesperrt mit Hinweis.
 - Pseudo-Werte der Geräteliste (`off`, `smart_mode`, `custom`) werden nicht zur Auswahl angeboten.
