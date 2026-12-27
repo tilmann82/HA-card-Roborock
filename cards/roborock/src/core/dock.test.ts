@@ -225,6 +225,32 @@ describe("buildDock: robot unavailable (AC-237)", () => {
     expect(model?.tiles.map((t) => t.state)).toEqual(["on", "off"]);
   });
 
+  it.each([undefined, null])(
+    "AC-237: locks all tiles when the vacuum entity is missing (%s)",
+    (vacuum) => {
+      const model = buildDock({
+        tiles: [tile("dock_mop_drying", "on"), tile("dock_child_lock", "off")],
+        vacuum_state: vacuum,
+        pending: none,
+        failed: none,
+      });
+      expect(model?.tiles.map((t) => t.disabled)).toEqual([true, true]);
+    },
+  );
+
+  it.each([undefined, null])(
+    "AC-237: flags robot_unavailable when the vacuum entity is missing (%s)",
+    (vacuum) => {
+      const model = buildDock({
+        tiles: [tile("dock_mop_drying", "on")],
+        vacuum_state: vacuum,
+        pending: none,
+        failed: none,
+      });
+      expect(model?.robot_unavailable).toBe(true);
+    },
+  );
+
   it("AC-237: flags robot_unavailable for the shared hint", () => {
     const model = buildDock({
       tiles: [tile("dock_mop_drying", "on")],

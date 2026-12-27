@@ -8,6 +8,7 @@ import {
   type ModePicker,
   resolveDefaultMode,
 } from "./core/default-mode";
+import { buildDock, DOCK_ROLES, type DockModel, type DockRole, dockTiles } from "./core/dock";
 import { endTimeOf, formatEndTime } from "./core/end-time";
 import { parseFeatures } from "./core/features";
 import { checkJobLength, encodeJob, type Job } from "./core/job-codec";
@@ -43,6 +44,7 @@ import {
   visibleStrengths,
 } from "./core/strengths";
 import { buildStatusViewModel, type StatusViewModel, textOf } from "./core/view-model";
+import { DockSwitcher } from "./dock-switcher";
 import { type ConfigForm, configForm } from "./editor-schema";
 import { mapEntityIds, toMapCandidates, toMapReading, toMapSelectReading } from "./ha/map-input";
 import { toModeEntity } from "./ha/mode-input";
@@ -53,6 +55,7 @@ import {
   callJobValue,
   callSegmentClean,
   callSelectOption,
+  callSwitch,
   callVacuumAction,
 } from "./ha/services";
 import { isRegistryLoaded, statusEntityIds, toStatusReadings } from "./ha/status-input";
@@ -67,6 +70,7 @@ import { SettingsDisclosure } from "./settings-disclosure";
 import { MOP_START_FLUSH_TIMEOUT_MS, StrengthSender } from "./strength-sender";
 import type { Hass, RoborockCardConfig } from "./types";
 import { renderControls } from "./ui/controls-view";
+import { renderDock } from "./ui/dock-view";
 import { renderMapBar } from "./ui/map-select-view";
 import { renderMap } from "./ui/map-view";
 import { renderRooms } from "./ui/rooms-view";
@@ -147,6 +151,7 @@ export class RoborockCard extends LitElement {
       this.runAnnouncement = "";
     }
     this._config = next;
+    this.dockSwitcher.reset();
   }
 
   override disconnectedCallback(): void {
@@ -245,6 +250,14 @@ export class RoborockCard extends LitElement {
   /** What the mop intensity choice is built from; null when the choice does not exist (AC-196, AC-206). */
   private mopInput: StrengthInput | null = null;
   private mopEntityId: string | null = null;
+  /** Switches the dock tiles; tracks pending and failed tiles per role (ADR 0006 Y-3). */
+  private readonly dockSwitcher = new DockSwitcher(this, async (entityId, turnOn) => {
+    const { hass } = this;
+    if (hass) await callSwitch(hass, entityId, turnOn);
+  });
+  /** The dock tiles as last built and the model shown (null without any dock switch). */
+  private dockInputs: ReturnType<typeof dockTiles> = [];
+  private dock: DockModel | null = null;
   /** The choice that had the focus before the update (AC-209). */
   private focusedStrengthBeforeUpdate: Element | null = null;
   private readonly idBase = `map-bar-${++cardCount}`;
@@ -347,6 +360,7 @@ export class RoborockCard extends LitElement {
   // Nur neu rendern, wenn sich eine angezeigte Entität, die Registry, die Sprache oder die
   // Konfiguration ändert (HA setzt `hass` bei jeder Zustandsänderung irgendeiner Entität neu).
   protected override shouldUpdate(changed: PropertyValues): boolean {
+    if (changed.has("hass")) this.dockSwitcher.sync({ connected: this.hass?.connected });
     const config = this._config;
     if (!config || changed.has("_config") || !changed.has("hass")) return true;
     const previous = changed.get("hass") as Hass | undefined;
@@ -372,6 +386,9 @@ export class RoborockCard extends LitElement {
       ...modeAndMopIds.filter((id): id is string => id !== null),
       ...[this.endSensorId(next, config)].filter((id): id is string => id !== null),
       ...(config.job_helper === undefined ? [] : [config.job_helper]),
+      ...DOCK_ROLES.map((role) => config.entities?.[role] ?? resolution.roles[role]).filter(
+        (id): id is string => id !== null && id !== undefined,
+      ),
     ];
     return ids.some((id) => previous.states[id] !== next.states[id]);
   }
@@ -497,6 +514,17 @@ export class RoborockCard extends LitElement {
     }
     this.updateRun(hass, config, resolution);
     this.releaseAliveStart();
+    this.dockInputs = dockTiles({
+      roles: resolution.roles,
+      overrides: config.entities ?? {},
+      states: hass?.states ?? {},
+    });
+    this.dock = buildDock({
+      tiles: this.dockInputs,
+      vacuum_state: this.vacuumState,
+      pending: this.dockSwitcher.pendingRoles,
+      failed: this.dockSwitcher.failedRoles,
+    });
     this.controls = buildControls({
       supported_features: vacuum?.attributes.supported_features,
       state: this.vacuumState,
@@ -1160,6 +1188,11 @@ export class RoborockCard extends LitElement {
     this.changeSelection(toggleRoom(this.selection, id));
   };
 
+  private readonly onDockToggle = (role: DockRole): void => {
+    const tile = this.dockInputs.find((input) => input.role === role);
+    if (tile) void this.dockSwitcher.toggle(role, tile.entity_id, tile.state);
+  };
+
   private readonly onRepeat = (repeat: RepeatCount): void => {
     if (this.startWaiting) return;
     this.repeat = repeat;
@@ -1501,6 +1534,9 @@ export class RoborockCard extends LitElement {
     );
     const rooms = this.renderRoomArea(t);
     const settings = this.renderSettingsArea(t);
+    const dock = this.dock
+      ? renderDock({ model: this.dock, idBase: this.roomsIdBase }, t, this.onDockToggle)
+      : nothing;
     const job = renderRunList(
       {
         view: this.runController.view,
@@ -1520,7 +1556,7 @@ export class RoborockCard extends LitElement {
           onDock: this.onStopDialogDock,
         })
       : nothing;
-    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, settings, job, banner })}</ha-card>${dialog}`;
+    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, settings, dock, job, banner })}</ha-card>${dialog}`;
   }
 
   /** The end sensor role; an override without registry entry resolves to null (no line, no error). */

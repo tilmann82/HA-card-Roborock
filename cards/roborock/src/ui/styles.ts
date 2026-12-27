@@ -687,7 +687,8 @@ export const statusViewStyles = css`
 
   /* Rooms (increments 9 and 10). */
   .rooms,
-  .rooms-settings {
+  .rooms-settings,
+  .dock {
     /*
      * Accent for text, borders and fills of the selection UI. The plain --rc-fill reaches only 4.0:1 against white
      * with the HA default blue and 2.3:1 in dark themes; mixed 40 % towards the text color it holds 4.5:1 for text on
@@ -1824,6 +1825,275 @@ export const statusViewStyles = css`
       grid-column: 2;
       grid-row: 2 / span 2;
       align-self: center;
+    }
+  }
+
+  /* Dock section (increment 17f): switch tiles in a container-query grid. */
+  .dock {
+    display: grid;
+    gap: 12px;
+    margin-block: 0;
+    min-inline-size: 0;
+  }
+
+  .dock-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.35;
+    color: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 70%, transparent);
+  }
+
+  .dock-note .icon {
+    flex: none;
+    inline-size: 16px;
+    block-size: 16px;
+  }
+
+  .dock-grid {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dock-item {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+
+  .dock-grid > .dock-item:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  button.dock-tile {
+    position: relative;
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 4px;
+    min-block-size: 64px;
+    padding: 12px;
+    border: 2px solid color-mix(in srgb, var(--primary-text-color, #1c1c1e) 50%, transparent);
+    border-radius: 14px;
+    background: var(--rc-track);
+    color: var(--primary-text-color, #1c1c1e);
+    text-align: start;
+    transition:
+      background-color 150ms ease-out,
+      border-color 150ms ease-out,
+      color 150ms ease-out;
+  }
+
+  button.dock-tile:active {
+    transform: none;
+  }
+
+  button.dock-tile .icon {
+    inline-size: 24px;
+    block-size: 24px;
+  }
+
+  .dock-label {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .dock-state {
+    font-size: 13px;
+    font-weight: 500;
+    color: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 70%, transparent);
+  }
+
+  button.dock-tile[aria-checked="true"] {
+    border-color: var(--rc-accent);
+    background: var(--rc-accent);
+    color: var(--rc-on-accent);
+  }
+
+  button.dock-tile[aria-checked="true"] .dock-state {
+    color: inherit;
+  }
+
+  @media (hover: hover) {
+    button.dock-tile:not([aria-disabled="true"], [aria-busy="true"]):hover {
+      background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 12%, transparent);
+    }
+
+    button.dock-tile[aria-checked="true"]:not([aria-disabled="true"], [aria-busy="true"]):hover {
+      background: color-mix(in srgb, var(--rc-accent) 90%, var(--primary-text-color, #1c1c1e));
+    }
+  }
+
+  button.dock-tile:focus-visible {
+    outline: 3px solid var(--rc-accent);
+    outline-offset: -3px;
+  }
+
+  button.dock-tile[aria-checked="true"]:focus-visible {
+    outline-color: var(--rc-on-accent);
+  }
+
+  button.dock-tile[aria-disabled="true"] {
+    cursor: not-allowed;
+    color: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 60%, transparent);
+  }
+
+  /* The state text carries information ("Not available"), so it stays at the normal 70 % (4.5:1) while the rest dims. */
+  button.dock-tile[aria-disabled="true"] .dock-state {
+    color: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 70%, transparent);
+  }
+
+  /* Robot unavailable: the state stays readable, a switched-on tile keeps its accent border on the card color. */
+  button.dock-tile[aria-disabled="true"][aria-checked="true"] {
+    background: var(--card-background-color, #fff);
+    border-color: var(--rc-accent);
+    color: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 60%, transparent);
+  }
+
+  button.dock-tile[data-state="unavailable"] {
+    border-style: dashed;
+    background: var(--rc-track);
+  }
+
+  button.dock-tile[aria-busy="true"] {
+    cursor: progress;
+  }
+
+  button.dock-tile .spinner {
+    position: absolute;
+    inset-block-start: 12px;
+    inset-inline-end: 12px;
+    inline-size: 16px;
+    block-size: 16px;
+  }
+
+  .dock-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.35;
+    color: color-mix(in srgb, var(--error-color, #b3261e) 70%, var(--primary-text-color, #1c1c1e));
+  }
+
+  .dock-error .icon {
+    flex: none;
+    inline-size: 16px;
+    block-size: 16px;
+  }
+
+  /* One column up to 239 px; from 480 px the tile lies flat (icon left, text right). */
+  @container (max-width: 239px) {
+    .dock-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* Two narrow columns (240 to 359 px): "Staubentleerung" (about 120 px at 15 px) would split mid-word at 320 px. */
+  @container (min-width: 240px) and (max-width: 359px) {
+    button.dock-tile {
+      padding-inline: 10px;
+    }
+
+    .dock-label {
+      font-size: 14px;
+    }
+  }
+
+  @container (min-width: 480px) {
+    .dock-grid {
+      gap: 12px;
+    }
+
+    button.dock-tile {
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas:
+        "icon label"
+        "icon state";
+      align-items: center;
+      column-gap: 12px;
+      min-block-size: 56px;
+    }
+
+    button.dock-tile .icon:not(.spinner) {
+      grid-area: icon;
+    }
+
+    button.dock-tile .dock-label {
+      grid-area: label;
+      align-self: end;
+    }
+
+    button.dock-tile .dock-state {
+      grid-area: state;
+      align-self: start;
+    }
+  }
+
+  @container (min-width: 800px) {
+    .view:has(.controls:not(:empty)) > .dock {
+      grid-column: 2;
+      align-self: start;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    button.dock-tile {
+      transition: none;
+    }
+
+    button.dock-tile .spinner {
+      animation: none;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    button.dock-tile:not([aria-checked="true"]) {
+      border-color: var(--primary-text-color, #1c1c1e);
+    }
+
+    button.dock-tile:not([aria-checked="true"]) .dock-state {
+      color: var(--primary-text-color, #1c1c1e);
+    }
+
+    button.dock-tile[aria-disabled="true"] {
+      color: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 75%, transparent);
+    }
+  }
+
+  @media (forced-colors: active) {
+    button.dock-tile {
+      border-color: CanvasText;
+      color: ButtonText;
+    }
+
+    button.dock-tile[aria-checked="true"] {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+      border-color: Highlight;
+    }
+
+    button.dock-tile[aria-disabled="true"] {
+      border-color: GrayText;
+      color: GrayText;
+    }
+
+    button.dock-tile:focus-visible {
+      outline-color: CanvasText;
+    }
+
+    .dock-error {
+      color: CanvasText;
     }
   }
 

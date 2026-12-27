@@ -59,6 +59,8 @@ export interface StatusSlots {
   rooms?: TemplateResult;
   /** Settings area right after the room area, or after the controls without one (AC-217). */
   settings?: TemplateResult | typeof nothing;
+  /** Dock section after the settings area; shown while loading as well (a missing vacuum locks it, AC-237). */
+  dock?: TemplateResult | typeof nothing;
   /** Job area (increment 14): between progress/error and the controls. */
   job?: TemplateResult | typeof nothing;
   /** Replaces the plain error text of the view model (interrupted run, AC-120). */
@@ -68,7 +70,7 @@ export interface StatusSlots {
 function ready(
   vm: StatusViewModel,
   t: Translate,
-  { controls, map, mapBar, rooms, settings, job, banner }: StatusSlots,
+  { controls, map, mapBar, rooms, settings, dock, job, banner }: StatusSlots,
 ) {
   const shown = banner === undefined ? { label: null, text: vm.error } : banner;
   return html`
@@ -77,14 +79,14 @@ function ready(
       <h2 aria-live="polite">${vm.status}</h2>
       ${metrics(vm, t)} ${mapBar}
     </div>
-    ${progressBar(vm.progress, t)} ${errorBanner(shown)} ${job} ${controlsSlot(controls)} ${rooms} ${settings}
+    ${progressBar(vm.progress, t)} ${errorBanner(shown)} ${job} ${controlsSlot(controls)} ${rooms} ${settings} ${dock}
   `;
 }
 
 function unavailable(
   vm: StatusViewModel,
   t: Translate,
-  { controls, map, mapBar, rooms, settings, job }: StatusSlots,
+  { controls, map, mapBar, rooms, settings, dock, job }: StatusSlots,
 ) {
   const hasValues = [vm.battery, vm.progress].some((value) => value?.percent != null);
   return html`
@@ -94,7 +96,7 @@ function unavailable(
       <p class="hint">${t(hasValues ? "unavailable_stale_hint" : "unavailable_hint")}</p>
       ${metrics(vm, t)} ${mapBar}
     </div>
-    ${progressBar(vm.progress, t)} ${job} ${controlsSlot(controls)} ${rooms} ${settings}
+    ${progressBar(vm.progress, t)} ${job} ${controlsSlot(controls)} ${rooms} ${settings} ${dock}
   `;
 }
 
@@ -104,7 +106,7 @@ const skeletonMetric = () =>
     <div class="skeleton bar-value"></div>
   </div>`;
 
-const loading = (t: Translate) => html`
+const loading = (t: Translate, dock?: StatusSlots["dock"]) => html`
   <div class="placeholder" aria-busy="true">
     <div role="status" class="visually-hidden">${t("loading")}</div>
     <div class="skeleton map-block"></div>
@@ -115,6 +117,7 @@ const loading = (t: Translate) => html`
     <div class="skeleton track"></div>
     <div class="skeleton controls-block"></div>
   </div>
+  ${dock}
 `;
 
 const configError = (entityId: string, t: Translate) => html`
@@ -131,7 +134,7 @@ const configError = (entityId: string, t: Translate) => html`
 function body(vm: StatusViewModel, t: Translate, slots: StatusSlots): TemplateResult {
   switch (vm.kind) {
     case "loading":
-      return loading(t);
+      return loading(t, slots.dock);
     case "unavailable":
       return unavailable(vm, t, slots);
     case "config_error":

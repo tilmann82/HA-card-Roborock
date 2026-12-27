@@ -38,7 +38,7 @@ export interface DockModel {
 
 export interface BuildDockInput {
   tiles: readonly DockTileInput[];
-  vacuum_state: string | undefined;
+  vacuum_state: string | null | undefined;
   pending: ReadonlySet<DockRole>;
   failed: ReadonlySet<DockRole>;
 }
@@ -54,8 +54,8 @@ export function dockTiles(source: DockTileInputSource): DockTileInput[] {
   return tiles;
 }
 
-const isUnreachable = (state: string | undefined): boolean =>
-  state === "unavailable" || state === "unknown";
+const isUnreachable = (state: string | null | undefined): boolean =>
+  state == null || state === "unavailable" || state === "unknown";
 
 export function buildDock(input: BuildDockInput): DockModel | null {
   if (input.tiles.length === 0) return null;

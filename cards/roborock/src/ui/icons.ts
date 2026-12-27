@@ -91,3 +91,27 @@ export const unavailableIcon = () =>
   icon(
     "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2c1.85 0 3.55.63 4.9 1.69L5.69 16.9A8 8 0 0 1 12 4Zm0 16c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1A8 8 0 0 1 12 20Z",
   );
+
+/** Dock: mop with three hot-air waves (mop drying). */
+export const dockMopDryingIcon = () =>
+  strokeIcon(
+    svg`<path d="M7 9c-1.5-1.6 1.5-2.4 0-4M12 9c-1.5-1.6 1.5-2.4 0-4M17 9c-1.5-1.6 1.5-2.4 0-4" /><rect x="4" y="12.5" width="16" height="4.5" rx="2.25" /><path d="M7.5 17v3.5M12 17v3.5M16.5 17v3.5" />`,
+  );
+
+/** Dock: drop above a mop (mop washing). */
+export const dockMopWashingIcon = () =>
+  strokeIcon(
+    svg`<path d="M12 2.5c2.2 2.6 3.5 4.2 3.5 6a3.5 3.5 0 0 1-7 0c0-1.8 1.3-3.4 3.5-6Z" /><rect x="4" y="13.5" width="16" height="4.5" rx="2.25" /><path d="M7.5 18v3M12 18v3M16.5 18v3" />`,
+  );
+
+/** Dock: dust cloud above a bag with an arrow (dust emptying). */
+export const dockDustEmptyingIcon = () =>
+  strokeIcon(
+    svg`<circle cx="8.5" cy="4.5" r="1.1" fill="currentColor" stroke="none" /><circle cx="12" cy="3" r="1.1" fill="currentColor" stroke="none" /><circle cx="15.5" cy="4.5" r="1.1" fill="currentColor" stroke="none" /><path d="M6.5 8h11l1.5 11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2Z" /><path d="M12 11v6M9.5 14.5l2.5 2.5 2.5-2.5" />`,
+  );
+
+/** Dock: shield with a child figure (child lock). */
+export const dockChildLockIcon = () =>
+  strokeIcon(
+    svg`<path d="M12 2.5l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10v-6Z" /><circle cx="12" cy="9.5" r="1.7" /><path d="M9.3 16v-2.2a2.7 2.7 0 0 1 5.4 0V16" />`,
+  );
