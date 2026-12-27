@@ -180,7 +180,14 @@ async function open(
 
 const chip = (card: Card, name: string) => card.locator(".room-chip", { hasText: name });
 const settingsToggle = (card: Card) => card.locator(".rooms-settings-toggle");
-const startRooms = (card: Card) => card.locator(".room-start");
+/** The one start button; with chosen rooms it says "Ausgewählte Räume reinigen (n)" (AC-182, AC-186). */
+const startRooms = (card: Card) =>
+  card.locator(".controls").getByRole("button", { name: /^Ausgewählte Räume reinigen \(\d+\)$/ });
+/** Without a selection the same button says "Alle Räume reinigen" (AC-182, AC-190). */
+const startAll = (card: Card) =>
+  card.locator(".controls").getByRole("button", { name: "Alle Räume reinigen", exact: true });
+const repeatRadio = (card: Card, name: string) =>
+  card.getByRole("radiogroup", { name: "Wiederholungen" }).getByRole("radio", { name });
 
 async function lastCommand(ha: Ha): Promise<Record<string, unknown> | null> {
   return (await stateOf(ha, VACUUM)).attributes.last_command as Record<string, unknown> | null;
@@ -263,7 +270,7 @@ test("AC-38 start: Räume reinigen sends app_segment_clean with segments ascendi
   await chip(card, "Wohnzimmer").click();
   await chip(card, "Küche").click();
   await settingsToggle(card).click();
-  await card.getByRole("radio", { name: "2" }).click();
+  await repeatRadio(card, "2").click();
 
   await startRooms(card).click();
 
@@ -286,7 +293,7 @@ test("AC-65 job helper: the start writes the plan into the job helper", async ({
   await chip(card, "Wohnzimmer").click();
   await chip(card, "Küche").click();
   await settingsToggle(card).click();
-  await card.getByRole("radio", { name: "3" }).click();
+  await repeatRadio(card, "3").click();
 
   await startRooms(card).click();
 
@@ -481,7 +488,7 @@ test("AC-119 stop dialog: Start after a stopped room run asks before cleaning th
   await stopRun(ha, card);
   await expect(card.locator('.job-pill[data-kind="aborted"]')).toBeVisible();
 
-  await card.getByRole("button", { name: "Start", exact: true }).click();
+  await startAll(card).click();
 
   const dialog = card.locator("dialog.stop-dialog");
   await expect(dialog).toBeVisible();
@@ -497,7 +504,7 @@ test("AC-119 stop dialog: Zum Dock in the dialog sends the robot back to the doc
 }) => {
   const card = await open(haPage, openView, cardConfig.element);
   await stopRun(ha, card);
-  await card.getByRole("button", { name: "Start", exact: true }).click();
+  await startAll(card).click();
 
   await card.locator("dialog.stop-dialog .dialog-dock").click();
 
@@ -513,7 +520,7 @@ test("AC-119 stop dialog: Ganze Reinigung starten in the dialog starts the whole
 }) => {
   const card = await open(haPage, openView, cardConfig.element);
   await stopRun(ha, card);
-  await card.getByRole("button", { name: "Start", exact: true }).click();
+  await startAll(card).click();
 
   await card.locator("dialog.stop-dialog .dialog-start-all").click();
 

@@ -187,7 +187,9 @@ async function open(
   return mountCard(page, element);
 }
 
-const startButton = (card: Card) => card.getByRole("button", { name: "Start", exact: true });
+/** The one start button (AC-183); without a selection it says "Alle Räume reinigen" (AC-182). */
+const startButton = (card: Card) =>
+  card.locator(".controls").getByRole("button", { name: "Alle Räume reinigen", exact: true });
 const rowNames = (card: Card) => card.locator(".job-row .job-row-name");
 const rowOfStatus = (card: Card, status: string) =>
   card.locator(`.job-row[data-status="${status}"] .job-row-name`);

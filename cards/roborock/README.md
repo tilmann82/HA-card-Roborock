@@ -31,6 +31,23 @@ entities: # optional: Rollen von Hand zuordnen
 
 Der visuelle Editor bietet dieselben Felder; die Überschreibungen liegen im Aufklapper „Entitäten überschreiben“.
 
+## Funktionsumfang v0.4
+
+Zusätzlich zu v0.3: **eine Start-Taste** sowie **Saugstärke** und **Wisch-Intensität**.
+
+- Eine Start-Taste statt zwei Knöpfen: „Alle Räume reinigen“ (keine Auswahl), „Ausgewählte Räume reinigen
+  (n)“ (Auswahl) oder „Fortsetzen“ (Roboter pausiert; eine geänderte Auswahl gilt erst ab dem nächsten
+  Start). Wiederholungen wirken nur bei ausgewählten Räumen.
+- Im aufgeklappten Einstellungsbereich stehen, in dieser Reihenfolge: Standard-Reinigungsmodus,
+  **Saugstärke**, **Wisch-Intensität**, Wiederholungen.
+- Saugstärke und Wisch-Intensität wirken direkt am Gerät (nicht über einen Standard-Helfer) und lassen sich
+  auch während einer Reinigung ändern. Die Karte sendet den Wert etwa eine Sekunde nach der letzten Wahl
+  einmal; bei mehreren Antipp-Schritten zählt nur der letzte.
+- Sichtbarkeit nach Reinigungsmodus: „Nur Saugen“ zeigt nur die Saugstärke, „Nur Wischen“ nur die
+  Wisch-Intensität, „Saugen und Wischen“ beide. In „Benutzerdefiniert“ und „Smart“ sind beide gesperrt.
+- Die Wisch-Intensität nutzt eine `select`-Entität. Sie wird automatisch erkannt oder im Editor im Feld
+  „Wisch-Intensität“ zugeordnet (`entities.mop_intensity`).
+
 ## Funktionsumfang v0.3
 
 Zusätzlich zu v0.2: **Raumreinigung**.
@@ -39,7 +56,8 @@ Zusätzlich zu v0.2: **Raumreinigung**.
 - Auftragsliste mit Zuständen je Raum (enthalten / läuft / erledigt) und Gesamtstatus „Abgeschlossen“ oder
   „Abgebrochen“.
 - Stopp-Dialog: Er erscheint nicht vor dem Abbruch, sondern wenn nach einem gestoppten Raumlauf (Zustand
-  `idle`, Plan vorhanden) „Start“ gedrückt wird. Auswahl: „Ganze Reinigung starten“ oder „Zum Dock“.
+  `idle`, Plan vorhanden) die Start-Taste („Alle Räume reinigen“) gedrückt wird. Auswahl: „Ganze Reinigung
+  starten“ oder „Zum Dock“.
 - Zusammenklappbarer Einstellungsbereich für Modus und Wiederholungen.
 - Standardmodus über den Helfer `cleaning_mode_helper`: Die Karte liest und setzt ihn.
 - Geräteübergreifendes Teilen des Plans über den Helfer `job_helper`: Der Plan liegt als Text im Helfer,
@@ -125,6 +143,26 @@ Grenzen ab v0.3.3:
 - Seit v0.3.4: Die Taste „Start“ wartet 90 s auf die Zustandsänderung des Roboters (vorher 20 s).
 - Restrisiko: Startet jemand innerhalb von 120 s nach einem eigenen Ganz-Haus-Auftrag in der App eine
   Raumreinigung, kann sie dem alten Plan zugeordnet werden.
+
+Grenzen ab v0.4.0 (am Gerät noch nicht geprüft; Änderungen folgen ggf. in einer späteren Version):
+
+- Ob Saugstärke und Wisch-Intensität nach einem Lauf auf einen Standardwert zurückspringen, ist am Gerät
+  noch nicht geprüft. Die Karte setzt sie nur auf Wunsch und hat dafür keinen Standard-Helfer.
+- Ob das Setzen des Reinigungsmodus die Saugstärke oder die Wisch-Intensität verändert, ist ungeprüft.
+- Ob eine Änderung während eines laufenden Auftrags sofort wirkt, ist ungeprüft. Die Karte sendet sie in
+  jedem Fall.
+- In den Modi „Benutzerdefiniert“ und „Smart“ sind Saugstärke und Wisch-Intensität nicht einstellbar; die
+  Karte zeigt sie gesperrt mit Hinweis.
+- Pseudo-Werte der Geräteliste (`off`, `smart_mode`, `custom`) werden nicht zur Auswahl angeboten.
+- „Wiederholungen“ gelten nur für ausgewählte Räume; bei „Alle Räume reinigen“ sind sie nicht wirksam.
+- Bei „Fortsetzen“ gilt eine geänderte Raumauswahl erst ab dem nächsten Start.
+
+Seit v0.4.0:
+
+- Eine Start-Taste mit dynamischem Text („Alle Räume reinigen“ / „Ausgewählte Räume reinigen (n)“ /
+  „Fortsetzen“); der Knopf „Räume reinigen“ entfällt.
+- Neue Rolle `entities.mop_intensity` (optional, `select.*`) für die Wisch-Intensität. Die Saugstärke wird
+  aus den Attributen der Staubsauger-Entität gelesen.
 
 ## Funktionsumfang v0.2
 

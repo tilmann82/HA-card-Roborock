@@ -190,7 +190,9 @@ async function open(
 }
 
 const chip = (card: Card, name: string) => card.locator(".room-chip", { hasText: name });
-const startRooms = (card: Card) => card.locator(".room-start");
+/** The one start button; with chosen rooms it says "Ausgewählte Räume reinigen (n)" (AC-182, AC-186). */
+const startRooms = (card: Card) =>
+  card.locator(".controls").getByRole("button", { name: /^Ausgewählte Räume reinigen \(\d+\)$/ });
 const rowNames = (card: Card) => card.locator(".job-row .job-row-name");
 const rowOfStatus = (card: Card, status: string) =>
   card.locator(`.job-row[data-status="${status}"] .job-row-name`);

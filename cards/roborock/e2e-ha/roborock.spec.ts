@@ -60,7 +60,8 @@ test("AC-11 controls: the template vacuum offers start, pause, stop and return t
   await openView("karten");
   const card = haPage.locator(cardConfig.element).first();
 
-  for (const name of ["Start", "Pause", "Stop", "Zum Dock"]) {
+  // The one start button says "Alle Räume reinigen" without a room selection (AC-182).
+  for (const name of ["Alle Räume reinigen", "Pause", "Stop", "Zum Dock"]) {
     await expect(card.getByRole("button", { name })).toBeVisible();
   }
 });
@@ -75,7 +76,7 @@ test("AC-14 start: pressing Start makes the vacuum clean and the card shows the 
   const card = haPage.locator(cardConfig.element).first();
   await expect(card).toBeVisible();
 
-  await card.getByRole("button", { name: "Start" }).click();
+  await card.getByRole("button", { name: "Alle Räume reinigen" }).click();
 
   await expect.poll(() => vacuumState(ha)).toBe("cleaning");
   await expect(card).toContainText(/cleaning/i);
@@ -148,7 +149,7 @@ test("AC-17 unavailable: the vacuum becoming unavailable shows the unavailable s
 
   try {
     await expect(card).toContainText("Nicht verfügbar");
-    for (const name of ["Start", "Pause", "Stop", "Zum Dock"]) {
+    for (const name of ["Alle Räume reinigen", "Pause", "Stop", "Zum Dock"]) {
       await expect(card.getByRole("button", { name })).toBeDisabled();
     }
   } finally {
@@ -305,7 +306,7 @@ for (const scheme of COLOR_SCHEMES) {
     }) => {
       await openView("karten");
       const start = haPage.locator(cardConfig.element).first().getByRole("button", {
-        name: "Start",
+        name: "Alle Räume reinigen",
       });
       await expect(start).toBeVisible();
 
@@ -471,7 +472,7 @@ test.describe("map image", () => {
     try {
       await expect(card.locator(".map")).toContainText(/nicht verfügbar/i);
       await expect(card.locator(".map img")).toHaveCount(0);
-      await expect(card.getByRole("button", { name: "Start" })).toBeEnabled();
+      await expect(card.getByRole("button", { name: "Alle Räume reinigen" })).toBeEnabled();
     } finally {
       await ha.rest("POST", "/api/services/template/reload", {});
     }

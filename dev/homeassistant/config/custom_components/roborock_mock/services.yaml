@@ -13,3 +13,34 @@ set_state:
             - paused
             - returning
 reset:
+set_value:
+  fields:
+    entity_id:
+      required: true
+      example: vacuum.ruby
+      selector:
+        entity:
+          integration: roborock_mock
+    value:
+      required: true
+      example: balanced
+      selector:
+        text:
+set_available:
+  fields:
+    entity_id:
+      required: true
+      example: vacuum.ruby
+      selector:
+        entity:
+          integration: roborock_mock
+    available:
+      required: true
+      selector:
+        boolean:
+set_failure:
+  fields:
+    fail:
+      required: true
+      selector:
+        boolean:

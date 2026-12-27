@@ -56,6 +56,16 @@ Ergebnis stehen erledigte Räume zuerst. Außerdem wartet die Taste „Start“ 
 Roboter, bevor „Keine Rückmeldung vom Gerät“ erscheint (vorher 20 Sekunden, das war bei langsam startenden
 Robotern zu kurz).
 
+### Änderungen in v0.4.0
+
+Eine Start-Taste: Der Knopf „Räume reinigen“ entfällt. Die Taste „Start“ zeigt „Alle Räume reinigen“, wenn
+keine Räume gewählt sind, und „Ausgewählte Räume reinigen (n)“, wenn Räume gewählt sind; bei pausiertem
+Roboter heißt sie „Fortsetzen“. Im Einstellungsbereich gibt es neu die **Saugstärke** und die
+**Wisch-Intensität** (je nach Reinigungsmodus sichtbar; Änderungen werden nach einer Sekunde Ruhe einmal
+gesendet), außerdem ist die Reihenfolge Modus, Saugstärke, Wisch-Intensität, Wiederholungen. Die Wisch-Intensität
+braucht eine `select`-Entität (wird automatisch erkannt oder im Editor zugeordnet). Bekannte Grenzen: siehe
+„Bekannte Grenzen“ in der Kartendokumentation (`cards/roborock/README.md`).
+
 Details je Version: [cards/roborock/README.md](cards/roborock/README.md).
 
 ## Installation über HACS
