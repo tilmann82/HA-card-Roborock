@@ -2165,6 +2165,311 @@ das Feld derzeit nicht aus (bei späterer Auswertung `mop_intensity` mit Fallbac
 (Karten-Ebene); `core/roles.test.ts` unverändert. Wird ein zweiter Override-Fallback nötig, die Regel nach
 `core/roles.ts` verlegen (dann B für alle betroffenen Rollen).
 
+## Nachtrag: v0.4.1 – Startfrist nach Status, Wisch-Intensität im Lauf, Bereich „Dock“ (2026-12-27)
+
+- **Status:** angenommen. Rückfragen R-1 bis R-3 vom Nutzer am 2026-12-27 nach Empfehlung beantwortet
+  (unten); Spec um AC-242 ergänzt.
+- **Spec:** `docs/specs/roborock-card-v0.4.1-entwurf.md` (AC-221 bis AC-241, freigegeben 2026-12-27;
+  A-1 bis A-7 sind Arbeitsannahmen), Backlog v0.4.1 in `roborock-card-v0.4.0-entwurf.md`, Verlaufsdaten
+  `history-12.csv` (Plan 08:43:31, Status `washing_the_mop` 08:43:32, `vacuum.robert` `docked` bis
+  `cleaning` 08:45:50).
+- **Kennung:** Y-1 ff. („V“ ist seit v0.3.2 vergeben), Inkremente 17a ff.
+- **Befunde im Code (entscheidend):**
+  1. Heute gibt es **zwei** 90-s-Fristen für einen Start: `START_TIMEOUT_MS` im `ActionRunner` (Browser-Timer
+     ab dem Sendeschritt; steuert Wartezustand der Taste, Sperre von Pause/Stopp und „Keine Rückmeldung“,
+     AC-90/AC-181) und `START_GRACE_SECONDS` im Reducer (Ereignis `launch`, Serverzeit ab der Rückkehr des
+     Aufrufs; steuert Phase `starting`, Anzeige „Roboter startet …“ und Rückfall AC-166). Dazu vergisst der
+     `RunController` sein `ownLaunch` nach `launch.at + START_GRACE_SECONDS`.
+  2. Der Reducer bekommt Status-Sensor-Ereignisse bereits (`status`), wertet aber nur `cleaning` aus. Live-
+     Ereignisse werden in Ankunftsreihenfolge eingespeist und auf `lastAt` angehoben (`feed`), beim
+     Nachspielen nach `at` sortiert.
+  3. `StrengthSender.flush()` sendet „fire and forget“ (`void this.run`); eine Reihenfolge „erst Wert, dann
+     Start“ ist so nicht herstellbar. `sync({ locked: true })` löscht außerdem `inFlight` und den Fehler –
+     für eine Laufsperre, die genau in dem Moment beginnt, in dem der ausstehende Wert gesendet wird, falsch.
+  4. Alle vier Dock-Schalter hängen in HA Core (`roborock/switch.py`, V1-Geräte wie S8 MaxV Ultra) am
+     **Dock-Gerät** (`is_dock_entity=True`): `translation_key` `mop_drying`, `mop_washing`, `dust_emptying`
+     (`DOCK_SWITCH_DESCRIPTIONS`) und `child_lock` (`SWITCH_DESCRIPTIONS`). Das abweichende Präfix
+     `switch.robert_dock_kindersicherung` ist eine Folge der Entity-ID-Vergabe, nicht eines anderen Geräts.
+     `findDock` (Kennung `<duid>_dock`, ohne Kennungen Name „<Vacuum> Dock“) und `on_dock` gibt es bereits.
+  5. Beifund (nicht v0.4.1): Die Rolle `dnd` sucht `translation_key` `do_not_disturb`; HA Core nennt ihn
+     `dnd_switch`. Die Rolle wird derzeit nicht angezeigt → Issue anlegen, nicht in diesem Release ändern.
+
+### Y-1 Statusgesteuerte Startfrist (AC-224 bis AC-227)
+
+**Wo sitzt die Regel?**
+
+- **A: Reiner Reducer als einzige Regelstelle, `ActionRunner` nur noch freigeben.** Das bestehende
+  `launch` des Reducers (V-1) erhält die Lebenszeichen-Logik und die neue Frist; `nextDeadline` liefert sie,
+  der `RunController` stellt seinen einen Timer darauf (wie heute). Der `ActionRunner` behält seine 90 s
+  (ohne Lebenszeichen gilt AC-90 unverändert) und bekommt eine generische Methode `release(action)`, die
+  ein Warten ohne `timedOut` beendet; die Karte ruft sie, sobald `RunView.start_alive` gilt. Vorteile: eine
+  Regelstelle, als Ereignisfolge mit Zeitstempeln testbar (Beispiele aus AC-226 wörtlich als Tests);
+  derselbe Zeitmechanismus wie Startfrist und Vorwert-Frist (V-2); Nachspielen nach Neuladen der Maps
+  liefert dasselbe Ergebnis; `ActionRunner` bleibt statusneutral. Nachteile: Reducer und Controller wachsen
+  leicht; Fristen in Serverzeit erben die bekannte Versatzlücke (N-4, s. Risiken). Aufwand M.
+- **B: Eigener `StartWatch`-Controller in Browserzeit** (reiner Kern `core/start-window.ts` + Timer), der
+  Lebenszeichen und Frist berechnet und dem Reducer das Ende per neuem Ereignis `launch_end` meldet.
+  Vorteile: frei von Uhrversatz. Nachteile: dritte Zeitquelle neben `ActionRunner` und Reducer; der Reducer
+  verliert seine eigene Startfrist (V-1-Vertrag ändert sich), das Nachspielen braucht zusätzlich das
+  Ende-Ereignis; Regeln verteilt auf drei Stellen. Aufwand M–L.
+- **C: `ActionRunner` verlängert `START_TIMEOUT_MS` nach Status.** Verworfen: Der generische Runner
+  (auch Kartenwahl) müsste Status-Sensor und Lebenszeichen kennen; die Anzeige-Frist im Reducer bliebe bei
+  90 s, d. h. „Roboter startet …“ fiele trotzdem nach 90 s zurück (AC-226 verletzt) – zwei Regelstellen.
+
+**Entscheidung: A.**
+
+**Lebenszeichen und Zeitbasis (A-2).** Ein Lebenszeichen wird **nicht** über einen Zeitstempelvergleich
+„Status-`last_changed` > Auslösezeit“ erkannt, sondern über Reihenfolge und Ausgangswert – damit ist es
+unabhängig vom Uhrversatz:
+
+1. Die Karte liest beim **Auslösen** (Tippen, vor Modus, Helfer und Aufruf) den Zustand des Status-Sensors
+   und übergibt ihn mit `runController.launch(job, rooms, status_before)`; das Ereignis wird
+   `{ type: "launch", at, job, rooms, status_before }` (auch im gespeicherten `ownLaunch`).
+2. Der Reducer führt `status_now` (letzter Status-Wert, unabhängig vom Lauf). Beim `launch`: Ist `status_now`
+   ein Lebenszeichen-Status **und** ≠ `status_before`, gilt das Lebenszeichen ab `launch.at` (der Wechsel
+   lag zwischen Auslösen und Rückkehr des Aufrufs oder ist beim Nachspielen vor `launch` einsortiert).
+3. Während `launch` gesetzt ist: ein `status`-Ereignis mit Wert aus `START_SIGN_STATUSES` und ≠ vorigem
+   `status_now` setzt `launch.sign = Wert`, `launch.alive = true`; jeder andere Wert (auch `unavailable`,
+   `unknown`, andere Schreibweise) bei gesetztem `sign` beendet es: `sign = null`, `sign_end = at`.
+4. AC-227 folgt daraus: Steht der Sensor schon vor dem Auslösen auf `washing_the_mop` und wechselt nicht,
+   gibt es kein Ereignis und `status_now === status_before` → kein Lebenszeichen, 90 s. Ohne Status-Sensor
+   kommt nie ein `status`-Ereignis → v0.4.0-Verhalten.
+
+`START_SIGN_STATUSES = ["washing_the_mop", "emptying_the_bin"]` steht nur in `core/run-reducer.ts` (NFA
+„Liste an genau einer Stelle“); die Ansicht bekommt nur den Wert.
+
+**Rechenregel (AC-226, A-4)** als reine Funktion `launchDeadline(launch)` in `core/run-reducer.ts`:
+
+- `sign !== null` → `launch.at + START_MAX_SECONDS` (600, neue benannte Konstante);
+- sonst `min(launch.at + START_MAX_SECONDS, (sign_end ?? launch.at) + START_GRACE_SECONDS)` (90 s bleiben
+  die Konstante für den Nachlauf).
+
+`nextDeadline` und `settle` verwenden `launchDeadline` statt `launch.at + START_GRACE_SECONDS`. Bezugspunkt
+bleibt `launch.at` (Rückkehr des Aufrufs, wie V-1); die Abweichung zum Tippen beträgt die Dauer von Modus,
+Helfer und Aufruf (wenige Sekunden) und war schon in v0.4.0 so. Beispiele: Befund → `cleaning` nach 139 s
+startet den Lauf (`startRun` löscht `launch`); Lebenszeichen endet bei 120 s → Ablauf 210 s; Lebenszeichen
+hält 11 min → Ablauf 600 s.
+
+**`RunView`** erhält `start_sign: "washing_the_mop" | "emptying_the_bin" | null` (anliegendes
+Lebenszeichen, nur in Phase `starting`) und `start_alive: boolean` (seit dem Auslösen trat eines ein). Der
+**`RunController`** vergisst `ownLaunch` nicht mehr nach `START_GRACE_SECONDS`, sondern wenn der Reducer
+keinen `launch` mehr hält (Laufbeginn oder `launchDeadline` erreicht), spätestens nach
+`START_MAX_SECONDS` (Obergrenze für das Nachspielen).
+
+**Freigabe in der Karte (AC-225).** In `willUpdate`: `phase === "starting" && start_alive` →
+`actionRunner.release("start")` (Timer weg, kein `timedOut`, also kein „Keine Rückmeldung“). Damit endet
+`startWaiting`, die Beschriftung taut auf, Chips und „Wiederholungen“ folgen wieder der Matrix.
+
+- `buildControls` erhält `start_alive: boolean`: Pause und Stopp zusätzlich bei `docked`/`idle` bedienbar.
+  `actionsLocked` (AC-189) bleibt unverändert, denn er greift nur bis zur Rückkehr des Aufrufs, und ohne
+  Rückkehr gibt es kein `launch` und damit kein `start_alive`.
+- `buildStartButton` erhält `start_expected: boolean` (= `phase === "starting" && start_alive`): `intent`
+  ist dann `null` (kein zweiter Start). Darstellung nach **R-2** (entschieden): ohne Spinner, aktuelle
+  Beschriftung, `aria_disabled: true`, `hint` = neuer Schlüssel `start_hint_already_started` („Start bereits
+  ausgelöst“ / „Start already triggered“), Spec AC-242.
+- Auftragsanzeige: In Phase `starting` zeigt `run-list-view.ts` bei `start_sign` „Moppwäsche …“ bzw.
+  „Staubentleerung …“ an der Stelle von „Roboter startet …“ (gleiches Element, nur der Text wechselt).
+- `ActionRunner.trigger` bekommt die Frist als Parameter (`timeoutMs`, Standard `ACTION_TIMEOUT_MS`); beide
+  Start-Sendeschritte übergeben `START_TIMEOUT_MS`. Damit entfällt die Kopplung an den Aktionsnamen
+  „start“ (Backlog aus W-4).
+
+**Risiken Y-1.** (1) Fristen in Serverzeit: Bei einem nicht korrigierten Vorlauf der Browseruhr (15 bis 80 s,
+N-4) liegt `launch.at` zu spät, `sign_end` (Server-`last_changed`) korrekt; der Nachlauf von 90 s kann sich
+um diesen Betrag verkürzen. Innerhalb von ±15 s höchstens 15 s Fehler. Akzeptiert wie N-4. (2) Kehrt der
+Start-Aufruf nicht zurück, während der Roboter schon den Mopp wäscht, gibt es kein `launch` und damit kein
+Lebenszeichen; nach 90 s erscheint AC-90 (v0.4.0-Verhalten, Dienstaufrufe kehren in der Praxis in
+Sekunden zurück). (3) Ein Lebenszeichen zwischen dem Ablauf des `ActionRunner` (ab Sendeschritt) und dem der
+Reducer-Frist (ab Rückkehr) ist möglich, aber nur in einem Fenster von der Dauer des Aufrufs: AC-90 wurde dann
+schon gezeigt. (4) Pause/Stopp im Zustand `docked` während der Moppwäsche (A-3 offen): Wechselt das Vacuum
+darauf nicht, endet das Warten des `ActionRunner` nach 20 s mit „Keine Rückmeldung“. Nach **R-3**
+(entschieden) beendet Stopp die Erwartung des Laufs nicht; Frist und Wisch-Sperre folgen weiter AC-226.
+
+### Y-2 Wisch-Intensität im Lauf gesperrt (AC-228 bis AC-231)
+
+**Definition „Lauf“** als reine Funktion `inRun({ vacuum_state, start_expected })` in `core/strengths.ts`:
+`true`, wenn `vacuum_state ∈ {cleaning, paused, returning}` (b) oder die Karte einen eigenen Start erwartet
+(a). Die Karte setzt `start_expected = startWaiting || runView.phase === "starting"`: `startWaiting` deckt
+die Zeit vom Tippen bis zur Rückkehr bzw. bis zum Ablauf des `ActionRunner` ab, `starting` die Zeit nach der
+Rückkehr bis Laufbeginn oder `launchDeadline` (Y-1). Ein gescheiterter Aufruf erzeugt kein `launch` →
+Sperre endet. Moppwäsche nach dem Lauf (`docked`, kein eigener `launch`) ist kein Lauf.
+
+**Sperrgrund und Rangfolge** als reine Funktion `strengthLock({ unavailable, mode_locked, in_run })` →
+`"unavailable" | "mode" | "run" | null`, ersetzt die zwei Booleans an `settings-view.ts`; die Saugstärke
+übergibt immer `in_run: false` (AC-231). Rangfolge nach **R-1** (entschieden): `"mode"` vor
+`"unavailable"` vor `"run"` (AC-219 maßgeblich, AC-229 angepasst).
+
+**Senden vor dem Start (AC-230):**
+
+- **A: `StrengthSender.flushNow(): Promise<void>` und eigener Sperrgrund „Lauf“ im Sender.** `flushNow`
+  nimmt den ausstehenden Wert synchron (Timer weg, `pending → inFlight`), sendet nur, wenn er vom
+  Gerätewert abweicht, und löst nach der Rückkehr auf; es wird nie verworfen (Fehler setzt wie heute
+  `error`, AC-212). `sync` erhält statt `locked: boolean` den Grund `lock: "mode" | "run" | null`: `"mode"`
+  wie bisher (verwerfen, Fehler löschen); `"run"` verwirft nur `pending` (AC-230 zweiter Teil, Lauf aus der
+  App) und lässt `inFlight` und `error` stehen. In `onStart` in dieser Reihenfolge: Intent prüfen →
+  `const sent = mopSender.flushNow()` (synchron vor jeder Sperre) → neues Flag `strengthFlushing` (Teil von
+  `startLocked`, also sofort Wartezustand und Laufsperre, kein Doppelstart) → `await sent` → bestehende
+  Startkette unverändert (Modus, Helfer, AC-127-Prüfung, Aufruf). Scheitert das Setzen, läuft der Start
+  trotzdem. Die Saugstärke wird nicht angefasst (AC-231, AC-201). Vorteile: kleinster Eingriff, Reihenfolge
+  garantiert, Sender bleibt mit Fake-Timern prüfbar. Nachteile: `onStart` wird asynchron um einen Schritt
+  länger; ein weiteres Flag in `startLocked`. Aufwand S–M.
+- **B: Schritt „Vor-Start-Einstellungen“ in `ModeStartRunner`** (in X-4 „Teuer später“ angedacht).
+  Vorteile: alle Vor-Start-Schritte an einer Stelle. Nachteile: verallgemeinert einen abgenommenen Pfad für
+  einen einzigen Wert; mehr Regressionsrisiko. Erst sinnvoll, wenn Standard-Helfer für Stärken kommen.
+- **C: `flush()` ohne Warten, dann sofort starten.** Verworfen: Die Reihenfolge der Ausführung in HA ist
+  nicht garantiert (Dienste laufen nebenläufig), AC-230 verlangt „erst danach“.
+
+**Entscheidung: A.** Beim Eintritt in die Laufsperre ruft die Karte keinen `flush` (anders als beim
+Ausblenden, AC-215): Nur der eigene Start sendet, alles andere wird verworfen.
+
+**Risiko Y-2.** Der Modus wird **nach** dem Wert gesetzt (Spec: W vor den Schritten nach AC-113). Setzt das
+Gerät beim Moduswechsel die Wisch-Intensität zurück (G-4 b), geht W verloren. Das steht nicht im Widerspruch
+zur Spec, ist aber in der README unter „Bekannte Grenzen“ zu nennen; Gerätetest nach Release.
+
+### Y-3 Bereich „Dock“ (AC-232 bis AC-240)
+
+**Erkennung:**
+
+- **A: Vier neue Rollen im bestehenden Rollenmechanismus.** `types.ts` `ROLES` und `core/roles.ts` `RULES`
+  um `dock_mop_drying` (`mop_drying`), `dock_mop_washing` (`mop_washing`), `dock_dust_emptying`
+  (`dust_emptying`), `dock_child_lock` (`child_lock`) ergänzen, alle `domain: "switch"`, Plattform
+  `roborock`, `on_dock: true`. Neu in `RoleRule`: `fallback_vacuum: true` für diese vier – findet sich auf
+  dem Dock-Gerät nichts (oder gibt es kein Dock-Gerät), wird auf dem Vacuum-Gerät gesucht (deckt Modelle ab,
+  bei denen z. B. `child_lock` am Roboter hängt). Vorteile: gleiche Regel wie alle Rollen (Entscheidung 2),
+  `findDock` inkl. Rückfall für Nicht-Admins wiederverwendet, Editorfelder und Overrides kommen fast
+  kostenlos. Nachteile: `ROLES` wächst auf 17; abweichende `translation_key` anderer Modellreihen (z. B.
+  Q10 `dust_collection`) bleiben unerkannt (Override hilft). Aufwand S.
+- **B: Erkennung über Namen/Entity-ID-Präfix.** Verworfen (Spec: Präfixe uneinheitlich).
+- **C: Alle `switch`-Entitäten des Dock-Geräts anzeigen.** Verworfen: bringt fremde Schalter (z. B.
+  `status_indicator`), keine feste Reihenfolge und Beschriftung nach AC-233.
+
+**Entscheidung: A.**
+
+**Overrides und „Entität fehlt“ (AC-236, AC-238).** `config.ts` prüft für die vier Schlüssel die Domain
+`switch` (neue Schlüssel, keine Rückwärtsfolgen; Meldung wie AC-63/AC-198). Wie bei X-9 soll ein
+überschriebener Schalter auch ohne Registry-Eintrag wirken. Mit dem zweiten Fall dieser Art zieht die Regel
+in den Kern, aber nicht in `resolveRoles` (der keine Zustände kennt), sondern in die neue reine Funktion
+`dockTiles` in `core/dock.ts`: `entity_id = override ?? role`, Kachel nur, wenn die Entität in
+`hass.states` existiert. `mop_intensity` bleibt bei X-9 A (kein Umbau ohne Not).
+
+**Schalten:**
+
+- **A: Kleiner `DockSwitcher` (ReactiveController) in `dock-switcher.ts`.** Je Rolle `pending` (bis zur
+  Rückkehr des Aufrufs, A-7: keine optimistische Anzeige) und `failed`; `toggle(role, entityId, state)`
+  ruft genau einmal `switch.turn_on`/`turn_off` (`callSwitch` in `ha/services.ts`), ignoriert Auslösen bei
+  `pending`, Laufzähler je Rolle gegen veraltete Antworten, `failed` endet mit dem nächsten `toggle`;
+  `reset()` beim Wechsel der Vacuum-Entität, `hostDisconnected` → `reset`. Vorteile: Muster wie
+  `ActionRunner`/`StrengthSender`, Kacheln unabhängig voneinander (AC-234 „dieselbe Kachel“), voll
+  unit-testbar. Aufwand S.
+- **B: `ActionRunner` je Kachel.** Verworfen: wartet auf einen Vacuum-Zustandswechsel mit 20-s-Frist und
+  „Keine Rückmeldung“ – andere Semantik als AC-234/AC-235.
+- **C: Felder in der Karte.** Verworfen: `roborock-card.ts` (> 1400 Zeilen) wächst weiter, Logik nur über
+  Komponententests prüfbar.
+
+**Entscheidung: A.**
+
+**Modell und Ansicht.** `core/dock.ts` → `buildDock({ tiles, vacuum_state, pending, failed })` liefert
+`null` (kein Bereich, AC-232) oder `{ robot_unavailable, tiles: [{ role, label, state: "on" | "off" |
+"unavailable", disabled, pending, error }] }` in fester Reihenfolge (AC-233). Gesperrt ist eine Kachel bei
+eigener Entität `unavailable`/`unknown` (Text „Nicht verfügbar“, AC-236) oder bei Vacuum
+`unavailable`/`unknown` (Zustand bleibt sichtbar, gemeinsamer Hinweis, AC-237 – Annahme, bei Gegenvariante
+eine Zeile in `buildDock`). Laufsperren fließen bewusst nicht ein (AC-239). `ui/dock-view.ts`
+(`renderDock`) rendert `<section aria-labelledby>` mit Überschrift, Raster mit zwei Spalten, je Kachel ein
+`<button role="switch" aria-checked>` (Leertaste/Eingabetaste nativ), `aria-disabled` statt `disabled`,
+`aria-describedby` auf die Fehlermeldung, ein dauerhaft gerenderter `aria-live="polite"`-Bereich für die
+Fehlermeldung. Icons als eigene SVG-Pfade in `ui/icons.ts` (`aria-hidden`, Annahme AC-233; bei
+Gegenvariante `ha-state-icon` statt Pfad, Modell unverändert). Die Karte rendert den Bereich nach
+`settings-view` an derselben Stelle, unabhängig von Raumliste und Auf/Zu (AC-232). `shouldUpdate` beobachtet
+die vier Entitäten. Gestaltung, Maße, Zustände: Vorgabe des ui-designers vor Rot (Spec, UI-Anforderungen).
+
+### Y-4 Modus `custom` und Raumzahl (AC-221 bis AC-223)
+
+**`custom` im Wähler.** Benannte Liste `UNSELECTABLE_MODES = ["custom"]` in `core/default-mode.ts`;
+`buildModePicker` filtert sie aus `options` (Leerzustand nach AC-121, wenn nichts übrig bleibt) und liefert
+bei Helferwert `custom` (gültige Select-Option) zusätzlich `unselectable_value: "custom"`.
+`resolveDefaultMode` bleibt unverändert, damit ein Start weiter `custom` setzt (AC-222, A-6).
+
+- **A: `<option value="custom" disabled selected>` im nativen `<select>`** plus Hinweis per
+  `aria-describedby`. Vorteile: Browser zeigen eine deaktivierte, gewählte Option als aktuellen Wert und
+  lassen sie weder per Zeiger noch per Tastatur wählen; Darstellung bleibt nach X-7 ein natives `<select>`.
+  Nachteile: Screenreader sagen „nicht verfügbar“ bzw. „abgeblendet“ zusätzlich an (unschädlich, deckt sich
+  mit dem Hinweis). Aufwand S.
+- **B: Wert als Text neben einem `<select>` ohne Auswahl.** Verworfen: zwei Anzeigen für einen Wert, ein
+  `<select>` ohne gewählte Option zeigt je nach Browser die erste Option an (irreführend).
+
+**Entscheidung: A.** **Raumzahl (AC-223):** Zähler `rooms-count` und Text `rooms_selected_count` entfallen
+ersatzlos aus `rooms-view.ts`/`i18n.ts`; keine Architekturfrage.
+
+### Modulzuschnitt (v0.4.1)
+
+| Ort | Änderung |
+|---|---|
+| `src/core/run-reducer.ts` | `status_now`, `launch.status_before`/`sign`/`alive`/`sign_end`, `START_SIGN_STATUSES`, `START_MAX_SECONDS`, `launchDeadline`, `RunView.start_sign`/`start_alive`. |
+| `src/run-controller.ts` | `launch(job, rooms, status_before)`; `ownLaunch` lebt so lange wie der Reducer-`launch`, höchstens `START_MAX_SECONDS`. |
+| `src/action-runner.ts` | `trigger(..., timeoutMs)`, `release(action)`; Namenskopplung „start“ entfällt. |
+| `src/core/actions.ts`, `src/core/start-button.ts` | `start_alive` bzw. `start_expected` als Eingang. |
+| `src/core/strengths.ts`, `src/strength-sender.ts` | `inRun`, `strengthLock`; `flushNow`, `sync({ lock })`. |
+| `src/core/default-mode.ts`, `src/ui/settings-view.ts` | `UNSELECTABLE_MODES`, `unselectable_value`; Sperrgrund statt zwei Booleans, Hinweis „Im Lauf nicht änderbar“. |
+| `src/types.ts`, `src/core/roles.ts`, `src/config.ts`, `src/editor-schema.ts` | Vier Dock-Rollen, `fallback_vacuum`, Domainprüfung `switch`, vier Editorfelder. |
+| `src/core/dock.ts`, `src/dock-switcher.ts`, `src/ha/services.ts` (neu bzw. `callSwitch`) | Dock-Modell, Schalt-Controller. |
+| `src/ui/dock-view.ts` (neu), `src/ui/icons.ts`, `src/ui/styles.ts`, `src/ui/run-list-view.ts`, `src/ui/rooms-view.ts`, `src/i18n.ts` | Bereich „Dock“, vier Icons, Texte de/en, Status-Text im Wartezustand, Zähler entfernt. |
+| `src/roborock-card.ts` | `status_before` beim Tippen, `release`, `strengthFlushing` und Reihenfolge in `onStart`, Laufsperre, Dock-Verdrahtung, `shouldUpdate`. |
+
+`packages/` bleibt unberührt (nichts wird zweimal gebraucht). Keine neue Abhängigkeit.
+
+**Datenfluss.** Neu gelesen: Zustand des Status-Sensors beim Tippen (Karte) und als `status`-Ereignis
+(Controller, schon vorhanden); `state` der vier Dock-Schalter (neu in `shouldUpdate`). Status-Ereignis →
+Reducer (`launch.sign`) → `RunView` → Karte: `release`, Pause/Stopp, Start-Taste, Text, Laufsperre;
+`nextDeadline` → ein Timer im Controller → `clock` → Rückfall. Dock: Tippen → `DockSwitcher.toggle` → ein
+Dienstaufruf → HA meldet den neuen Zustand über `hass` → Kachel folgt; lokal nur `pending`/`failed` je
+Rolle, nichts gespeichert.
+
+### Teststrategie (v0.4.1)
+
+| Schicht | Inhalt |
+|---|---|
+| Unit (Kern) | Reducer als Ereignisfolgen: Befund (`launch` mit `status_before` `charging`, +1 s `washing_the_mop`, +139 s `cleaning` → Lauf, kein Rückfall); Ende des Lebenszeichens bei 120 s → Ablauf genau bei 210 s; 11 min Lebenszeichen → Ablauf 600 s; `status_before` = `washing_the_mop` ohne Wechsel → 90 s (AC-227); Wechsel vor `launch` (Status zwischen Tippen und Rückkehr, auch beim Nachspielen sortiert) zählt; `emptying_the_bin`, `unavailable` beendet Lebenszeichen; ohne Status-Ereignisse wie v0.4.0. `inRun`/`strengthLock` tabellarisch inkl. Rangfolge. `buildModePicker` mit `custom`. `resolveRoles`: vier Dock-Rollen am Dock, Rückfall Vacuum-Gerät, ohne Kennungen über den Namen. `dockTiles`/`buildDock`: Reihenfolge, fehlende Entität, `unavailable`, Vacuum `unavailable`. Config: Domainfehler `switch`. |
+| Unit (Controller) | `ActionRunner`: `release` ohne `timedOut`, Frist als Parameter. `RunController`: Timer auf verlängerte Frist, `ownLaunch` über 90 s hinaus erhalten, nach Ablauf vergessen (Fake-Timer). `StrengthSender`: `flushNow` sendet einmal bzw. nicht bei gleichem Wert, löst nach Rückkehr auf, Fehler setzt `error`; `lock: "run"` verwirft `pending`, lässt `inFlight`/`error`. `DockSwitcher`: genau ein Aufruf, Doppeltipp ignoriert, Fehler bis zum nächsten Tippen, veraltete Antwort stumm. |
+| Komponente (Karte, Fake-`hass`, Fake-Timer) | AC-224/AC-225: Befundfolge → kein „Keine Rückmeldung“, Taste frei, Pause/Stopp bei `docked` bedienbar, „Moppwäsche …“, zweites Tippen ohne Aufruf; AC-226 Rückfall bei 10 min ohne Meldung; AC-227. AC-228 bis AC-231: Sperre ab Tippen bis Laufende, Hinweis per `aria-describedby`, Fokus bleibt; Aufrufprotokoll: `select_option` vor `vacuum.start`/`app_segment_clean`, Fehler → AC-212 und Start trotzdem; Saugstärke im Lauf sendet nach 1 s. AC-221 bis AC-223. AC-232 bis AC-239: Bereich, Reihenfolge, `role="switch"`, Aufrufe, Fehler-Live-Bereich, Sperren. |
+| E2E (`e2e-ha/`) | Mock: vier Template-Switches mit `unique_id` als Overrides (keine `roborock`-Plattform), Modus-Optionen mit `custom` (vorhanden). (1) Dock-Kachel tippen → Schalter wechselt; 320 px zwei Spalten ohne waagrechtes Scrollen, `forced-colors`-Sichtprüfung; (2) `custom` im Wähler nicht wählbar; (3) Vacuum `cleaning` → Wisch-Intensität gesperrt, Saugstärke sendet. |
+| Bewusst nicht | Startfrist im E2E (Minuten-Zeitabläufe, vollständig mit Fake-Timern abgedeckt); Annahme von Pause/Stopp während der Moppwäsche am Gerät (A-3), Folgelauf bei Saugstärke (A-1), Rücksetzen von W durch den Modus (Y-2) – Gerätetests nach Release; Rechte von Nicht-Admins für `switch.turn_on`; Erkennung bei anderen Modellreihen. |
+
+### Rückfragen an den Nutzer (beantwortet am 2026-12-27, jeweils nach Empfehlung)
+
+- **R-1 Rangfolge der Hinweise (Widerspruch AC-229 ↔ AC-219/X-8):** AC-229 setzte „nicht verfügbar“ vor
+  „In diesem Modus nicht einstellbar“; AC-219 (v0.4.0, umgesetzt) lässt den Modus-Hinweis „nicht
+  verfügbar“ ersetzen. **Entschieden (a):** AC-219 bleibt maßgeblich, Rangfolge Modus → nicht verfügbar →
+  Lauf; AC-229 in der Spec angepasst. Verworfen (b): Rangfolge nach AC-229.
+- **R-2 Start-Taste nach einem Lebenszeichen (AC-225):** **Entschieden (a):** Taste ohne Spinner, aufgetaute
+  Beschriftung, `aria-disabled` mit Hinweis „Start bereits ausgelöst“ (en: „Start already triggered“), per
+  `aria-describedby`; Spec AC-242. Verworfen (b): bedienbar aussehen, Tippen still ignorieren.
+- **R-3 Stopp während der Moppwäsche:** **Entschieden:** Stopp beendet die Erwartung des Laufs nicht; es gilt
+  weiter AC-226 (Rückfall bis zu 90 s nach dem Ende des Lebenszeichens, höchstens 10 min). In der Spec als
+  Nicht-Ziel vermerkt; Nachschärfen nur nach Gerätetest (A-3).
+
+### Inkremente v0.4.1
+
+Produktivcode-Richtwert je Inkrement 50–300 Zeilen.
+
+| Nr. | Inhalt | AC | Abhängig von | ui-designer | Reviewer |
+|---|---|---|---|---|---|
+| 17a | `UNSELECTABLE_MODES`, `<option disabled selected>` mit Hinweis; Zähler im Raumbereich entfernt | AC-221, AC-222, AC-223 | – | kurz (Hinweis wie AC-219) | `sonnet` |
+| 17b | Kern und Controller der Startfrist: Reducer (`status_now`, Lebenszeichen, `launchDeadline`, `RunView`-Felder), `RunController` (`status_before`, `ownLaunch`), `ActionRunner` (`timeoutMs`, `release`) – nur Unit-Tests | AC-226, AC-227, AC-224 (Logik) | – | nein | Startpfade: `opus` bei Schwelle |
+| 17c | Startfrist in der Karte: `status_before` beim Tippen, `release`, `buildControls`/`buildStartButton`, Text im Wartezustand | AC-224, AC-225, AC-242, AC-226/AC-227 (Komponente) | 17b | ja (Textwechsel ohne Springen, gesperrte Taste mit Hinweis nach R-2) | Startpfade: `opus` bei Schwelle |
+| 17d | Laufsperre der Wisch-Intensität: `inRun`, `strengthLock`, Sender `lock`/`flushNow`, Reihenfolge in `onStart` | AC-228, AC-229 (Rangfolge nach R-1), AC-230, AC-231 | 17c | ja (Hinweis wie AC-219) | Startpfade: `opus` bei Schwelle |
+| 17e | Dock-Kern: vier Rollen inkl. `fallback_vacuum`, Domainprüfung, Editorfelder, `core/dock.ts`, `DockSwitcher`, `callSwitch` – Unit-Tests | AC-238, AC-236/AC-237 (Logik), AC-234/AC-235 (Controller) | – (parallel zu 17b–17d) | nein | `sonnet` |
+| 17f | Bereich „Dock“ in der Karte: `ui/dock-view.ts`, Icons, Styles, Verdrahtung, `shouldUpdate` | AC-232 bis AC-237, AC-239, AC-240 | 17e; Gestaltungsvorgabe vor Rot | **ja, Vorgabe vor Rot** (Hell/Dunkel, 320 px, `forced-colors`) | `sonnet`, `opus` bei Schwelle |
+| 17g | Mock-Erweiterungen, E2E (1)–(3), README (AC-241 inkl. Y-2-Grenze), Version 0.4.1 | AC-241, E2E zu AC-221, AC-228, AC-233, AC-240 | 17a–17f | nein | **immer `opus`** (Abnahme der Spec) |
+
+Reihenfolge: 17a → 17b → 17c → 17d, parallel 17e → 17f; danach 17g → Release v0.4.1 → Gerätetests
+A-1, A-3, Y-2. R-1 bis R-3 sind beantwortet (2026-12-27); keine Rückfrage blockiert mehr. Icons (AC-233)
+und AC-237 hat der Nutzer mit der Freigabe übernommen.
+
+**Teuer später:** Der Bereich „Dock“ als eigener Bereich der anpassbaren Oberfläche (v0.4.2) ist billig,
+weil `buildDock`/`renderDock` schon getrennt sind. Teuer bleiben mehrere Kartenkopien: Laufsperre und
+Lebenszeichen hängen am eigenen `launch` und am `ActionRunner` dieser Instanz (siehe „Teuer später“
+v0.4.0, Start-Koordinator X-1 C). Eine Sperre der Saugstärke (falls A-1 scheitert) kostet nur
+`in_run` für die zweite Auswahl. Weitere Lebenszeichen-Status sind ein Eintrag in `START_SIGN_STATUSES`.
+
 ## Quellen
 
 - HA Core: `roborock/vacuum.py`, `roborock/services.py`, `roborock/sensor.py`, `roborock/select.py`,
@@ -2174,6 +2479,8 @@ das Feld derzeit nicht aus (bei späterer Auswertung `mop_intensity` mit Fallbac
 - HA Frontend: `src/types.ts`, `src/data/entity/entity_registry.ts`,
   `src/data/device/device_registry.ts`, `src/data/history.ts` (GitHub `home-assistant/frontend`,
   Zweig `dev`).
+- HA Core `roborock/switch.py` (Zweig `dev`, abgerufen 2026-12-27): Dock-Schalter und `translation_key`
+  (Nachtrag v0.4.1, Befund 4).
 - https://www.home-assistant.io/integrations/roborock/ und
   https://contributors.home-assistant.io/frontend/custom-ui/card/
 - `getConfigForm`: Community-Belege, z. B. https://github.com/tinkerologie/ha-unraid/issues/395

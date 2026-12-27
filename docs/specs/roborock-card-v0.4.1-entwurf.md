@@ -1,8 +1,9 @@
 # Spec (Änderung): Roborock-Karte v0.4.1 – Nacharbeiten aus dem Gerätetest und Dock-Schalter
 
 - **Status:** Entwurf (Discover abgeschlossen 2026-12-27, Entscheidungen des Nutzers aus zwei Fragerunden
-  eingearbeitet). Zwei Punkte sind als **[Annahme – Nutzer bestätigt?]** markiert und vor der Abnahme zu
-  bestätigen.
+  eingearbeitet). Die zwei als **[Annahme – Nutzer bestätigt?]** markierten Punkte (Icons AC-233, Roboter
+  `unavailable` AC-237) hat der Nutzer mit der Freigabe übernommen (2026-12-27). Rückfragen R-1 bis R-3 aus
+  ADR 0006 (Nachtrag v0.4.1) am 2026-12-27 beantwortet: AC-229 angepasst, AC-242 neu, R-3 als Nicht-Ziel.
 - **Art:** HA-Karte (Änderungs-Spec zu `docs/specs/roborock-card-v0.4.0-entwurf.md`, Stand v0.4.0)
 - **Datum:** 2026-12-27
 - **Bezug:** `docs/specs/roborock-card-v0.4.0-entwurf.md` (AC-182 bis AC-220, Abschnitt „Backlog v0.4.1“
@@ -89,6 +90,10 @@ Umweg über die App.
 - Ein- und Ausblenden bzw. Anordnen von Bereichen im Editor (bleibt v0.4.2; dort wird „Dock“ ein eigener
   Bereich, siehe „Ausblick“).
 - Änderungen am Auftrags-Codec (Format 1 bleibt).
+- Beenden der Lauf-Erwartung durch „Stopp“ oder „Pause“ während eines Lebenszeichens. **[Verbindlich,
+  2026-12-27, ADR 0006 R-3]** Startfrist, Wartezustand der Auftragsanzeige und Sperre der Wisch-Intensität
+  folgen auch nach einem Stopp weiter AC-226 (Rückfall spätestens 90 s nach dem Ende des Lebenszeichens,
+  höchstens 10 min nach dem Auslösen). Nachschärfen erst nach dem Gerätetest zu A-3.
 
 ## Daten & Schnittstellen
 
@@ -103,7 +108,7 @@ Umweg über die App.
 
 ## Akzeptanzkriterien
 
-Neu sind AC-221 bis AC-241. Änderungen an bestehenden AC stehen im Abschnitt „Änderungen gegenüber
+Neu sind AC-221 bis AC-242. Änderungen an bestehenden AC stehen im Abschnitt „Änderungen gegenüber
 v0.4.0“.
 
 *Modus „Benutzerdefiniert“ entfällt aus der Auswahl*
@@ -138,9 +143,9 @@ v0.4.0“.
   als Rückmeldung des Geräts (Lebenszeichen): Es erscheint kein Hinweis „Keine Rückmeldung vom Gerät“
   (AC-90/AC-181), unabhängig vom Reinigungsmodus.
 - **AC-225 [Verbindlich]:** Given ein Lebenszeichen nach AC-224 ist eingetreten. When die Karte die
-  Bedienung anzeigt, Then endet der Wartezustand der Start-Taste nach AC-189 (Taste, Raum-Chips und
-  „Wiederholungen“ folgen wieder AC-188 bzw. AC-91, ein zweites Auslösen sendet weiterhin keinen zweiten
-  Start, solange der Lauf nach AC-226 erwartet wird), und „Pause“ und „Stopp“ sind bedienbar, auch wenn
+  Bedienung anzeigt, Then endet der Wartezustand der Start-Taste nach AC-189 (Raum-Chips und
+  „Wiederholungen“ folgen wieder AC-188 bzw. AC-91; die Taste ist nach AC-242 gesperrt, ein zweites
+  Auslösen sendet keinen zweiten Start, solange der Lauf nach AC-226 erwartet wird), und „Pause“ und „Stopp“ sind bedienbar, auch wenn
   das Vacuum noch `docked` oder `idle` meldet. Statt „Roboter startet …“ zeigt der Wartezustand der
   Auftragsanzeige (AC-147) „Moppwäsche …“ (en: „Washing the mop …“) bzw. „Staubentleerung …“ (en:
   „Emptying the bin …“), solange der jeweilige Status anliegt, danach wieder „Roboter startet …“ bis zum
@@ -159,6 +164,13 @@ v0.4.0“.
   Startfrist bewertet, Then gilt das nicht als Lebenszeichen, und es gelten die 90 s nach AC-181/AC-189.
   Given kein Status-Sensor ist konfiguriert oder erkannt bzw. er ist `unavailable` oder `unknown`, Then
   verhält sich die Karte wie v0.4.0 (90 s).
+- **AC-242 [Verbindlich, 2026-12-27, ADR 0006 R-2; präzisiert AC-225]:** Given ein Lebenszeichen nach
+  AC-224 ist eingetreten, und der Lauf wird nach AC-226 noch erwartet. When die Karte die Start-Taste
+  anzeigt, Then zeigt sie keinen Spinner und die Beschriftung nach der aktuellen Auswahl (AC-182/AC-184,
+  nicht eingefroren), ist gesperrt (`aria-disabled="true"`, per Tastatur fokussierbar, Auslösen sendet
+  nichts) und trägt den Hinweis „Start bereits ausgelöst“ (en: „Start already triggered“), per
+  `aria-describedby` zugeordnet. Endet die Erwartung (Laufbeginn oder Ablauf nach AC-226), verschwindet der
+  Hinweis ohne Neuladen, und die Taste folgt AC-188 bzw. AC-91.
 
 *Wisch-Intensität im Lauf gesperrt*
 
@@ -174,8 +186,9 @@ v0.4.0“.
 - **AC-229 [Festgelegt]:** Given die Sperre nach AC-228 besteht. When der Lauf endet (Vacuum `docked`,
   `idle` oder `error`, Start gescheitert oder Startfrist abgelaufen), Then ist die Auswahl ohne Neuladen
   wieder bedienbar (sofern nicht AC-199 oder AC-219 greift), und der Hinweis verschwindet. Treffen mehrere
-  Gründe zu, gilt genau ein Hinweis in dieser Rangfolge: „nicht verfügbar“ (AC-199) vor „In diesem Modus
-  nicht einstellbar“ (AC-219) vor „Im Lauf nicht änderbar“ (AC-228). Ein Fokus auf einem Segment bleibt
+  Gründe zu, gilt genau ein Hinweis in dieser Rangfolge **[Verbindlich, 2026-12-27, ADR 0006 R-1]**: „In
+  diesem Modus nicht einstellbar“ (AC-219) vor „nicht verfügbar“ (AC-199) vor „Im Lauf nicht änderbar“
+  (AC-228); AC-219 bleibt maßgeblich. Ein Fokus auf einem Segment bleibt
   beim Sperren erhalten (kein Fokusverlust).
 - **AC-230 [Verbindlich, Rest Festgelegt]:** Given ein ausstehender Wert W der Wisch-Intensität
   (Sende-Verzögerung läuft). When der Nutzer einen Start in dieser Karte auslöst, Then sendet die Karte W
@@ -199,13 +212,13 @@ v0.4.0“.
   und nicht zusammenklappbar, unabhängig davon, ob „Einstellungen“ auf- oder zugeklappt ist und ob die
   Raumliste geladen ist. Given keine Dock-Rolle ist erkannt oder konfiguriert, Then fehlt der Bereich samt
   Überschrift, ohne Hinweis und ohne Leerstelle.
-- **AC-233 [Verbindlich, Icons: Annahme – Nutzer bestätigt?]:** Given der Bereich „Dock“ wird angezeigt.
+- **AC-233 [Verbindlich, Icons: Annahme – vom Nutzer mit der Freigabe übernommen]:** Given der Bereich „Dock“ wird angezeigt.
   When die Karte die Schalter darstellt, Then erscheint je vorhandener Rolle eine Kachel in der festen
   Reihenfolge Mopp-Trocknung, Moppwäsche, Staubentleerung, Kindersicherung, angeordnet in zwei Spalten (bei
   vier Kacheln 2 × 2; fehlende Kacheln lassen keine Lücke, die übrigen rücken in derselben Reihenfolge
   nach). Jede Kachel zeigt ein Icon, die Beschriftung „Mopp-Trocknung“ / „Moppwäsche“ / „Staubentleerung“ /
   „Kindersicherung“ (en: „Mop drying“ / „Mop washing“ / „Auto-empty“ / „Child lock“) und den Zustand als
-  Text „An“ / „Aus“ (en: „On“ / „Off“). Icons **[Annahme – Nutzer bestätigt?]**: eigene Icons der Karte
+  Text „An“ / „Aus“ (en: „On“ / „Off“). Icons **[Annahme – vom Nutzer mit der Freigabe übernommen]**: eigene Icons der Karte
   (Mopp mit Heißluft-Wellen, Tropfen über Mopp, Behälter mit Pfeil nach unten, Schloss), dekorativ (für
   Screenreader verborgen). Jede Kachel ist ein Bedienelement mit `role="switch"`, `aria-checked` nach dem
   Zustand der Entität und der Beschriftung als zugänglichem Namen; per Tab erreichbar, mit Leertaste und
@@ -227,7 +240,7 @@ v0.4.0“.
   Kachel sichtbar und gesperrt (`aria-disabled="true"`, per Tastatur erreichbar, Auslösen sendet nichts),
   zeigt statt „An“/„Aus“ den Text „Nicht verfügbar“ (en: „Unavailable“) und wird ohne Neuladen bedienbar,
   sobald die Entität wieder `on` oder `off` meldet.
-- **AC-237 [Annahme – Nutzer bestätigt?]:** Given die Vacuum-Entität ist `unavailable` oder `unknown`. When
+- **AC-237 [Annahme – vom Nutzer mit der Freigabe übernommen]:** Given die Vacuum-Entität ist `unavailable` oder `unknown`. When
   die Karte den Bereich „Dock“ anzeigt, Then sind alle Kacheln gesperrt wie in AC-236 (sichtbar,
   `aria-disabled="true"`, Auslösen sendet nichts) und zeigen weiter ihren Zustand „An“/„Aus“ aus HA, mit dem
   gemeinsamen Hinweis „Roboter nicht verfügbar“ (en: „Robot unavailable“) unter der Überschrift „Dock“.
@@ -275,7 +288,8 @@ v0.4.0“.
 | Geändert | AC-91 | „Pause“ und „Stopp“ bei `docked`/`idle` bedienbar, solange ein Lebenszeichen nach AC-224 vorliegt und der Lauf erwartet wird (AC-225). |
 | Entfallen | Zähler „n gewählt“ / „Alle Räume“ (Raumbereich, seit v0.3.1) | Ersatzlos (AC-223). |
 | Geändert | AC-210 | Unverändert innerhalb von „Einstellungen“; der Bereich „Dock“ folgt danach als eigener Bereich (AC-232). |
-| Neu | AC-221 bis AC-241 | Siehe oben. |
+| Präzisiert | AC-225 | Start-Taste nach einem Lebenszeichen gesperrt mit Hinweis „Start bereits ausgelöst“ (AC-242, ADR 0006 R-2). |
+| Neu | AC-221 bis AC-242 | Siehe oben. |
 
 ## Randfälle & Fehlerverhalten
 
@@ -345,13 +359,13 @@ Entscheidungen des Nutzers (2026-12-27):
 - **[Verbindlich]** `custom` immer aus dem Wähler gefiltert, `smart_mode` bleibt; Zähler neben „Räume“
   entfällt ersatzlos.
 
-Vor der Abnahme zu bestätigen:
+Vom Nutzer mit der Freigabe übernommen (2026-12-27):
 
-- **[Annahme – Nutzer bestätigt?] Icons der Dock-Kacheln (AC-233):** eigene Icons der Karte (Mopp mit
+- **[Annahme – vom Nutzer mit der Freigabe übernommen] Icons der Dock-Kacheln (AC-233):** eigene Icons der Karte (Mopp mit
   Heißluft-Wellen, Tropfen über Mopp, Behälter mit Pfeil nach unten, Schloss), wie im Backlog Punkt 5
   vorgeschlagen. Gegenvariante (in Runde 2 empfohlen, vom Nutzer nicht gewählt): Icons der Entitäten aus HA
   mit Ersatz-Icon.
-- **[Annahme – Nutzer bestätigt?] Roboter `unavailable` (AC-237):** alle Dock-Kacheln gesperrt, Zustand
+- **[Annahme – vom Nutzer mit der Freigabe übernommen] Roboter `unavailable` (AC-237):** alle Dock-Kacheln gesperrt, Zustand
   bleibt sichtbar, gemeinsamer Hinweis. Gegenvariante (in Runde 2 empfohlen, vom Nutzer nicht gewählt): jede
   Kachel folgt nur ihrer eigenen Entität.
 
@@ -368,13 +382,13 @@ Weitere Annahmen:
   vor dem Start `docked` (08:41:19 bis 08:45:50, Status-Sensor `washing_the_mop` ab 08:43:32); der
   Text „Moppwäsche“ stammt vom Status-Sensor, nicht vom Vacuum-Zustand. Weiter am Gerät zu prüfen:
   `vacuum.pause` / `vacuum.stop` werden in diesem Zustand vom Gerät angenommen.
-- **A-4 [Festgelegt]:** Rechenregel der Lauffrist (AC-226: 90 s Nachlauf nach dem letzten Lebenszeichen,
+- **A-4 [Festgelegt, vom Nutzer mit der Freigabe übernommen]:** Rechenregel der Lauffrist (AC-226: 90 s Nachlauf nach dem letzten Lebenszeichen,
   höchstens 10 min ab Auslösen) und Rangfolge der Hinweise (AC-229) sind Präzisierungen des
-  requirements-interviewers.
+  requirements-interviewers. Die Rangfolge der Hinweise ist nach ADR 0006 R-1 geändert (AC-229).
 - **A-5 [Festgelegt]:** Englische Beschriftung „Auto-empty“ für Staubentleerung (Roborock-Begriff);
   Hinweis „In der Karte nicht wählbar“ für einen Helferwert `custom` (AC-222); Fehlermeldung „Konnte nicht
   geschaltet werden“ (AC-235); Hinweis „Roboter nicht verfügbar“ (AC-237).
-- **A-6 [Festgelegt]:** Ein Helferwert `custom` sperrt den Start nicht (gültige Select-Option, AC-222).
+- **A-6 [Festgelegt, vom Nutzer mit der Freigabe übernommen]:** Ein Helferwert `custom` sperrt den Start nicht (gültige Select-Option, AC-222).
 - **A-7 [Festgelegt]:** Dock-Kacheln schalten ohne optimistische Anzeige; die Anzeige folgt dem Zustand in
   HA (AC-234).
 - **SemVer-Hinweis:** Die Dock-Schalter sind eine neue Funktion; nach SemVer wäre v0.5.0 passend. Der
