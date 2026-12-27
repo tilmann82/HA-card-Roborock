@@ -234,7 +234,8 @@ describe("the select confirms before select_option returns (AC-113)", () => {
     await confirm(m);
     slow.resolve({ context: {} });
     await advance(m.card, WAIT_MS + 1_000);
-    expect(alertsIn(m.root, ".rooms")).toBe("");
+    // v0.4.0 (AC-192): start messages of the room start stand at the one start button in `.controls`.
+    expect(alertsIn(m.root, ".controls")).toBe("");
   });
 
   it("AC-113: starts exactly once with the Start button when the update comes first", async () => {
@@ -269,13 +270,13 @@ describe("the robot state is checked again when the start is released (AC-124)",
     expect(vacuumStartCalls(m.hass)).toHaveLength(0);
   });
 
-  it("AC-124: names the cancelled room start in the rooms alert", async () => {
+  it("AC-124: names the cancelled room start in the alert at the start button (AC-192)", async () => {
     const m = await mountMode();
     await startRooms(m);
     const busy = withVacuumState(m.hass, "cleaning");
     await m.update(busy);
     await confirm(m, busy);
-    expect(alertsIn(m.root, ".rooms")).toMatch(NOT_READY);
+    expect(alertsIn(m.root, ".controls")).toMatch(NOT_READY);
   });
 
   it("AC-124: names the cancelled Start button start in the controls alert", async () => {
@@ -293,7 +294,7 @@ describe("the robot state is checked again when the start is released (AC-124)",
     const busy = withVacuumState(m.hass, "error");
     await m.update(busy);
     await confirm(m, busy);
-    expect(alertsIn(m.root, ".rooms")).toMatch(/Start cancelled: robot is not ready/);
+    expect(alertsIn(m.root, ".controls")).toMatch(/Start cancelled: robot is not ready/);
   });
 
   it("AC-124: still starts when the robot is idle at release time", async () => {

@@ -40,6 +40,33 @@ export function filledAlerts(root: ParentNode): Element[] {
 }
 
 /**
+ * Text of all start messages at the one start button (AC-192): the live regions (alert and status)
+ * in `.controls`; the visually hidden "sending" announcement is not a message.
+ */
+export function startMessages(root: ParentNode): string {
+  const regions = queryAllDeep(root, '.controls [role="alert"], .controls [role="status"]');
+  return regions
+    .map((region) => {
+      const copy = region.cloneNode(true) as Element;
+      for (const hidden of copy.querySelectorAll(".visually-hidden")) hidden.remove();
+      return deepText(copy);
+    })
+    .filter((text) => text !== "")
+    .join(" ");
+}
+
+/** The elements that the start button points to with `aria-describedby`, in that order. */
+export function describedBy(button: Element | undefined): Element[] {
+  const ids = (button?.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/)
+    .filter((id) => id !== "");
+  const root = button?.getRootNode() as ParentNode | undefined;
+  return ids
+    .map((id) => root?.querySelector(`[id="${id}"]`))
+    .filter((el): el is Element => el !== null && el !== undefined);
+}
+
+/**
  * The one start button of the card (v0.4.0, AC-182, AC-183): the primary button in `.controls`.
  * Its text changes with the selection ("Alle Räume reinigen", "Ausgewählte Räume reinigen (n)",
  * "Fortsetzen"), so tests find it by position, not by name.

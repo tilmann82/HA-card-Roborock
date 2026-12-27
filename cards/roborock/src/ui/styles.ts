@@ -243,12 +243,20 @@ export const statusViewStyles = css`
   }
 
   /* An empty live region stays in the accessibility tree but takes no grid cell, gap or space. */
-  .live:empty {
+  .live:empty,
+  .live:not(:has(.notice)) {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+
+  /* Hint and mode note stack with 8 px between them; the start button above never moves (AC-189, AC-192). */
+  .live:has(.notice) {
+    display: grid;
+    gap: 8px;
+    min-inline-size: 0;
   }
 
   .controls .notice {
@@ -823,19 +831,41 @@ export const statusViewStyles = css`
     color: var(--rc-accent);
   }
 
-  .room-error:empty {
-    display: none;
+  /* Note below the repeats while no room is chosen (AC-193). */
+  .repeat-note {
+    margin: 4px 0 0;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
   }
 
-  .room-error .rooms-empty {
-    background: color-mix(in srgb, var(--error-color, #c62828) 12%, transparent);
+  /* Locked while a start waits (AC-189): content dimmed by color, not opacity; still focusable. */
+  button.room-chip[aria-disabled="true"],
+  .room-repeat-group button[aria-disabled="true"] {
+    color: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 60%, transparent);
+    cursor: progress;
   }
 
-  .room-error .rooms-empty-title .icon {
-    color: color-mix(in srgb, var(--error-color, #c62828) 70%, var(--primary-text-color, #1c1c1e));
+  /* The failure at the start button offers "Reload" below its text (AC-117, AC-192). */
+  .controls .notice-body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-inline-size: 0;
+    font-size: 15px;
+    font-weight: 400;
+    overflow-wrap: anywhere;
   }
 
-  .room-error .rooms-reload {
+  .controls .notice-body .notice-title {
+    font-weight: 600;
+  }
+
+  .controls .notice-body .rooms-reload {
+    min-block-size: 44px;
     background: color-mix(in srgb, var(--primary-color, #0a64c8) 12%, transparent);
   }
 
@@ -884,7 +914,6 @@ export const statusViewStyles = css`
 
   .rooms-mode-warning,
   .rooms-mode-empty,
-  .rooms-mode-notice,
   .rooms-mode-error:not(:empty) {
     display: flex;
     align-items: flex-start;
@@ -915,13 +944,8 @@ export const statusViewStyles = css`
     color: var(--primary-text-color, #1c1c1e);
   }
 
-  .rooms-mode-empty,
-  .rooms-mode-notice {
+  .rooms-mode-empty {
     background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 6%, transparent);
-  }
-
-  .rooms-mode-notice {
-    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 70%, var(--primary-text-color, #1c1c1e));
   }
 
   .rooms-mode-warning,
@@ -930,8 +954,7 @@ export const statusViewStyles = css`
   }
 
   .rooms-mode-warning .icon,
-  .rooms-mode-error .icon,
-  .rooms-mode-notice .icon {
+  .rooms-mode-error .icon {
     flex: none;
     inline-size: 20px;
     block-size: 20px;
@@ -1494,6 +1517,11 @@ export const statusViewStyles = css`
   }
 
   @container (max-width: 319px) {
+    /* "Reload" takes the full row under the failure text (at least 44 px high, easy to hit). */
+    .controls .notice-body .rooms-reload {
+      align-self: stretch;
+    }
+
     /* Icon-only secondary buttons; the label stays in the DOM and in the accessible name. */
     button.secondary .label {
       position: absolute;
@@ -1537,6 +1565,14 @@ export const statusViewStyles = css`
   }
 
   @container (max-width: 239px) {
+    /* Messages under the start button: symbol above the text, so the text keeps the whole width. */
+    .controls .notice {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      padding: 12px;
+    }
+
     .map-hint {
       display: none;
     }
@@ -1840,10 +1876,18 @@ export const statusViewStyles = css`
 
     .rooms-mode-warning,
     .rooms-mode-empty,
-    .rooms-mode-notice,
     .rooms-mode-error:not(:empty) {
       border: 1px solid var(--primary-text-color, #1c1c1e);
       background: none;
+    }
+
+    .controls .notice,
+    .repeat-note {
+      color: var(--primary-text-color, #1c1c1e);
+    }
+
+    .controls .notice {
+      border: 1px solid currentColor;
     }
 
     .progress,
@@ -1926,15 +1970,28 @@ export const statusViewStyles = css`
 
     .rooms-mode-warning,
     .rooms-mode-empty,
-    .rooms-mode-notice,
-    .rooms-mode-error:not(:empty) {
+    .rooms-mode-error:not(:empty),
+    .controls .notice {
       border: 1px solid CanvasText;
     }
 
+    .controls .notice:not(.info) {
+      border-width: 2px;
+    }
+
     .rooms-mode-warning .icon,
-    .rooms-mode-error .icon,
-    .rooms-mode-notice .icon {
+    .rooms-mode-error .icon {
       color: CanvasText;
+    }
+
+    button.room-chip[aria-disabled="true"],
+    .room-repeat-group button[aria-disabled="true"] {
+      color: GrayText;
+      border-color: GrayText;
+    }
+
+    .spinner {
+      color: ButtonText;
     }
 
     button.room-chip,

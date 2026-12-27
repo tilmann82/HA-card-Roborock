@@ -4,7 +4,7 @@ import "./index";
 import { hassForJob, JOB_ID, type JobHassOptions, setValueCalls } from "./job-fixtures";
 import { withSelectedMap } from "./map-select-fixtures";
 import { sendCommandCalls } from "./rooms-fixtures";
-import { deepText, filledAlerts, mountCard, queryAllDeep, settle, startButton } from "./test-dom";
+import { mountCard, queryAllDeep, settle, startButton, startMessages } from "./test-dom";
 
 /*
  * Review findings of increment 11 (AC-127, AC-118, AC-117, AC-41, AC-40); contract of job-start.test.ts
@@ -66,10 +66,6 @@ const pressed = (root: ParentNode): string[] =>
   queryAllDeep(root, ".rooms .room-chip")
     .filter((c) => c.getAttribute("aria-pressed") === "true")
     .map((c) => (c.querySelector(".room-chip-name")?.textContent ?? "").trim());
-const roomsAlerts = (root: ParentNode): string =>
-  filledAlerts(queryAllDeep(root, ".rooms")[0] ?? root)
-    .map((a) => deepText(a))
-    .join(" ");
 
 async function startRooms(m: Mounted): Promise<void> {
   chip(m.root, "Küche")?.click();
@@ -102,7 +98,7 @@ describe("a rejected write does not skip the readiness check (AC-127)", () => {
     await m.update(withVacuumState(m.hass, "cleaning"));
     write.reject(new Error("write failed"));
     await flush(m.card);
-    expect(roomsAlerts(m.root)).toMatch(NOT_READY);
+    expect(startMessages(m.root)).toMatch(NOT_READY);
   });
 
   it("AC-127: keeps the selection when the write failed and the robot is busy", async () => {
@@ -124,7 +120,7 @@ describe("a rejected write does not skip the readiness check (AC-127)", () => {
       await m.update(withVacuumState(m.hass, state));
       write.reject(new Error("write failed"));
       await flush(m.card);
-      expect([sendCommandCalls(m.hass).length, roomsAlerts(m.root)]).toEqual([
+      expect([sendCommandCalls(m.hass).length, startMessages(m.root)]).toEqual([
         1,
         expect.stringMatching(NOT_SHARED),
       ]);
@@ -164,14 +160,14 @@ describe("a superseded start does not touch the newer start (AC-117, AC-118)", (
     oldSend.reject(new Error("invalid segment"));
     await flush(m.card);
     await advance(m.card, READBACK_MS + 1_000);
-    expect(roomsAlerts(m.root)).toMatch(NOT_SHARED);
+    expect(startMessages(m.root)).toMatch(NOT_SHARED);
   });
 
   it("AC-41: the failing old start shows no start error for the newer start", async () => {
     const { m, oldSend } = await supersededByNewStart("send");
     oldSend.reject(new Error("invalid segment"));
     await flush(m.card);
-    expect(roomsAlerts(m.root)).not.toMatch(START_FAILED);
+    expect(startMessages(m.root)).not.toMatch(START_FAILED);
   });
 
   it("AC-117: the old write landing late does not clear the job of the newer start", async () => {
@@ -186,7 +182,7 @@ describe("a superseded start does not touch the newer start (AC-117, AC-118)", (
     oldWrite.resolve({ context: {} });
     await flush(m.card);
     await advance(m.card, READBACK_MS + 1_000);
-    expect(roomsAlerts(m.root)).toMatch(NOT_SHARED);
+    expect(startMessages(m.root)).toMatch(NOT_SHARED);
   });
 
   it("AC-65: the old write landing late sends no second start", async () => {
@@ -203,13 +199,13 @@ describe("a map change ends the read back of the old start (AC-40, AC-118)", () 
     await startRooms(m);
     await m.update(withSelectedMap(m.hass, "Map 1"));
     await advance(m.card, READBACK_MS + 1_000);
-    expect(roomsAlerts(m.root)).not.toMatch(NOT_SHARED);
+    expect(startMessages(m.root)).not.toMatch(NOT_SHARED);
   });
 
   it("AC-118: still shows the hint when no map change happens (control)", async () => {
     const m = await mountJob({ options: MAPS });
     await startRooms(m);
     await advance(m.card, READBACK_MS + 1_000);
-    expect(roomsAlerts(m.root)).toMatch(NOT_SHARED);
+    expect(startMessages(m.root)).toMatch(NOT_SHARED);
   });
 });

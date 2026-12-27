@@ -138,8 +138,9 @@ const radio = (root: ParentNode, n: number): HTMLElement | undefined =>
   ) as HTMLElement | undefined;
 const modeSelect = (root: ParentNode): HTMLSelectElement | undefined =>
   queryAllDeep(root, ".rooms .rooms-mode select")[0] as HTMLSelectElement | undefined;
-const roomsAlerts = (root: ParentNode): string =>
-  filledAlerts(queryAllDeep(root, ".rooms")[0] ?? root)
+// v0.4.0 (AC-192): start errors stand at the one start button in `.controls`, not in the room area.
+const controlsAlerts = (root: ParentNode): string =>
+  filledAlerts(queryAllDeep(root, ".controls")[0] ?? root)
     .map((a) => deepText(a))
     .join(" ");
 
@@ -256,7 +257,7 @@ describe("area is closed by default (AC-128)", () => {
   it("AC-115: keeps the notice for an unavailable helper outside the panel and visible", async () => {
     installStorage();
     const m = await mountMode({ helper: "unavailable" });
-    const notice = queryAllDeep(m.root, ".rooms .rooms-mode-notice")[0];
+    const notice = queryAllDeep(m.root, ".controls .rooms-mode-notice")[0];
     expect([notice !== undefined, insidePanel(m.root, notice), isConcealed(notice)]).toEqual([
       true,
       false,
@@ -524,14 +525,14 @@ describe("start errors stay outside (AC-132)", () => {
     installStorage();
     const m = await mountMode(invalid);
     await startRooms(m);
-    expect(roomsAlerts(m.root)).toMatch(/turbo/);
+    expect(controlsAlerts(m.root)).toMatch(/turbo/);
   });
 
   it("AC-132: keeps that error outside the panel", async () => {
     installStorage();
     const m = await mountMode(invalid);
     await startRooms(m);
-    const alert = filledAlerts(queryAllDeep(m.root, ".rooms")[0] as Element)[0];
+    const alert = filledAlerts(queryAllDeep(m.root, ".controls")[0] as Element)[0];
     expect([alert !== undefined, insidePanel(m.root, alert), isConcealed(alert)]).toEqual([
       true,
       false,
@@ -651,7 +652,7 @@ describe("remembering the state (AC-133)", () => {
     installStorage({}, { set: true });
     const m = await mountMode();
     await press(m, toggle(m.root));
-    expect([expanded(m.root), roomsAlerts(m.root)]).toEqual(["true", ""]);
+    expect([expanded(m.root), controlsAlerts(m.root)]).toEqual(["true", ""]);
   });
 
   it("AC-133: toggles for the session when there is no storage at all", async () => {

@@ -77,7 +77,9 @@ const reloadButton = (root: ParentNode): HTMLElement | undefined =>
   byRole(root, "button").find((b) => /neu laden|reload/i.test(deepText(b))) as
     | HTMLElement
     | undefined;
-const roomsText = (root: ParentNode): string => deepText(queryAllDeep(root, ".rooms")[0] ?? root);
+// v0.4.0 (AC-192): the start failure stands at the one start button in `.controls`.
+const controlsText = (root: ParentNode): string =>
+  deepText(queryAllDeep(root, ".controls")[0] ?? root);
 
 /** Text of the elements the start button is described by. */
 function hintText(root: ParentNode): string {
@@ -404,7 +406,7 @@ describe("stale results and entity change (AC-40, AC-41)", () => {
     await flush(card);
     pending.reject(new Error("invalid segment"));
     await flush(card);
-    expect(roomsText(root)).not.toMatch(FAILURE_DE);
+    expect(controlsText(root)).not.toMatch(FAILURE_DE);
   });
 
   it("AC-40: discards the selection when the configured entity changes", async () => {
@@ -460,25 +462,25 @@ describe("failure message lifetime (AC-117, Vorgabe 7.5)", () => {
 
   it("AC-117: shows the message after the failed start (precondition)", async () => {
     const { root } = await failed();
-    expect(roomsText(root)).toMatch(FAILURE_DE);
+    expect(controlsText(root)).toMatch(FAILURE_DE);
   });
 
   it("AC-117: removes the message when a chip changes the selection", async () => {
     const { root, card } = await failed();
     await click(card, chip(root, "Flur"));
-    expect(roomsText(root)).not.toMatch(FAILURE_DE);
+    expect(controlsText(root)).not.toMatch(FAILURE_DE);
   });
 
   it("AC-117: removes the message when the start is triggered again", async () => {
     const { root, card } = await failed();
     await click(card, startButton(root));
-    expect(roomsText(root)).not.toMatch(FAILURE_DE);
+    expect(controlsText(root)).not.toMatch(FAILURE_DE);
   });
 
   it("AC-117: keeps the message when only the repeats change", async () => {
     const { root, card } = await failed();
     await click(card, radio(root, 3));
-    expect(roomsText(root)).toMatch(FAILURE_DE);
+    expect(controlsText(root)).toMatch(FAILURE_DE);
   });
 });
 

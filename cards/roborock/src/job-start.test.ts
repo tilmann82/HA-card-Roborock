@@ -13,13 +13,12 @@ import { withSelectedMap } from "./map-select-fixtures";
 import { callOrder, HELPER_ID, vacuumStartCalls, withMode } from "./mode-fixtures";
 import { sendCommandCalls } from "./rooms-fixtures";
 import {
-  deepText,
-  filledAlerts,
   mountCard,
   openSettings,
   queryAllDeep,
   settle,
   startButton,
+  startMessages,
 } from "./test-dom";
 
 /*
@@ -115,11 +114,6 @@ const radio = (root: ParentNode, n: number): HTMLElement | undefined => {
     (r) => (r.textContent ?? "").trim() === String(n),
   ) as HTMLElement | undefined;
 };
-
-const roomsAlerts = (root: ParentNode): string =>
-  filledAlerts(queryAllDeep(root, ".rooms")[0] ?? root)
-    .map((a) => deepText(a))
-    .join(" ");
 
 async function selectRooms(m: Mounted, names: string[] = ["Küche"]): Promise<void> {
   for (const name of names) {
@@ -266,7 +260,7 @@ describe("without a job helper the start is unchanged (AC-65)", () => {
     const m = { hass, ...(await mountCard(hass, {})) };
     await flush(m.card);
     await startRooms(m);
-    expect(roomsAlerts(m.root)).not.toMatch(NOT_SHARED);
+    expect(startMessages(m.root)).not.toMatch(NOT_SHARED);
   });
 });
 
@@ -325,10 +319,10 @@ describe("job too long for the helper (AC-64, AC-118)", () => {
     expect(sendCommandCalls(m.hass)).toHaveLength(1);
   });
 
-  it("AC-64: shows the hint that the job cannot be shared in `.rooms`", async () => {
+  it("AC-64: shows the hint that the job cannot be shared at the start button (AC-192)", async () => {
     const m = await mountJob({ jobAttributes: { max: 10 } });
     await startRooms(m);
-    expect(roomsAlerts(m.root)).toMatch(TOO_SHORT);
+    expect(startMessages(m.root)).toMatch(TOO_SHORT);
   });
 
   it("AC-118: writes when the text is exactly as long as max", async () => {
@@ -347,7 +341,7 @@ describe("job too long for the helper (AC-64, AC-118)", () => {
     const m = await mountJob();
     await startRooms(m);
     await m.update(withJob(m.hass, writtenAt(m) ?? ""));
-    expect(roomsAlerts(m.root)).not.toMatch(TOO_SHORT);
+    expect(startMessages(m.root)).not.toMatch(TOO_SHORT);
   });
 
   it("AC-117: clears nothing when a too long job was not written and the start fails", async () => {
@@ -369,16 +363,16 @@ describe("the write fails (AC-66)", () => {
     expect(sendCommandCalls(m.hass)).toHaveLength(1);
   });
 
-  it("AC-66: shows the hint that the job could not be shared in `.rooms`", async () => {
+  it("AC-66: shows the hint that the job could not be shared at the start button (AC-192)", async () => {
     const m = await mountJob(failing);
     await startRooms(m);
-    expect(roomsAlerts(m.root)).toMatch(NOT_SHARED);
+    expect(startMessages(m.root)).toMatch(NOT_SHARED);
   });
 
   it("AC-66: does not report the failed write as a failed start", async () => {
     const m = await mountJob(failing);
     await startRooms(m);
-    expect(roomsAlerts(m.root)).not.toMatch(START_FAILED);
+    expect(startMessages(m.root)).not.toMatch(START_FAILED);
   });
 
   it("AC-66: starts once even when the read back timer runs out later", async () => {
@@ -396,7 +390,7 @@ describe("the write fails (AC-66)", () => {
     const m = await mountJob(opts);
     await startRooms(m);
     expect([setValueCalls(m.hass).length, sendCommandCalls(m.hass).length]).toEqual([0, 1]);
-    expect(roomsAlerts(m.root)).toMatch(NOT_SHARED);
+    expect(startMessages(m.root)).toMatch(NOT_SHARED);
   });
 });
 
@@ -406,21 +400,21 @@ describe("read back of the helper (AC-118)", () => {
     await startRooms(m);
     await m.update(withJob(m.hass, writtenAt(m) ?? ""));
     await advance(m.card, READBACK_MS + 1_000);
-    expect(roomsAlerts(m.root)).not.toMatch(NOT_SHARED);
+    expect(startMessages(m.root)).not.toMatch(NOT_SHARED);
   });
 
   it("AC-118: shows no hint before the 5 seconds are over", async () => {
     const m = await mountJob();
     await startRooms(m);
     await advance(m.card, READBACK_MS - 100);
-    expect(roomsAlerts(m.root)).not.toMatch(NOT_SHARED);
+    expect(startMessages(m.root)).not.toMatch(NOT_SHARED);
   });
 
   it("AC-118: shows the hint when the helper still shows the old text after 5 seconds", async () => {
     const m = await mountJob({ job: "old" });
     await startRooms(m);
     await advance(m.card, READBACK_MS + 100);
-    expect(roomsAlerts(m.root)).toMatch(NOT_SHARED);
+    expect(startMessages(m.root)).toMatch(NOT_SHARED);
   });
 
   it("AC-118: shows the hint when the helper shows a different text after 5 seconds", async () => {
@@ -428,7 +422,7 @@ describe("read back of the helper (AC-118)", () => {
     await startRooms(m);
     await m.update(withJob(m.hass, "1|0|1|1|99"));
     await advance(m.card, READBACK_MS + 100);
-    expect(roomsAlerts(m.root)).toMatch(NOT_SHARED);
+    expect(startMessages(m.root)).toMatch(NOT_SHARED);
   });
 
   it("AC-118: accepts the written text when it arrives just before the limit", async () => {
@@ -437,7 +431,7 @@ describe("read back of the helper (AC-118)", () => {
     await advance(m.card, READBACK_MS - 500);
     await m.update(withJob(m.hass, writtenAt(m) ?? ""));
     await advance(m.card, 1_000);
-    expect(roomsAlerts(m.root)).not.toMatch(NOT_SHARED);
+    expect(startMessages(m.root)).not.toMatch(NOT_SHARED);
   });
 
   it("AC-118: neither repeats the write nor the start when the read back fails", async () => {
@@ -494,7 +488,7 @@ describe("the start fails after the job was written (AC-41, AC-117)", () => {
   it("AC-117: shows that the room cleaning could not be started", async () => {
     const m = await mountJob(rejecting);
     await startRooms(m);
-    expect(roomsAlerts(m.root)).toMatch(START_FAILED);
+    expect(startMessages(m.root)).toMatch(START_FAILED);
   });
 
   it("AC-117: still shows the start error when clearing the helper fails", async () => {
@@ -504,7 +498,7 @@ describe("the start fails after the job was written (AC-41, AC-117)", () => {
       setValue: () => (++calls === 1 ? Promise.resolve({}) : Promise.reject(new Error("no"))),
     });
     await startRooms(m);
-    expect(roomsAlerts(m.root)).toMatch(START_FAILED);
+    expect(startMessages(m.root)).toMatch(START_FAILED);
   });
 
   it("AC-117: does not clear when the write failed", async () => {
@@ -608,14 +602,14 @@ describe("lifecycle of a start with a pending write", () => {
     expect(sendCommandCalls(m.hass)).toHaveLength(0);
   });
 
-  it("AC-127: reports the cancelled start in `.rooms`", async () => {
+  it("AC-127: reports the cancelled start at the start button (AC-192)", async () => {
     const write = deferred();
     const m = await mountJob({ setValue: () => write.promise });
     await startRooms(m);
     await m.update(withVacuumState(m.hass, "paused"));
     write.resolve({ context: {} });
     await flush(m.card);
-    expect(roomsAlerts(m.root)).toMatch(NOT_READY);
+    expect(startMessages(m.root)).toMatch(NOT_READY);
   });
 
   it("AC-127: keeps the selection and clears the written job when the start was cancelled", async () => {

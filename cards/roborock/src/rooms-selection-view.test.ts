@@ -31,9 +31,9 @@ import {
  *   selection (starts all rooms, AC-185); while the call waits it stays focusable: aria-disabled, no `disabled`.
  * - Success of the call: selection is reset and the repeats go back to the default 1.
  * - Failure: the message "Raumreinigung konnte nicht gestartet werden" (en "Room cleaning could not
- *   be started") appears inside `.rooms` in a live region (role alert/status or aria-live); there are
- *   no more than one additional role="alert" and the selection stays. The "Neu laden"/"Reload" button
- *   is offered next to the chips.
+ *   be started") appears inside `.controls` at the one start button (v0.4.0, AC-192) in a live region
+ *   (role alert/status or aria-live); there are no more than one additional role="alert" and the
+ *   selection stays. The "Neu laden"/"Reload" button is part of that message.
  * - After a reload of the rooms, selected ids that no longer exist are removed.
  */
 
@@ -92,7 +92,9 @@ const reloadButton = (root: ParentNode): HTMLElement | undefined =>
   byRole(root, "button").find((b) => /neu laden|reload/i.test(deepText(b))) as
     | HTMLElement
     | undefined;
-const roomsText = (root: ParentNode): string => deepText(queryAllDeep(root, ".rooms")[0] ?? root);
+// v0.4.0 (AC-192): the start failure with "Neu laden" stands at the one start button in `.controls`.
+const controlsText = (root: ParentNode): string =>
+  deepText(queryAllDeep(root, ".controls")[0] ?? root);
 
 /** The first params object of the last vacuum.send_command call; empty values when none was sent. */
 function lastParams(hass: ReturnType<typeof hassForRooms>): { segments: number[]; repeat: number } {
@@ -309,7 +311,7 @@ describe("after a successful start (AC-41)", () => {
 
   it("AC-41: shows no failure message after a successful start", async () => {
     const { root } = await started();
-    expect(roomsText(root)).not.toMatch(/konnte nicht gestartet werden/);
+    expect(controlsText(root)).not.toMatch(/konnte nicht gestartet werden/);
   });
 });
 
@@ -342,21 +344,21 @@ describe("failed start (AC-41, AC-117)", () => {
     expect(checkedRepeat(root)).toEqual(["3"]);
   });
 
-  it("AC-117: shows the German failure message in the room area", async () => {
+  it("AC-117: shows the German failure message at the start button (AC-192)", async () => {
     const { root } = await failedStart();
-    expect(roomsText(root)).toMatch(FAILURE_DE);
+    expect(controlsText(root)).toMatch(FAILURE_DE);
   });
 
-  it("AC-117: shows the English failure message in the room area", async () => {
+  it("AC-117: shows the English failure message at the start button (AC-192)", async () => {
     const { root } = await failedStart({ language: "en" });
-    expect(roomsText(root)).toMatch(/Room cleaning could not be started/i);
+    expect(controlsText(root)).toMatch(/Room cleaning could not be started/i);
   });
 
   it("AC-117: puts the failure message into a live region so screen readers announce it", async () => {
     const { root } = await failedStart();
     const regions = queryAllDeep(
       root,
-      '.rooms [role="alert"], .rooms [role="status"], .rooms [aria-live]',
+      '.controls [role="alert"], .controls [role="status"], .controls [aria-live]',
     );
     expect(regions.some((r) => FAILURE_DE.test(deepText(r)))).toBe(true);
   });
@@ -368,7 +370,7 @@ describe("failed start (AC-41, AC-117)", () => {
 
   it("AC-117: shows the failure message only once", async () => {
     const { root } = await failedStart();
-    expect(roomsText(root).match(FAILURE_DE)).toHaveLength(1);
+    expect(controlsText(root).match(FAILURE_DE)).toHaveLength(1);
   });
 
   it("AC-117: does not stack a second alert when the start fails twice", async () => {
@@ -379,12 +381,18 @@ describe("failed start (AC-41, AC-117)", () => {
     ).toBeLessThanOrEqual(1);
   });
 
-  it("AC-117: offers a reload of the rooms next to the chips after the failure", async () => {
+  it("AC-117: offers the reload at the start button, not in the room area (AC-192)", async () => {
     const { root } = await failedStart();
-    expect([reloadButton(root) !== undefined, chipEls(root).length]).toEqual([
-      true,
-      SPIKE_NAMES.length,
-    ]);
+    const reload = reloadButton(root);
+    expect([
+      reload?.closest(".controls") instanceof Element,
+      reload?.closest(".rooms") ?? null,
+    ]).toEqual([true, null]);
+  });
+
+  it("AC-117: keeps all room chips after the failure", async () => {
+    const { root } = await failedStart();
+    expect(chipEls(root)).toHaveLength(SPIKE_NAMES.length);
   });
 
   it("AC-117: reloading the rooms asks get_maps again", async () => {

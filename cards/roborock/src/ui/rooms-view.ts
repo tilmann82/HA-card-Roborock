@@ -8,6 +8,7 @@ import { buildSettingsSummary } from "../core/settings-summary";
 import { fill, type Translate } from "../i18n";
 import type { SettingsDisclosureView } from "../settings-disclosure";
 import { alertIcon, checkIcon, chevronDownIcon, infoIcon } from "./icons";
+import { reloadButton } from "./reload-button";
 
 /** The default mode picker (AC-121). */
 export interface ModePickerView {
@@ -33,14 +34,10 @@ export interface RoomsViewState {
   /** Chosen segment ids, a set (AC-36). */
   selection: RoomSelection;
   repeat: RepeatCount;
-  /** The start call is pending: the chips and repeats are locked. */
+  /** A start waits for the robot: the chips and repeats are locked (AC-189). */
   starting: boolean;
-  /** The last start call failed (AC-117). */
-  startFailed: boolean;
   /** The default mode picker; its picker kind is `hidden` without a configured helper. */
   mode: ModePickerView;
-  /** A hint on the last start (default mode AC-114, sharing the job AC-64/AC-66), already translated. */
-  notice: string | null;
   /** The settings area (AC-128, AC-130): toggle state and whether the panel is taken out of the page. */
   settings: SettingsDisclosureView;
 }
@@ -73,17 +70,6 @@ const skeletons = () =>
   SKELETON_WIDTHS.map(
     (width) => html`<div class="skeleton room-skeleton ${width}" aria-hidden="true"></div>`,
   );
-
-function reloadButton(reloading: boolean, t: Translate, onReload: () => void) {
-  return html`<button
-    type="button"
-    class="rooms-reload"
-    aria-disabled=${reloading ? "true" : "false"}
-    @click=${onReload}
-  >
-    ${t(reloading ? "rooms_reloading" : "rooms_reload")}
-  </button>`;
-}
 
 function emptyBlock(
   kind: "empty" | "error",
@@ -121,13 +107,17 @@ function onRepeatKey(
   (radios[REPEATS.indexOf(next)] as HTMLElement | undefined)?.focus();
 }
 
-const repeats = (state: RoomsViewState, t: Translate, onRepeat: (r: RepeatCount) => void) =>
-  html`<div class="room-repeats">
+const repeats = (state: RoomsViewState, t: Translate, onRepeat: (r: RepeatCount) => void) => {
+  // Without a selection the repeats stay, with a note that they apply to chosen rooms only (AC-193).
+  const noteId = `${state.idBase}-repeat-note`;
+  const noted = state.selection.length === 0;
+  return html`<div class="room-repeats">
     <span class="room-repeats-title" aria-hidden="true">${t("rooms_repeats_title")}</span>
     <div
       class="room-repeat-group"
       role="radiogroup"
       aria-label=${t("rooms_repeats_title")}
+      aria-describedby=${ifDefined(noted ? noteId : undefined)}
       @keydown=${(event: KeyboardEvent) => {
         if (!state.starting) onRepeatKey(event, state.repeat, onRepeat);
       }}
@@ -143,7 +133,9 @@ const repeats = (state: RoomsViewState, t: Translate, onRepeat: (r: RepeatCount)
         >${n}</button>`,
       )}
     </div>
+    ${noted ? html`<p class="repeat-note" id=${noteId}>${t("rooms_repeats_note")}</p>` : nothing}
   </div>`;
+};
 
 /** Picker row plus its notes; the persistent error container is rendered empty first (AC-121). */
 function modePicker(state: RoomsViewState, t: Translate, onChange: (option: string) => void) {
@@ -185,28 +177,6 @@ function modePicker(state: RoomsViewState, t: Translate, onChange: (option: stri
     changeFailed ? html`${alertIcon()}<span>${t("mode_picker_error")}</span>` : nothing
   }</div>`;
 }
-
-/** The helper is not available (AC-115): a note below the start button, visible while the settings are closed. */
-const modeNotice = (state: RoomsViewState, t: Translate) =>
-  state.mode.picker.kind === "unavailable"
-    ? html`<p class="rooms-mode-notice">${infoIcon()}<span>${t("mode_picker_notice")}</span></p>`
-    : nothing;
-
-/** The persistent alert container is rendered empty first so that screen readers announce the fill. */
-const startError = (state: RoomsViewState, t: Translate, onReload: () => void) =>
-  html`<div class="room-error" role="alert">${
-    state.startFailed
-      ? html`<div class="rooms-empty">
-          <p class="rooms-empty-title">${infoIcon()}<span>${t("rooms_start_error_title")}</span></p>
-          <p class="rooms-empty-hint">${t("rooms_start_error_hint")}</p>
-          ${reloadButton(state.reloading, t, onReload)}
-        </div>`
-      : state.notice !== null
-        ? html`<div class="rooms-empty">
-            <p class="rooms-empty-title">${alertIcon()}<span>${state.notice}</span></p>
-          </div>`
-        : nothing
-  }</div>`;
 
 function summaryText(state: RoomsViewState, t: Translate) {
   const { repeat, mode } = buildSettingsSummary({
@@ -251,12 +221,6 @@ function settingsArea(state: RoomsViewState, t: Translate, handlers: RoomsViewHa
   </div>`;
 }
 
-function selectionPanel(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {
-  return html`${settingsArea(state, t, handlers)}
-    ${startError(state, t, handlers.onReload)}
-    ${modeNotice(state, t)}`;
-}
-
 function body(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) {
   switch (state.shown) {
     case "empty":
@@ -264,7 +228,7 @@ function body(state: RoomsViewState, t: Translate, handlers: RoomsViewHandlers) 
       return emptyBlock(state.shown, state.reloading, t, handlers.onReload);
     case "rooms":
       return html`<div class="rooms-chips" role="group" aria-label=${t("rooms_title")}>${chips(state, handlers.onToggle)}</div>
-        ${selectionPanel(state, t, handlers)}`;
+        ${settingsArea(state, t, handlers)}`;
     case "loading":
       return html`<div class="rooms-chips" role="group" aria-label=${t("rooms_title")}>${skeletons()}</div>`;
   }

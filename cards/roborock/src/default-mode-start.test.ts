@@ -107,10 +107,7 @@ const pressed = (root: ParentNode): string[] =>
 const roomStart = (root: ParentNode): HTMLElement | undefined => oneStartButton(root);
 const controlStart = (root: ParentNode): HTMLElement | undefined => oneStartButton(root);
 
-const roomsAlerts = (root: ParentNode): string =>
-  filledAlerts(queryAllDeep(root, ".rooms")[0] ?? root)
-    .map((a) => deepText(a))
-    .join(" ");
+// v0.4.0 (AC-192): the mode errors of both start sources stand at the one start button in `.controls`.
 const controlsAlerts = (root: ParentNode): string =>
   filledAlerts(queryAllDeep(root, ".controls")[0] ?? root)
     .map((a) => deepText(a))
@@ -253,7 +250,7 @@ describe("room start does not start when the mode cannot be set (AC-114)", () =>
   it("AC-114: names the failure in an alert when the select_option call is rejected", async () => {
     const m = await mountMode({ selectOption: () => Promise.reject(new Error("denied")) });
     await startRooms(m);
-    expect(roomsAlerts(m.root)).toMatch(SET_FAILED);
+    expect(controlsAlerts(m.root)).toMatch(SET_FAILED);
   });
 
   it("AC-41: keeps the selection when the select_option call is rejected", async () => {
@@ -278,14 +275,14 @@ describe("room start does not start when the mode cannot be set (AC-114)", () =>
     const m = await mountMode();
     await startRooms(m);
     await advance(m.card, WAIT_MS - 1);
-    expect(roomsAlerts(m.root)).toBe("");
+    expect(controlsAlerts(m.root)).toBe("");
   });
 
   it("AC-114: names the failure after 10 seconds without the select showing the mode", async () => {
     const m = await mountMode();
     await startRooms(m);
     await advance(m.card, WAIT_MS);
-    expect(roomsAlerts(m.root)).toMatch(SET_FAILED);
+    expect(controlsAlerts(m.root)).toMatch(SET_FAILED);
   });
 
   it("AC-114: sends no app_segment_clean after 10 seconds without confirmation", async () => {
@@ -326,13 +323,13 @@ describe("room start does not start when the mode cannot be set (AC-114)", () =>
   it("AC-114: names the invalid helper value in an alert", async () => {
     const m = await mountMode({ helper: "turbo", helperOptions: ["turbo", "mop"] });
     await startRooms(m);
-    expect(roomsAlerts(m.root)).toMatch(/turbo/);
+    expect(controlsAlerts(m.root)).toMatch(/turbo/);
   });
 
   it("AC-114: says the value is not available on the device", async () => {
     const m = await mountMode({ helper: "turbo", helperOptions: ["turbo", "mop"] });
     await startRooms(m);
-    expect(roomsAlerts(m.root)).toMatch(NOT_AVAILABLE);
+    expect(controlsAlerts(m.root)).toMatch(NOT_AVAILABLE);
   });
 
   it("AC-114: says in English that the value is not available on the device", async () => {
@@ -342,7 +339,7 @@ describe("room start does not start when the mode cannot be set (AC-114)", () =>
       language: "en",
     });
     await startRooms(m);
-    expect(roomsAlerts(m.root)).toMatch(/turbo.*not available on the device/);
+    expect(controlsAlerts(m.root)).toMatch(/turbo.*not available on the device/);
   });
 
   it("AC-41: keeps the selection when the helper value is invalid", async () => {
@@ -360,7 +357,7 @@ describe("room start does not start when the mode cannot be set (AC-114)", () =>
   it("AC-114: names the failure when the select Reinigungsmodus does not exist", async () => {
     const m = await mountMode({ mode: null });
     await startRooms(m);
-    expect(roomsAlerts(m.root)).toMatch(SET_FAILED);
+    expect(controlsAlerts(m.root)).toMatch(SET_FAILED);
   });
 
   it("AC-114: sends nothing when the select Reinigungsmodus is unavailable", async () => {
@@ -375,7 +372,7 @@ describe("room start does not start when the mode cannot be set (AC-114)", () =>
       selectOption: () => Promise.reject(new Error("denied")),
     });
     await startRooms(m);
-    expect(roomsAlerts(m.root)).toMatch(/Cleaning mode could not be set/);
+    expect(controlsAlerts(m.root)).toMatch(/Cleaning mode could not be set/);
   });
 
   it("AC-41: lets a slow select_option call end the wait without a start when it fails late", async () => {
@@ -414,7 +411,7 @@ describe("fallbacks without a usable helper (AC-115)", () => {
     "AC-115: shows the notice before the start when the helper is %s",
     async (_n, opts) => {
       const m = await mountMode(opts);
-      expect(deepText(queryAllDeep(m.root, ".rooms .rooms-mode-notice")[0] ?? m.root)).toMatch(
+      expect(deepText(queryAllDeep(m.root, ".controls .rooms-mode-notice")[0] ?? m.root)).toMatch(
         NOTICE,
       );
     },
@@ -422,7 +419,7 @@ describe("fallbacks without a usable helper (AC-115)", () => {
 
   it("AC-115: shows the notice in English", async () => {
     const m = await mountMode({ helper: "unavailable", language: "en" });
-    expect(deepText(queryAllDeep(m.root, ".rooms .rooms-mode-notice")[0] ?? m.root)).toMatch(
+    expect(deepText(queryAllDeep(m.root, ".controls .rooms-mode-notice")[0] ?? m.root)).toMatch(
       NOTICE,
     );
   });
@@ -455,7 +452,7 @@ describe("fallbacks without a usable helper (AC-115)", () => {
   it("AC-115: shows the notice when the helper becomes unavailable later", async () => {
     const m = await mountMode();
     await m.update(withHelper(m.hass, "unavailable"));
-    expect(queryAllDeep(m.root, ".rooms .rooms-mode-notice")).toHaveLength(1);
+    expect(queryAllDeep(m.root, ".controls .rooms-mode-notice")).toHaveLength(1);
   });
 
   it("AC-115: starts the Start button without select_option when the helper is unavailable", async () => {

@@ -5,6 +5,7 @@ import type { ActionId, ControlAction, ControlsModel } from "../core/actions";
 import type { StartButtonModel, StartLabel } from "../core/start-button";
 import { fill, type TextKey, type Translate } from "../i18n";
 import { alertIcon, homeIcon, infoIcon, pauseIcon, playIcon, spinnerIcon, stopIcon } from "./icons";
+import { reloadButton } from "./reload-button";
 
 export interface ControlsState {
   /** The action that waits for its effect. */
@@ -23,8 +24,14 @@ export interface ControlsState {
   actionsLocked?: boolean;
   /** The one start button; absent or null without START support (AC-12). */
   start?: StartButtonModel | null;
-  /** Unique per card instance; links the start hint to the button. */
+  /** Unique per card instance; links the start hint and messages to the button. */
   idBase?: string;
+  /** The room call failed (AC-117): the message offers "Reload" (AC-192). */
+  startFailed?: boolean;
+  /** A reload of the rooms is running. */
+  reloading?: boolean;
+  /** The default mode helper is not available (AC-115), already translated. */
+  modeNotice?: string | null;
 }
 
 const ICONS: Record<ActionId, () => TemplateResult> = {
@@ -74,31 +81,22 @@ function startLabel(label: StartLabel, t: Translate): string {
   }
 }
 
-/** The one start button (AC-182 to AC-187); its visible text is its accessible name. */
-function startButton(
-  start: StartButtonModel,
-  state: ControlsState,
-  t: Translate,
-  onStart: () => void,
-) {
-  const waiting = state.pending === "start";
-  const hintId = `${state.idBase ?? "controls"}-start-hint`;
-  const nativelyDisabled = start.disabled && !waiting;
-  const ariaDisabled = waiting || start.aria_disabled || state.startLocked ? "true" : "false";
-  return html`<button
-      type="button"
-      class="primary"
-      ?disabled=${nativelyDisabled}
-      aria-busy=${ifDefined(waiting ? "true" : undefined)}
-      aria-disabled=${ifDefined(nativelyDisabled && ariaDisabled === "false" ? undefined : ariaDisabled)}
-      aria-describedby=${ifDefined(start.hint === null ? undefined : hintId)}
-      @click=${onStart}
-    >
-      ${waiting ? spinnerIcon() : playIcon()}
-      <span class="label">${startLabel(start.label, t)}</span>
-    </button>
-    ${start.hint === null ? nothing : html`<p class="start-hint" id=${hintId}>${t(start.hint)}</p>`}`;
+interface MessageIds {
+  hint: string;
+  failure: string;
+  status: string;
+  mode: string;
 }
+
+const messageIds = (state: ControlsState): MessageIds => {
+  const base = state.idBase ?? "controls";
+  return {
+    hint: `${base}-start-hint`,
+    failure: `${base}-start-failure`,
+    status: `${base}-start-status`,
+    mode: `${base}-start-mode-notice`,
+  };
+};
 
 function failureText(state: ControlsState, model: ControlsModel, t: Translate): string | null {
   if (state.modeError !== null) return state.modeError;
@@ -108,22 +106,79 @@ function failureText(state: ControlsState, model: ControlsModel, t: Translate): 
   return state.timedOut ? t("action_no_response") : null;
 }
 
-const failure = (state: ControlsState, model: ControlsModel, t: Translate) => {
+/** Whether the live regions hold a message; decides the ids that the button points to. */
+const hasFailure = (state: ControlsState, model: ControlsModel, t: Translate): boolean =>
+  state.startFailed === true || failureText(state, model, t) !== null;
+
+/** The one start button (AC-182 to AC-187); its visible text is its accessible name. */
+function startButton(
+  start: StartButtonModel,
+  state: ControlsState,
+  model: ControlsModel,
+  t: Translate,
+  onStart: () => void,
+) {
+  const waiting = state.pending === "start";
+  const ids = messageIds(state);
+  const nativelyDisabled = start.disabled && !waiting;
+  const ariaDisabled = waiting || start.aria_disabled || state.startLocked ? "true" : "false";
+  // Order: the hint line first, then the messages (AC-192).
+  const described = [
+    start.hint === null ? null : ids.hint,
+    hasFailure(state, model, t) ? ids.failure : null,
+    state.hint === null ? null : ids.status,
+    state.modeNotice == null ? null : ids.mode,
+  ].filter((id): id is string => id !== null);
+  return html`<button
+      type="button"
+      class="primary"
+      ?disabled=${nativelyDisabled}
+      aria-busy=${ifDefined(waiting ? "true" : undefined)}
+      aria-disabled=${ifDefined(nativelyDisabled && ariaDisabled === "false" ? undefined : ariaDisabled)}
+      aria-describedby=${ifDefined(described.length === 0 ? undefined : described.join(" "))}
+      @click=${onStart}
+    >
+      ${waiting ? spinnerIcon() : playIcon()}
+      <span class="label">${startLabel(start.label, t)}</span>
+    </button>
+    ${start.hint === null ? nothing : html`<p class="start-hint" id=${ids.hint}>${t(start.hint)}</p>`}`;
+}
+
+const failure = (
+  state: ControlsState,
+  model: ControlsModel,
+  t: Translate,
+  onReload: () => void,
+) => {
+  const id = messageIds(state).failure;
+  if (state.startFailed === true) {
+    return html`<div class="notice" id=${id}>${alertIcon()}<div class="notice-body">
+      <span class="notice-title">${t("rooms_start_error_title")}</span>
+      <span>${t("rooms_start_error_hint")}</span>
+      ${reloadButton(state.reloading === true, t, onReload)}
+    </div></div>`;
+  }
   const text = failureText(state, model, t);
   return text === null
     ? nothing
-    : html`<div class="notice">${alertIcon()}<span>${text}</span></div>`;
+    : html`<div class="notice" id=${id}>${alertIcon()}<span>${text}</span></div>`;
 };
 
 /**
- * One polite status region, always in the DOM: it shows the hint, or else (visually hidden) the
- * sending text. The hint is never an alert; a pending action is also signalled by aria-busy.
+ * One polite status region, always in the DOM: it shows the hint and the note on the default mode
+ * (AC-115), or else (visually hidden) the sending text. Neither is an alert; a pending action is
+ * also signalled by aria-busy.
  */
 function status(state: ControlsState, t: Translate) {
+  const ids = messageIds(state);
   return html`<div class="live" role="status">${
     state.hint === null
       ? nothing
-      : html`<div class="notice info">${infoIcon()}<span>${state.hint}</span></div>`
+      : html`<div class="notice info" id=${ids.status}>${infoIcon()}<span>${state.hint}</span></div>`
+  }${
+    state.modeNotice == null
+      ? nothing
+      : html`<div class="notice info rooms-mode-notice" id=${ids.mode}>${infoIcon()}<span>${state.modeNotice}</span></div>`
   }${
     state.pending === null ? nothing : html`<span class="visually-hidden">${t("sending")}</span>`
   }</div>`;
@@ -136,10 +191,11 @@ export function renderControls(
   t: Translate,
   onAction: (id: ActionId) => void,
   onStart: () => void = () => undefined,
+  onReload: () => void = () => undefined,
 ) {
   if (model.notice !== null) {
     return html`<div class="controls" role="group" aria-label=${t("controls")}>
-      <div class="live" role="alert">${failure(state, model, t)}</div>
+      <div class="live" role="alert">${failure(state, model, t, onReload)}</div>
       ${status(state, t)}
       <div class="notice info">${infoIcon()}<span>${t(model.notice)}</span></div>
     </div>`;
@@ -147,8 +203,8 @@ export function renderControls(
   const others = model.actions.filter((action) => action.id !== "start");
   // The live regions stay in the DOM (empty) so that screen readers announce content changes.
   return html`<div class="controls" role="group" aria-label=${t("controls")}>
-    ${state.start == null ? nothing : startButton(state.start, state, t, onStart)}
-    <div class="live" role="alert">${failure(state, model, t)}</div>
+    ${state.start == null ? nothing : startButton(state.start, state, model, t, onStart)}
+    <div class="live" role="alert">${failure(state, model, t, onReload)}</div>
     ${status(state, t)}
     <div class="buttons">
       ${repeat(

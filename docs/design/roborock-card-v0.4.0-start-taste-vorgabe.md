@@ -76,3 +76,59 @@ Raumliste lädt, leer oder Fehler (AC-191): Taste zeigt unverändert „Alle Rä
 Kontrast Text/Fläche und Hinweisfarbe hell/dunkel (mit Theme-Primärfarben hell/gelb/dunkelblau), Umbruch „Ausgewählte Räume
 reinigen (3)“ bei 239/320/480 px ohne Sprung von Pause/Stopp/Zum Dock, Fokusring sichtbar, gesperrte Taste per Tastatur
 erreichbar und still, forced-colors, Reduced Motion.
+
+---
+
+# Inkrement 16b: Wartezustand, Meldungen an der Taste (Gestaltungsvorgabe)
+
+Grundlage: Spec AC-189, AC-191 bis AC-193, AC-115, ADR 0006 X-1, Abschnitte 1, 3, 5, 7 oben. Keine neue Farbe; Tests:
+`start-button-waiting.test.ts`, `start-button-messages.test.ts`. Nichts aus 16a ändern, nur ergänzen.
+
+## 9. Wartezustand der Taste (AC-189)
+- Markup: `button.primary[aria-busy="true"][aria-disabled="true"]` (nie natives `disabled`, bleibt im Tab-Ring), `span.spinner` als **erstes
+  Kind** im 24-px-Symbolplatz (ersetzt `playIcon`, gleiche Box, Label verschiebt sich nicht). Beschriftung eingefroren (Stand beim Druck).
+- Spinner: 24 px, 2.5 px Ring in `currentColor` (Text `--rc-on-accent`), Segment 25 % deckend, Rest 30 % Alpha; Drehung 900 ms
+  `linear infinite` (Bestand `.spinner`). `prefers-reduced-motion: reduce`: keine Drehung; stattdessen statischer Ring mit sanftem
+  Opazitätswechsel (1,6 s, Segment 100 % ↔ 55 %) oder, wenn ruhiger gewünscht, drei statische Punkte „…“; Entscheidung: statischer Ring
+  mit Segment, **ohne** Animation (ADR-konform, die Beschriftung + `aria-busy` tragen die Information).
+- Stil: volle Akzentfläche und `--rc-on-accent`, **kein** `opacity`, kein Tint; `cursor: progress`; kein Hover-/Press-Effekt
+  (`transform: none`); Fokusring bleibt (Abschnitt 4). Ansage „Wird gesendet“ bleibt im `role="status"`.
+
+## 10. Gesperrte Chips und Wiederholungen im Wartezustand
+- `aria-disabled="true"` an jedem `.room-chip` und jedem `[role="radio"]` der Wiederholungen; Elemente **bleiben fokussierbar**
+  (kein `disabled`, kein `tabindex=-1`), Tippen/Enter/Pfeiltaste ändert nichts.
+- Look: Inhalt auf 60 % Alpha der Textfarbe mischen (`color-mix`, **nicht** `opacity` auf dem Element), Fläche unverändert, gewählter
+  Zustand bleibt erkennbar (Häkchen/Füllung bleiben, nur abgeblendet). Text-Kontrast ≥ 4,5:1 ist für inaktive Bedienelemente nicht
+  gefordert, Zustand muss aber ohne Farbe erkennbar bleiben (Häkchen). `cursor: progress`, kein Hover. Fokusring wie sonst.
+- Sperre fällt sofort mit Ende des Wartezustands; kein Übergang (Abschnitt 7). Stärken-Auswahlen bleiben bedienbar (Spec Z. 271).
+
+## 11. Meldungszeile unter der Taste (AC-192)
+- Reihenfolge im DOM und in `aria-describedby`: (1) `p.start-hint#start-hint`, (2) Meldung (`.live`: `role="alert"` Fehler,
+  `role="status"` Status/Hinweis). Alle Hinweise aus AC-114/115/117/124/127/132/187 stehen hier, nie im Raumbereich.
+- Fehler: Fläche `color-mix(in srgb, var(--error-color,#d1242f) 12%, var(--card-background-color,#fff))`, Text Primärtext (≥ 4,5:1),
+  links Warnsymbol 20 px (`aria-hidden`) in `--error-color`, Radius 12 px, Padding 10/12, 14 px/1.4. Status: gleiche Form,
+  Tint Primärtext 6 %, Infosymbol; Symbol und Text tragen die Bedeutung, nicht Farbe allein.
+- „Neu laden“: `button.rooms-reload`, `min-block-size: 44px`, volle Zeilenbreite unter dem Text bei ≤ 320 px, sonst rechtsbündig in der
+  Zeile; sichtbarer Text = Name.
+- Kein Layoutsprung: Regionen bleiben im DOM, `.live:empty { display:none }` (Grid-Gap 12 px entsteht nur mit Inhalt). Die Taste
+  selbst bewegt sich nie, nur der Inhalt darunter wächst. Umbruch: `overflow-wrap: anywhere`, `min-width: 0`, Flex-Zeile
+  wird bei 239/320 px (Container-Query) zur Spalte: Symbol + Text, darunter die Taste.
+
+## 12. Hinweis „Wiederholungen gelten nur für ausgewählte Räume“ (AC-193)
+- `p.repeat-note` unmittelbar unter der Segment-Auswahl, nur im Bereich „Einstellungen“ und nur ohne Auswahl; per `aria-describedby` an
+  die radiogroup. 13 px/1.35, Farbe wie Hinweiszeile (60 % Sekundär/Primär ≥ 4,5:1), links bündig mit der Gruppe, `margin-block-start: 4px`,
+  kein Symbol, kein Rot, `overflow-wrap: anywhere`. Auswahl selbst bleibt voll bedienbar (kein Abdimmen).
+
+## 13. Verlegter AC-115-Hinweis (`.rooms-mode-notice`)
+- Steht in `.controls` unter der Hinweiszeile/Meldung als `role="status"`, an der Taste per `aria-describedby`. Aussehen wie der
+  Status in Abschnitt 11 (Infosymbol, Tint 6 %), nicht als Fehler, kein Rot; Text unverändert. Im Raumbereich entfallen Markup und CSS.
+
+## 14. forced-colors / prefers-contrast für die neuen Elemente
+- `forced-colors: active`: Spinner `border-color: ButtonText` (Ring) bzw. `CanvasText`, Segment `Highlight`; busy-Taste behält 2-px-
+  `ButtonText`-Rand (nicht GrayText); gesperrte Chips/Radios `color: GrayText; border-color: GrayText`, gewählt zusätzlich Häkchen;
+  Meldungen: `border: 1px solid CanvasText`, Fehler `border-width: 2px`, Symbole `forced-color-adjust: auto`; Fokus `3px solid Highlight`.
+- `prefers-contrast: more`: Meldungen und `repeat-note` Text auf 100 % Primärtext, Meldungsrand 1 px `currentColor`; Spinner-Ring 3 px.
+
+## 15. Offen für die Sichtprüfung
+Spinner-Größe/Position ohne Label-Sprung, Kontrast busy-Taste hell/dunkel, Chips gesperrt sichtbar gewählt, Meldungen bei 239/320 px
+ohne Layoutsprung der Taste, „Neu laden“ ≥ 44 px, Reduced Motion, forced-colors.

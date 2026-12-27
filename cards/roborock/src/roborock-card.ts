@@ -31,7 +31,7 @@ import {
   toggleRoom,
 } from "./core/room-selection";
 import { buildRoomList, type Room, type RoomListModel, selectedMap } from "./core/rooms";
-import { buildStartButton, type StartButtonModel } from "./core/start-button";
+import { buildStartButton, type StartButtonModel, type StartLabel } from "./core/start-button";
 import { buildStatusViewModel, type StatusViewModel, textOf } from "./core/view-model";
 import { type ConfigForm, configForm } from "./editor-schema";
 import { mapEntityIds, toMapCandidates, toMapReading, toMapSelectReading } from "./ha/map-input";
@@ -209,6 +209,8 @@ export class RoborockCard extends LitElement {
   /** The start service call that has not returned yet (identified by its run). */
   private startCall: { kind: "rooms" | "controls"; run: number; running: boolean } | null = null;
   private startFailed = false;
+  /** The label of the last press; the button keeps it while the start waits (AC-189). */
+  private frozenLabel: StartLabel | null = null;
   /** Source of unique start ids; the two counters below hold the id of the live start of each kind. */
   private runSeq = 0;
   /** Live room start; every map change discards it. */
@@ -502,9 +504,17 @@ export class RoborockCard extends LitElement {
     }
   }
 
-  /** The room start waits for the mode or its call is pending. */
-  private get startingRooms(): boolean {
-    return this.starting || this.modeStart.pending === "rooms";
+  /**
+   * A start waits: for the cleaning mode, the job helper, its service call or the robot's state
+   * change (AC-189). Ends with the state change, a failure, the 90 s limit, a release or a reset.
+   */
+  private get startWaiting(): boolean {
+    return this.startLocked || this.actionRunner.pending === "start";
+  }
+
+  /** The stages before the service call: the spinner ends with the 90 s limit, the lock stays (AC-189). */
+  private get startPreparing(): boolean {
+    return this.modeStart.pending !== null || this.jobWriting;
   }
 
   /**
@@ -716,17 +726,24 @@ export class RoborockCard extends LitElement {
   private get startModel(): StartButtonModel | null {
     const start = this.controls?.actions.some((a) => a.id === "start") ?? false;
     return start
-      ? buildStartButton({ selected: this.chosenRooms, state: this.vacuumState, start })
+      ? buildStartButton({
+          selected: this.chosenRooms,
+          state: this.vacuumState,
+          start,
+          waiting: this.startWaiting,
+          frozen_label: this.frozenLabel,
+        })
       : null;
   }
 
   /** The one start button: the intent of the matrix decides which start runs (AC-185 to AC-187). */
   private readonly onStart = (): void => {
     const { hass, _config: config } = this;
-    const intent = this.startModel?.intent ?? null;
-    if (!hass || !config || intent === null || !this.idleForStart()) return;
-    this.modeStart.clearError("controls");
-    this.controlsHint = null;
+    const model = this.startModel;
+    const intent = model?.intent ?? null;
+    if (!hass || !config || model === null || intent === null || !this.idleForStart()) return;
+    this.frozenLabel = model.label;
+    this.clearStartMessages();
     switch (intent) {
       case "rooms":
         this.startRooms();
@@ -748,6 +765,15 @@ export class RoborockCard extends LitElement {
         );
     }
   };
+
+  /** A new start leaves no hint or failure of an earlier start behind (AC-64, AC-114, AC-192). */
+  private clearStartMessages(): void {
+    this.startFailed = false;
+    this.controlsHint = null;
+    this.roomsHint = null;
+    this.modeStart.clearError("controls");
+    this.modeStart.clearError("rooms");
+  }
 
   private stopDialogRequired(): boolean {
     const { phase, has_plan, whole_home } = this.runController.view;
@@ -842,7 +868,8 @@ export class RoborockCard extends LitElement {
 
   private readonly onStopDialogStartAll = (): void => {
     this.onStopDialogDismiss();
-    this.modeStart.clearError("controls");
+    this.frozenLabel = { kind: "all" };
+    this.clearStartMessages();
     this.startWholeHome();
   };
 
@@ -881,12 +908,12 @@ export class RoborockCard extends LitElement {
   }
 
   private readonly onRoomToggle = (id: number): void => {
-    if (this.startingRooms) return;
+    if (this.startWaiting) return;
     this.changeSelection(toggleRoom(this.selection, id));
   };
 
   private readonly onRepeat = (repeat: RepeatCount): void => {
-    if (this.startingRooms) return;
+    if (this.startWaiting) return;
     this.repeat = repeat;
     this.requestUpdate();
   };
@@ -1089,15 +1116,12 @@ export class RoborockCard extends LitElement {
         idBase: this.roomsIdBase,
         selection: this.selection,
         repeat: this.repeat,
-        starting: this.startingRooms,
-        startFailed: this.startFailed,
+        starting: this.startWaiting,
         mode: {
           picker: this.modePicker,
           labels: this.modeLabels,
           changeFailed: this.modeChangeFailed,
         },
-        notice:
-          this.modeStartError("rooms", t) ?? (this.roomsHint === null ? null : t(this.roomsHint)),
         settings: this.settings.view,
       },
       t,
@@ -1115,32 +1139,34 @@ export class RoborockCard extends LitElement {
     if (!this._config || !this.viewModel) return nothing;
     const t = translator(this.hass?.language);
     const showControls = this.viewModel.kind === "ready" || this.viewModel.kind === "unavailable";
+    const startHint = this.controlsHint ?? this.roomsHint;
     const controls =
       showControls && this.controls
         ? renderControls(
             this.controls,
             {
-              pending:
-                this.actionRunner.pending ??
-                (this.modeStart.pending === "controls" || this.startingRooms ? "start" : null),
+              pending: this.actionRunner.pending ?? (this.startPreparing ? "start" : null),
               // A failed room call has its own message with "Reload" (AC-117, AC-192).
               failed: this.startFailed ? null : this.actionRunner.failed,
               timedOut: this.actionRunner.timedOut,
               modeError:
                 this.modeStartError("controls", t) ??
-                (this.controlsHint === "mode_not_ready_error" ? t(this.controlsHint) : null),
+                this.modeStartError("rooms", t) ??
+                (startHint === "mode_not_ready_error" ? t(startHint) : null),
               hint:
-                this.controlsHint === null || this.controlsHint === "mode_not_ready_error"
-                  ? null
-                  : t(this.controlsHint),
+                startHint === null || startHint === "mode_not_ready_error" ? null : t(startHint),
               startLocked: this.startLocked,
               actionsLocked: this.actionsLocked,
               start: this.startModel,
               idBase: this.idBase,
+              startFailed: this.startFailed,
+              reloading: this.roomsLoader.reloading,
+              modeNotice: this.modePicker.kind === "unavailable" ? t("mode_picker_notice") : null,
             },
             t,
             this.onAction,
             this.onStart,
+            this.onRoomsReload,
           )
         : undefined;
     const device =

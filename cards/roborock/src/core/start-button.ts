@@ -36,8 +36,24 @@ const OPEN: Pick<StartButtonModel, "disabled" | "aria_disabled" | "hint"> = {
 };
 
 /** The state matrix of the one start button (ADR 0006 X-1): selection x robot state. */
-export function buildStartButton({ selected, state, start }: StartButtonInput): StartButtonModel {
-  const label: StartLabel = selected > 0 ? { kind: "selected", n: selected } : { kind: "all" };
+export function buildStartButton({
+  selected,
+  state,
+  start,
+  waiting,
+  frozen_label,
+}: StartButtonInput): StartButtonModel {
+  const current: StartLabel = selected > 0 ? { kind: "selected", n: selected } : { kind: "all" };
+  if (waiting === true) {
+    return {
+      label: frozen_label ?? current,
+      intent: null,
+      disabled: false,
+      aria_disabled: true,
+      hint: null,
+    };
+  }
+  const label = current;
   const without = selected === 0;
   const locked = (hint: TextKey): StartButtonModel => ({
     label,
