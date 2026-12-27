@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="de" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roborock-Karte · Mock-up v0.4.1 Dock-Icons</title>
+<style>
+/* ---- Harness: simuliert das HA-Theme (nur im Mock-up, nicht Teil der Karte) ---- */
+:root,[data-theme=light]{--primary-color:#0a64c8;--text-primary-color:#fff;--primary-text-color:#1c1c1e;--secondary-text-color:#5c5c61;
+--card-background-color:#fff;--divider-color:rgba(60,60,67,.18);--error-color:#c62828;--success-color:#2e7d32;
+--ha-card-border-radius:16px;--page:#f2f2f7}
+[data-theme=dark]{--primary-color:#5aa9ff;--text-primary-color:#001a33;--primary-text-color:#f2f2f7;--secondary-text-color:#a1a1a8;
+--card-background-color:#1c1c1e;--divider-color:rgba(255,255,255,.16);--error-color:#ff8a80;--success-color:#6fcf7f;--page:#000;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#f2f2f7;color:#1c1c1e;font:400 1rem/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+button{font-family:inherit}
+:focus-visible{outline:3px solid var(--primary-color);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.page{max-width:1100px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:32px}
+.page h1{margin:0;font-size:1.75rem;line-height:1.15;letter-spacing:-.015em}
+.page h2{margin:0 0 4px;font-size:1.25rem}
+.lead{margin:4px 0 0;max-width:70ch;color:#5c5c61;font-size:.9375rem}
+.note{margin:0;max-width:70ch;font-size:.8125rem;color:#5c5c61}
+
+/* Icons: Raster 24, Strich 2, runde Enden, currentColor (wie strokeIcon in icons.ts) */
+.icon{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.icon .f{fill:currentColor;stroke:none}
+
+/* ---- Auswahl ---- */
+.pickers{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+fieldset.pg{margin:0;padding:16px;border:0;border-radius:16px;background:#fff;box-shadow:0 0 0 1px rgba(60,60,67,.18);display:grid;gap:12px;min-width:0}
+fieldset.pg legend{float:left;width:100%;padding:0;font-size:1.0625rem;font-weight:700}
+fieldset.pg legend+*{clear:both}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pick{position:relative;display:grid;justify-items:center;gap:8px;padding:12px 8px;border-radius:14px;background:#f2f2f7;color:#1c1c1e;cursor:pointer;
+box-shadow:inset 0 0 0 1.5px transparent;transition:background-color .2s,box-shadow .2s,transform .2s cubic-bezier(.32,.72,0,1)}
+.pick:hover{background:#e8e8ee}
+.pick:active{transform:scale(.98)}
+.pick input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.pick:has(input:checked){background:color-mix(in srgb,#0a64c8 12%,#fff);box-shadow:inset 0 0 0 2px #0a64c8;color:#0a64c8}
+.pick:has(input:focus-visible){outline:3px solid #0a64c8;outline-offset:2px}
+.big{display:grid;place-items:center;width:112px;height:112px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px rgba(60,60,67,.18)}
+.big .icon{width:96px;height:96px}
+.small{display:flex;align-items:center;gap:8px}
+.small .icon{width:24px;height:24px}
+.small span{font-size:.8125rem;color:#5c5c61}
+.pick .nm{font-size:.9375rem;font-weight:600;text-align:center}
+.pick .ds{font-size:.8125rem;color:#5c5c61;text-align:center;line-height:1.3}
+.pick .ck{display:none;font-size:.8125rem;font-weight:700}
+.pick:has(input:checked) .ck{display:block}
+
+/* ---- Karte (Tokens wie v0.4.0) ---- */
+.themes{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}
+.theme{padding:16px;border-radius:16px;background:var(--page);color:var(--primary-text-color);box-shadow:0 0 0 1px rgba(128,128,128,.3);display:grid;gap:16px;align-content:start;min-width:0}
+.theme>h3{margin:0;font-size:.8125rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--secondary-text-color)}
+.cards{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.cardwrap{display:grid;gap:6px;max-width:100%}
+.cardwrap small{font-size:.8125rem;color:var(--secondary-text-color)}
+.card{container-type:inline-size;position:relative;overflow:hidden;max-width:100%;
+--rc-accent:var(--primary-color,#0a64c8);--rc-on-accent:var(--text-primary-color,#fff);
+--rc-text:var(--primary-text-color,#1c1c1e);--rc-text2:var(--secondary-text-color,#5c5c61);
+--rc-line:var(--divider-color,rgba(60,60,67,.18));--rc-bg:var(--card-background-color,#fff);
+--rc-fill:color-mix(in srgb,var(--rc-text) 6%,transparent);--rc-ease:cubic-bezier(.32,.72,0,1);
+background:var(--rc-bg);color:var(--rc-text);border-radius:var(--ha-card-border-radius,16px);box-shadow:0 0 0 1px var(--rc-line)}
+.inner{display:grid;gap:12px;padding:16px}
+.sec{display:grid;gap:8px;min-width:0}
+.sec>h4{margin:0 0 0 4px;font-size:.8125rem;font-weight:400;text-transform:uppercase;letter-spacing:.04em;color:var(--rc-text2)}
+.dk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.dt{display:grid;gap:6px;align-content:start;width:100%;min-height:76px;padding:12px;border:0;border-radius:14px;text-align:left;color:var(--rc-text);
+background:transparent;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--rc-text) 32%,transparent);cursor:pointer;
+transition:background-color .2s,transform .2s var(--rc-ease),box-shadow .2s}
+.dt:hover{background:var(--rc-fill)}
+.dt:active{transform:scale(.97)}
+.dt .icon{width:24px;height:24px;flex:none}
+.dt .lb{font-size:.9375rem;font-weight:600;line-height:1.2;hyphens:auto;overflow-wrap:break-word;min-width:0}
+.dt .tx{font-size:.8125rem;line-height:1.2;color:var(--rc-text2)}
+.dt[aria-checked=true]{background:var(--rc-accent);color:var(--rc-on-accent);box-shadow:none}
+.dt[aria-checked=true] .tx{color:var(--rc-on-accent);font-weight:600}
+.dt[aria-checked=true]:hover{filter:brightness(1.06)}
+.dt[aria-disabled=true]{background:var(--rc-fill);color:var(--rc-text2);box-shadow:inset 0 0 0 1.5px var(--rc-line);cursor:not-allowed;transform:none;filter:none}
+.dt[aria-disabled=true] .icon{opacity:.6}
+.dt[aria-disabled=true] .tx{color:var(--rc-text2)}
+.dt .hd{display:contents}
+@container (max-width:280px){.inner{padding:12px}.dt{padding:10px;min-height:72px}.dt .lb{font-size:.875rem}}
+@container (min-width:420px){.inner{padding:20px}.dt{grid-template-columns:auto minmax(0,1fr);column-gap:12px;row-gap:0;align-items:center;min-height:64px}
+.dt .icon{grid-row:1/3}.dt .lb{align-self:end}.dt .tx{align-self:start}}
+
+/* ---- Kombination ---- */
+.combo{padding:16px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px rgba(60,60,67,.18);display:grid;gap:12px}
+.combo ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.combo li{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px;border-radius:12px;background:#f2f2f7}
+.combo li .icon{width:24px;height:24px;color:#0a64c8}
+.combo li b{font-weight:600}
+.combo li span{margin-left:auto;font-size:.9375rem;color:#5c5c61}
+.combo code{font:.875rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#5c5c61}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+@media (prefers-contrast:more){.card{box-shadow:0 0 0 2px var(--rc-text)}}
+</style>
+</head>
+<body>
+
+<!-- Symbole: eigene schlichte Strichicons, 24er Raster -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <!-- Mopp-Trocknung A: Mopp mit drei Heißluft-Wellen -->
+    <symbol id="dry-A" viewBox="0 0 24 24">
+      <path d="M7 9c-1.5-1.6 1.5-2.4 0-4M12 9c-1.5-1.6 1.5-2.4 0-4M17 9c-1.5-1.6 1.5-2.4 0-4"/>
+      <rect x="4" y="12.5" width="16" height="4.5" rx="2.25"/>
+      <path d="M7.5 17v3.5M12 17v3.5M16.5 17v3.5"/>
+    </symbol>
+    <!-- Mopp-Trocknung B: Luftstrom -->
+    <symbol id="dry-B" viewBox="0 0 24 24">
+      <path d="M3 8h10a3 3 0 1 0-3-3"/>
+      <path d="M3 12.5h15a3 3 0 1 1-3 3"/>
+      <path d="M3 17h6.5a2.5 2.5 0 1 1-2.5 2.5"/>
+    </symbol>
+    <!-- Moppwäsche A: Tropfen über Mopp -->
+    <symbol id="wash-A" viewBox="0 0 24 24">
+      <path d="M12 2.5c2.2 2.6 3.5 4.2 3.5 6a3.5 3.5 0 0 1-7 0c0-1.8 1.3-3.4 3.5-6Z"/>
+      <rect x="4" y="13.5" width="16" height="4.5" rx="2.25"/>
+      <path d="M7.5 18v3M12 18v3M16.5 18v3"/>
+    </symbol>
+    <!-- Moppwäsche B: Duschkopf mit Wasser über Mopp -->
+    <symbol id="wash-B" viewBox="0 0 24 24">
+      <path d="M5 8a7 5.5 0 0 1 14 0Z"/>
+      <path d="M8 10.5v1.5M12 10.5v1.5M16 10.5v1.5"/>
+      <rect x="4" y="14.5" width="16" height="3.5" rx="1.75"/>
+      <path d="M7.5 18v3M12 18v3M16.5 18v3"/>
+    </symbol>
+    <!-- Staubentleerung A: Behälter mit Pfeil nach unten -->
+    <symbol id="dust-A" viewBox="0 0 24 24">
+      <path d="M5 3h14v6.5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2Z"/>
+      <path d="M12 14v5M9 16.5l3 3 3-3"/>
+      <path d="M6 22h12"/>
+    </symbol>
+    <!-- Staubentleerung B: Staubwolke über Beutel mit Pfeil -->
+    <symbol id="dust-B" viewBox="0 0 24 24">
+      <circle class="f" cx="8.5" cy="4.5" r="1.1"/>
+      <circle class="f" cx="12" cy="3" r="1.1"/>
+      <circle class="f" cx="15.5" cy="4.5" r="1.1"/>
+      <path d="M6.5 8h11l1.5 11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2Z"/>
+      <path d="M12 11v6M9.5 14.5l2.5 2.5 2.5-2.5"/>
+    </symbol>
+    <!-- Kindersicherung A: geschlossenes Schloss -->
+    <symbol id="lock-A" viewBox="0 0 24 24">
+      <rect x="5" y="11" width="14" height="10" rx="2.5"/>
+      <path d="M8 11V8a4 4 0 0 1 8 0v3"/>
+      <circle class="f" cx="12" cy="16" r="1.25"/>
+    </symbol>
+    <!-- Kindersicherung B: Schild mit Kinderfigur (bei 24 px grenzwertig) -->
+    <symbol id="lock-B" viewBox="0 0 24 24">
+      <path d="M12 2.5l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10v-6Z"/>
+      <circle cx="12" cy="9.5" r="1.7"/>
+      <path d="M9.3 16v-2.2a2.7 2.7 0 0 1 5.4 0V16"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main class="page">
+  <header>
+    <h1>Dock-Icons: Auswahl</h1>
+    <p class="lead">Mock-up zu AC-232 bis AC-240 und ADR Y-3. Je Schalter zwei Varianten (A/B), groß (96 px) und in Originalgröße (24 px). Wähle eine Variante, die Kacheln unten und die Kombination folgen sofort. Alle Icons sind eigene Strichicons (Raster 24, Strich 2, runde Enden, <code>currentColor</code>).</p>
+  </header>
+
+  <section aria-labelledby="h-pick">
+    <h2 id="h-pick">1 · Varianten</h2>
+    <p class="note" style="margin-bottom:12px">Auswahl per Klick oder Pfeiltasten (Radiogruppe je Schalter).</p>
+    <div class="pickers" id="pickers"></div>
+  </section>
+
+  <section aria-labelledby="h-tiles">
+    <h2 id="h-tiles">2 · Kachelgruppe „Dock“ in Karte (239 / 320 / 480 px, hell und dunkel)</h2>
+    <p class="note" style="margin-bottom:12px">Zustände je Gruppe: Mopp-Trocknung An (Akzent gefüllt), Moppwäsche Aus (Rand), Staubentleerung nicht verfügbar (gedämpft, Text), Kindersicherung An. Der Zustand steht immer auch als Text.</p>
+    <div class="themes" id="themes"></div>
+  </section>
+
+  <section aria-labelledby="h-combo">
+    <h2 id="h-combo">3 · Gewählte Kombination</h2>
+    <div class="combo" aria-live="polite">
+      <ul id="combo"></ul>
+      <code id="combocode"></code>
+    </div>
+  </section>
+</main>
+
+<script>
+const SW = [
+  {k:"dry", name:"Mopp-Trocknung", A:"Mopp mit drei Heißluft-Wellen", B:"Luftstrom (Wind-Linien)"},
+  {k:"wash", name:"Moppwäsche", A:"Tropfen über Mopp", B:"Duschkopf mit Wasser über Mopp"},
+  {k:"dust", name:"Staubentleerung", A:"Behälter mit Pfeil nach unten", B:"Staubwolke, Beutel mit Pfeil"},
+  {k:"lock", name:"Kindersicherung", A:"Geschlossenes Schloss", B:"Schild mit Kinderfigur"},
+];
+const sel = {dry:"A", wash:"A", dust:"A", lock:"A"};
+const ico = (id, cls="") => `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use data-slot="${id.split("-")[0]}" href="#${id}"/></svg>`;
+const fixed = (id) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#${id}"/></svg>`;
+
+document.getElementById("pickers").innerHTML = SW.map(s => `
+  <fieldset class="pg"><legend>${s.name}</legend><div class="opts">
+  ${["A","B"].map(v => `
+    <label class="pick"><input type="radio" name="${s.k}" value="${v}" ${v==="A"?"checked":""}>
+      <span class="big">${fixed(s.k+"-"+v)}</span>
+      <span class="small">${fixed(s.k+"-"+v)}<span>24 px</span></span>
+      <span class="nm">Variante ${v}</span><span class="ds">${s[v]}</span><span class="ck">Gewählt</span>
+    </label>`).join("")}
+  </div></fieldset>`).join("");
+
+const tileState = [
+  {k:"dry", st:"on", tx:"An"},
+  {k:"wash", st:"off", tx:"Aus"},
+  {k:"dust", st:"dis", tx:"Nicht verfügbar"},
+  {k:"lock", st:"on", tx:"An"},
+];
+const tile = (t) => {
+  const s = SW.find(x => x.k === t.k);
+  const attrs = t.st === "dis" ? 'aria-checked="false" aria-disabled="true"' : `aria-checked="${t.st==="on"}"`;
+  return `<li><button type="button" class="dt" role="switch" ${attrs}>${ico(t.k+"-"+sel[t.k])}<span class="lb">${s.name}</span><span class="tx">${t.tx}</span></button></li>`;
+};
+const cardHtml = (w) => `<div class="cardwrap"><small>${w} px</small>
+  <div class="card" style="width:${w}px"><div class="inner"><section class="sec" aria-labelledby="dk${w}"><h4 id="dk${w}">Dock</h4>
+  <ul class="dk">${tileState.map(tile).join("")}</ul></section></div></div></div>`;
+document.getElementById("themes").innerHTML = ["light","dark"].map(th => `
+  <div class="theme" data-theme="${th}"><h3>${th==="light"?"Hell":"Dunkel"}</h3>
+  <div class="cards">${[239,320,480].map(cardHtml).join("")}</div></div>`).join("");
+// eindeutige IDs je Thema
+document.querySelectorAll(".theme").forEach((t,i) => t.querySelectorAll("[id^=dk]").forEach(e => {
+  const n = e.id + "-" + i; const sec = e.closest("section"); e.id = n; sec.setAttribute("aria-labelledby", n);
+}));
+// Deaktivierte Kacheln lösen nichts aus (wie in der Karte); aktive schalten nur im Mock-up um
+document.getElementById("themes").addEventListener("click", e => {
+  const b = e.target.closest(".dt"); if (!b || b.getAttribute("aria-disabled") === "true") return;
+  const on = b.getAttribute("aria-checked") !== "true";
+  b.setAttribute("aria-checked", on); b.querySelector(".tx").textContent = on ? "An" : "Aus";
+});
+
+function render() {
+  for (const s of SW) document.querySelectorAll(`use[data-slot=${s.k}]`).forEach(u => u.setAttribute("href", `#${s.k}-${sel[s.k]}`));
+  document.getElementById("combo").innerHTML = SW.map(s => `<li>${fixed(s.k+"-"+sel[s.k])}<b>${s.name}</b><span>Variante ${sel[s.k]}</span></li>`).join("");
+  document.getElementById("combocode").textContent = SW.map(s => `${s.k}=${sel[s.k]}`).join(" · ");
+}
+document.getElementById("pickers").addEventListener("change", e => { sel[e.target.name] = e.target.value; render(); });
+render();
+</script>
+</body>
+</html>

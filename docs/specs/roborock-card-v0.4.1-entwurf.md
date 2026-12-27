@@ -212,7 +212,7 @@ v0.4.0“.
   und nicht zusammenklappbar, unabhängig davon, ob „Einstellungen“ auf- oder zugeklappt ist und ob die
   Raumliste geladen ist. Given keine Dock-Rolle ist erkannt oder konfiguriert, Then fehlt der Bereich samt
   Überschrift, ohne Hinweis und ohne Leerstelle.
-- **AC-233 [Verbindlich, Icons: Annahme – vom Nutzer mit der Freigabe übernommen]:** Given der Bereich „Dock“ wird angezeigt.
+- **AC-233 [Verbindlich; Icons am 2026-12-27 vom Nutzer im Mock-up `docs/design/mockups/roborock-card/v0.4.1-dock-icons.html` gewählt: Mopp-Trocknung = Variante A (Mopp mit Heißluft-Wellen), Moppwäsche = Variante A (Tropfen über Mopp), Staubentleerung = Variante B (Staubbehälter/Beutel mit Pfeil), Kindersicherung = Variante B (Schild mit Kinderfigur); eigene SVG-Icons]:** Given der Bereich „Dock“ wird angezeigt.
   When die Karte die Schalter darstellt, Then erscheint je vorhandener Rolle eine Kachel in der festen
   Reihenfolge Mopp-Trocknung, Moppwäsche, Staubentleerung, Kindersicherung, angeordnet in zwei Spalten (bei
   vier Kacheln 2 × 2; fehlende Kacheln lassen keine Lücke, die übrigen rücken in derselben Reihenfolge
