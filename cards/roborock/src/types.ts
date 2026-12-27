@@ -88,6 +88,17 @@ export const ROLES = [
 
 export type Role = (typeof ROLES)[number];
 
+/** Content areas of the card that can be shown or hidden (ADR 0008, Z-1). */
+export type Area = "map" | "job" | "controls" | "dock";
+
+/** Visibility per area; the normalized configuration always carries all four. */
+export type AreaVisibility = Record<Area, boolean>;
+
+export type LayoutName = "standard" | "stacked" | "map_left" | "map_right";
+
+/** Column ratio of the two-column templates; first number = map column ("auto" = follows the map). */
+export type ColumnRatio = "1-1" | "3-2" | "2-1" | "auto";
+
 export interface RoborockCardConfig {
   type: string;
   entity: string;
@@ -96,6 +107,13 @@ export interface RoborockCardConfig {
   /** input_select helper holding the default cleaning mode (AC-112). */
   cleaning_mode_helper?: string;
   entities?: Partial<Record<Role, string>>;
+  /** Normalized by validateConfig (ADR 0008, Z-1): all four areas, defaults filled in. */
+  areas: AreaVisibility;
+  layout: LayoutName;
+  column_ratio: ColumnRatio;
+  map_height_follows_width: boolean;
+  /** Integer 120 to 4000; only effective with map_height_follows_width. */
+  map_max_height?: number;
 }
 
 declare global {

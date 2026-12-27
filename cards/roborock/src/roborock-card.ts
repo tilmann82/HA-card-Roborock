@@ -12,6 +12,7 @@ import { buildDock, DOCK_ROLES, type DockModel, type DockRole, dockTiles } from 
 import { endTimeOf, formatEndTime } from "./core/end-time";
 import { parseFeatures } from "./core/features";
 import { checkJobLength, encodeJob, type Job } from "./core/job-codec";
+import { minColumns } from "./core/layout";
 import {
   type Crop,
   coreBounds,
@@ -198,7 +199,11 @@ export class RoborockCard extends LitElement {
   }
 
   getGridOptions(): GridOptions {
-    return RoborockCard.getGridOptions();
+    const areas = this._config?.areas;
+    return {
+      ...RoborockCard.getGridOptions(),
+      ...(areas ? { min_columns: minColumns(areas) } : {}),
+    };
   }
 
   static override styles = statusViewStyles;
