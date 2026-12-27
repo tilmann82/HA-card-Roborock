@@ -497,6 +497,19 @@ Ende.
   ruhig wirken (kein Springen der übrigen Elemente über das Nötige hinaus).
 - Hell und Dunkel gleichwertig, nur HA-Theme-Variablen.
 
+## Backlog v0.4.1 (Nutzerwünsche nach Release v0.4.0, 2026-12-27; noch ohne AC, nicht umgesetzt)
+
+Vor der Umsetzung klären/spezifizieren (Discover), zusammen mit den Befunden aus dem Gerätetest G-4 a–c:
+
+1. **Reinigungsmodus „Benutzerdefiniert“ (`custom`) entfällt aus der Auswahl.** Begründung des Nutzers: Die
+   Auswahl hat keinen Mehrwert. Zu klären: Der Modus bleibt als Anzeigewert erhalten, wenn das Gerät ihn
+   meldet (AC-219: Stärken gesperrt); gilt das auch für „Smart“? Auswirkungen auf Standardmodus-Helfer
+   (Optionen) und Tests.
+2. **Doppelte Anzahl entfällt:** Bei gewählten Räumen steht die Zahl zugleich neben der Überschrift „Räume“
+   („7 gewählt“) und an der Start-Taste („Ausgewählte Räume reinigen (7)“). Die Zahl neben „Räume“ entfällt;
+   die Start-Taste behält sie (AC-182 ff.). Zu klären: Screenreader-Ansage der Auswahl (`aria-live`) und
+   die Anzeige „Alle Räume“ ohne Auswahl.
+
 ## Ausblick v0.4.2: Anpassbare Oberfläche (noch ohne AC; vorher als v0.4.1 geführt)
 
 **[Verbindlich]** Nutzerentscheidung 2026-12-26, Option C: Im Editor lässt sich jeder Bereich ein- und
