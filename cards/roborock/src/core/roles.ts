@@ -49,6 +49,8 @@ interface RoleRule {
   device_class?: string;
   /** Dock roles are searched on the dock device, all others on the vacuum device. */
   on_dock?: boolean;
+  /** Dock roles with this flag fall back to the vacuum device when the dock device has no match. */
+  fallback_vacuum?: boolean;
 }
 
 const RULES: Record<Role, RoleRule> = {
@@ -67,6 +69,30 @@ const RULES: Record<Role, RoleRule> = {
   // Assumed translation_key, not verified against the integration.
   dnd: { domain: "switch", translation_key: "do_not_disturb" },
   last_clean_end: { domain: "sensor", translation_key: "last_clean_end" },
+  dock_mop_drying: {
+    domain: "switch",
+    translation_key: "mop_drying",
+    on_dock: true,
+    fallback_vacuum: true,
+  },
+  dock_mop_washing: {
+    domain: "switch",
+    translation_key: "mop_washing",
+    on_dock: true,
+    fallback_vacuum: true,
+  },
+  dock_dust_emptying: {
+    domain: "switch",
+    translation_key: "dust_emptying",
+    on_dock: true,
+    fallback_vacuum: true,
+  },
+  dock_child_lock: {
+    domain: "switch",
+    translation_key: "child_lock",
+    on_dock: true,
+    fallback_vacuum: true,
+  },
 };
 
 const DOCK_SUFFIX = "_dock";
@@ -136,7 +162,9 @@ export function resolveRoles(input: RoleResolutionInput): RoleResolution {
       roles[role] = map_images.length === 1 ? (map_images[0] ?? null) : null;
       continue;
     }
-    roles[role] = onDevice(rule.on_dock ? (dock?.id ?? null) : vacuumDeviceId, rule)[0] ?? null;
+    const primary = onDevice(rule.on_dock ? (dock?.id ?? null) : vacuumDeviceId, rule)[0];
+    roles[role] =
+      primary ?? (rule.fallback_vacuum ? onDevice(vacuumDeviceId, rule)[0] : undefined) ?? null;
   }
 
   return {

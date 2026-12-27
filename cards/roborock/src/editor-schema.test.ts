@@ -58,6 +58,10 @@ const ROLE_DOMAIN: Record<Role, string> = {
   dock_error: "sensor",
   dnd: "switch",
   last_clean_end: "sensor",
+  dock_mop_drying: "switch",
+  dock_mop_washing: "switch",
+  dock_dust_emptying: "switch",
+  dock_child_lock: "switch",
 };
 
 describe("editor schema: device selection (AC-8)", () => {

@@ -80,6 +80,10 @@ export const ROLES = [
   "dock_error",
   "dnd",
   "last_clean_end",
+  "dock_mop_drying",
+  "dock_mop_washing",
+  "dock_dust_emptying",
+  "dock_child_lock",
 ] as const;
 
 export type Role = (typeof ROLES)[number];

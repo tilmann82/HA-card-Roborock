@@ -37,6 +37,10 @@ const ROLE_DOMAIN: Record<Role, string> = {
   dock_error: "sensor",
   dnd: "switch",
   last_clean_end: "sensor",
+  dock_mop_drying: "switch",
+  dock_mop_washing: "switch",
+  dock_dust_emptying: "switch",
+  dock_child_lock: "switch",
 };
 
 const ROLE_LABEL: Record<Role, string> = {
@@ -53,6 +57,10 @@ const ROLE_LABEL: Record<Role, string> = {
   dock_error: "Station: Fehler",
   dnd: "Nicht stören",
   last_clean_end: "Letztes Reinigungsende",
+  dock_mop_drying: "Mopp-Trocknung",
+  dock_mop_washing: "Moppwäsche",
+  dock_dust_emptying: "Staubentleerung",
+  dock_child_lock: "Kindersicherung",
 };
 
 const ROLE_HELP =

@@ -2327,6 +2327,15 @@ zur Spec, ist aber in der README unter „Bekannte Grenzen“ zu nennen; Geräte
 
 ### Y-3 Bereich „Dock“ (AC-232 bis AC-240)
 
+**Geprüft am 2026-12-27 (Review 17e) gegen den Quellcode von HA Core,
+`homeassistant/components/roborock/switch.py` (Branch `dev`):** Die `translation_key` `child_lock`,
+`dust_emptying`, `mop_washing` und `mop_drying` existieren. `child_lock` ist ein Dock-Schalter
+(`is_dock_entity=True`); `dust_emptying`, `mop_washing`, `mop_drying` sind `RoborockDockSwitch`, ebenfalls
+am Dock-Gerät (`dock_device_info`). Diese drei sind Aktionsschalter: Das Dock beendet die Aktion selbst,
+der Schalter geht dann von allein auf „aus“ (die Kachel zeigt „An“ = läuft). Beifund: Der Schlüssel des
+Nicht-stören-Schalters heißt `dnd_switch` (Issue #10). Nicht geprüft: der `translation_key` am Gerät des
+Nutzers (Registry-Export), und ob die Entitäten dort wie erwartet am selben Dock-Gerät hängen.
+
 **Erkennung:**
 
 - **A: Vier neue Rollen im bestehenden Rollenmechanismus.** `types.ts` `ROLES` und `core/roles.ts` `RULES`

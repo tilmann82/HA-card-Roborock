@@ -21,6 +21,15 @@ function requireDomain(option: string, value: unknown, domain: string): string {
   return value;
 }
 
+/** Roles whose override must belong to a fixed entity domain. */
+const ROLE_DOMAIN_CHECK: Partial<Record<Role, string>> = {
+  mop_intensity: "select",
+  dock_mop_drying: "switch",
+  dock_mop_washing: "switch",
+  dock_dust_emptying: "switch",
+  dock_child_lock: "switch",
+};
+
 const EXAMPLE_IDS: Partial<Record<Role, string>> = {
   last_clean_end: "sensor.robert_letztes_reinigungsende",
 };
@@ -40,8 +49,8 @@ function validateEntities(value: unknown): Partial<Record<Role, string>> {
         `'entities.${key}' muss eine Entitäts-ID sein, z. B. ${EXAMPLE_IDS[key] ?? "sensor.beispiel"}`,
       );
     }
-    result[key] =
-      key === "mop_intensity" ? requireDomain(`entities.${key}`, override, "select") : override;
+    const domain = ROLE_DOMAIN_CHECK[key];
+    result[key] = domain ? requireDomain(`entities.${key}`, override, domain) : override;
   }
   return result;
 }

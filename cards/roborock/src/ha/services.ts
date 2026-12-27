@@ -39,6 +39,12 @@ export async function callFanSpeed(hass: Hass, entityId: string, fanSpeed: strin
   await hass.callService("vacuum", "set_fan_speed", { entity_id: entityId, fan_speed: fanSpeed });
 }
 
+/** Switches a switch entity on or off; rejects when the call fails. */
+export async function callSwitch(hass: Hass, entityId: string, turnOn: boolean): Promise<void> {
+  if (!hass.callService) throw new Error("hass.callService is not available");
+  await hass.callService("switch", turnOn ? "turn_on" : "turn_off", { entity_id: entityId });
+}
+
 /** Writes the text of an input_text helper; rejects when the call fails. */
 export async function callJobValue(hass: Hass, entityId: string, value: string): Promise<void> {
   if (!hass.callService) throw new Error("hass.callService is not available");
