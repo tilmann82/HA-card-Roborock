@@ -704,14 +704,12 @@ export const statusViewStyles = css`
   }
 
   .sechead {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
+    min-inline-size: 0;
   }
 
   .sechead h3 {
     margin: 0;
+    overflow-wrap: anywhere;
     color: var(--primary-text-color, #1c1c1e);
     font-size: 17px;
     font-weight: 600;
@@ -789,11 +787,6 @@ export const statusViewStyles = css`
     }
   }
 
-  .rooms-count {
-    color: var(--secondary-text-color, #5c5c60);
-    font-size: 15px;
-  }
-
   /* Segment choice (increment 16c, AC-203): caption above a group whose segments wrap into further rows. */
   .segmented-field {
     display: grid;
@@ -822,10 +815,12 @@ export const statusViewStyles = css`
   }
 
   /* Hint and error of a strength choice (AC-199, AC-212, AC-219). */
-  .strength-hint {
+  .strength-hint,
+  .rooms-mode-note {
     margin: 4px 0 0;
     font-size: 13px;
     line-height: 1.35;
+    overflow-wrap: anywhere;
     color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 60%, var(--primary-text-color, #1c1c1e));
   }
 
@@ -980,6 +975,12 @@ export const statusViewStyles = css`
     font-weight: 500;
     text-overflow: ellipsis;
     transition: background-color 150ms;
+  }
+
+  /* The chosen but disabled "custom" keeps readable text instead of the browser's default gray (>= 4.5:1). */
+  .rooms-mode select option:disabled,
+  .rooms-mode select:has(option:checked:disabled) {
+    color: color-mix(in srgb, var(--secondary-text-color, #5c5c60) 70%, var(--primary-text-color, #1c1c1e));
   }
 
   .rooms-mode-field .icon {

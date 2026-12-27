@@ -2,7 +2,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import type { RoomSelection } from "../core/room-selection";
 import type { Room, RoomListModel } from "../core/rooms";
-import { fill, type Translate } from "../i18n";
+import type { Translate } from "../i18n";
 import { checkIcon, infoIcon } from "./icons";
 import { reloadButton } from "./reload-button";
 
@@ -81,11 +81,9 @@ export function renderRooms(
   handlers: RoomsViewHandlers,
 ): TemplateResult {
   const titleId = `${state.idBase}-title`;
-  const count = state.shown === "rooms" ? state.selection.length : 0;
   return html`<section class="rooms" aria-labelledby=${titleId} aria-busy=${state.busy ? "true" : "false"}>
     <div class="sechead">
       <h3 id=${titleId} tabindex="-1">${t("rooms_title")}</h3>
-      ${count > 0 ? html`<span class="rooms-count">${fill(t("rooms_selected_count"), { n: count })}</span>` : nothing}
     </div>
     ${body(state, t, handlers)}
     <div class="visually-hidden" aria-live="polite">${state.announceError ? t("rooms_error_title") : nothing}</div>

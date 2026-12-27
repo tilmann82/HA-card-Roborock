@@ -10,6 +10,9 @@ import type { SettingsDisclosureView } from "../settings-disclosure";
 import { alertIcon, chevronDownIcon } from "./icons";
 import { segmentedChoice } from "./segmented-choice";
 
+/** Helper option the card never offers for choosing (AC-221). */
+const CUSTOM_MODE = "custom";
+
 /** The default mode picker (AC-121). */
 export interface ModePickerView {
   picker: ModePicker;
@@ -125,38 +128,53 @@ function modePicker(state: SettingsViewState, t: Translate, onChange: (option: s
   const { picker, labels, changeFailed } = state.mode;
   if (picker.kind === "hidden") return nothing;
   const selectId = `${state.idBase}-mode`;
-  const row =
-    picker.kind === "ready"
-      ? html`<div class="rooms-mode">
+  const noteId = `${selectId}-note`;
+  // "custom" is never selectable here; it only shows, disabled, while the helper already stands on it (AC-221, AC-222).
+  const onCustom = picker.value === CUSTOM_MODE;
+  const hasChoice = picker.options.some((option) => option !== CUSTOM_MODE);
+  const showSelect = picker.kind === "ready" && hasChoice;
+  const row = showSelect
+    ? html`<div class="rooms-mode">
           <label for=${selectId}>${t("mode_picker_label")}</label>
           <div class="rooms-mode-field">
             <select
               id=${selectId}
+              aria-describedby=${ifDefined(onCustom ? noteId : undefined)}
               data-invalid=${ifDefined(picker.value_valid ? undefined : "")}
               @change=${(event: Event) => onChange((event.target as HTMLSelectElement).value)}
             >
-              ${picker.options.map(
-                (option) =>
-                  html`<option .value=${option} .selected=${live(option === picker.value)}>${labels[option] ?? option}</option>`,
-              )}
+              ${picker.options
+                .filter((option) => option !== CUSTOM_MODE || onCustom)
+                .map(
+                  (option) =>
+                    html`<option
+                      .value=${option}
+                      .selected=${live(option === picker.value)}
+                      ?disabled=${option === CUSTOM_MODE}
+                    >${labels[option] ?? option}</option>`,
+                )}
             </select>
             ${chevronDownIcon()}
           </div>
         </div>`
+    : nothing;
+  const note =
+    showSelect && onCustom
+      ? html`<p class="rooms-mode-note" id=${noteId}>${t("mode_picker_custom_note")}</p>`
       : nothing;
   const [before = "", after = ""] = t("mode_picker_unavailable_value").split("{value}");
   const warning =
-    picker.kind === "ready" && !picker.value_valid
+    showSelect && !picker.value_valid && !onCustom
       ? html`<p class="rooms-mode-warning">${alertIcon()}<span>${before}<strong>${picker.value ?? ""}</strong>${after}</span></p>`
       : nothing;
   const empty =
-    picker.kind === "empty"
+    picker.kind === "empty" || (picker.kind === "ready" && !hasChoice)
       ? html`<div class="rooms-mode-empty">
           <p class="rooms-mode-title">${t("mode_picker_label")}</p>
           <p>${t("mode_picker_empty")}</p>
         </div>`
       : nothing;
-  return html`${row}${warning}${empty}<div class="rooms-mode-error" role="alert">${
+  return html`${row}${note}${warning}${empty}<div class="rooms-mode-error" role="alert">${
     changeFailed ? html`${alertIcon()}<span>${t("mode_picker_error")}</span>` : nothing
   }</div>`;
 }

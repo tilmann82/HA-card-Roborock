@@ -6,6 +6,7 @@ import {
   HELPER_ID,
   hassForMode,
   helperCalls,
+  MODE_ID,
   type ModeHassOptions,
   modeCalls,
   vacuumStartCalls,
@@ -370,11 +371,54 @@ describe("a late failure of an older picker change leaves no message (AC-121)", 
     select.value = "vacuum";
     select.dispatchEvent(new Event("change", { bubbles: true }));
     await flush(m.card);
-    select.value = "custom";
+    select.value = "smart_mode";
     select.dispatchEvent(new Event("change", { bubbles: true }));
     await flush(m.card);
     first.reject(new Error("late"));
     await flush(m.card);
     expect([helperCalls(m.hass).length, alertsIn(m.root, ".rooms")]).toEqual([2, ""]);
+  });
+});
+
+describe("a helper value custom does not block the start (AC-222, A-6)", () => {
+  const CUSTOM_OPTION = ["custom"];
+
+  async function confirmCustom(m: Mounted): Promise<void> {
+    await m.update(withMode(m.hass, "custom"));
+    await flush(m.card);
+  }
+
+  it("AC-222: sets the device mode to custom and starts when the helper stands on custom", async () => {
+    const m = await mountMode({ helper: "custom" });
+    await startButton(m);
+    await confirmCustom(m);
+    expect([modeCalls(m.hass), vacuumStartCalls(m.hass).length]).toEqual([
+      [["select", "select_option", { entity_id: MODE_ID, option: "custom" }]],
+      1,
+    ]);
+  });
+
+  it("AC-222: shows no start error when the helper stands on custom", async () => {
+    const m = await mountMode({ helper: "custom" });
+    await startButton(m);
+    await confirmCustom(m);
+    expect(alertsIn(m.root, ".controls")).toBe("");
+  });
+
+  it("AC-222: sets the device mode to custom and starts when custom is the only helper option", async () => {
+    const m = await mountMode({ helper: "custom", helperOptions: CUSTOM_OPTION });
+    await startButton(m);
+    await confirmCustom(m);
+    expect([modeCalls(m.hass), vacuumStartCalls(m.hass).length]).toEqual([
+      [["select", "select_option", { entity_id: MODE_ID, option: "custom" }]],
+      1,
+    ]);
+  });
+
+  it("AC-222: shows no start error when custom is the only helper option", async () => {
+    const m = await mountMode({ helper: "custom", helperOptions: CUSTOM_OPTION });
+    await startButton(m);
+    await confirmCustom(m);
+    expect(alertsIn(m.root, ".controls")).toBe("");
   });
 });

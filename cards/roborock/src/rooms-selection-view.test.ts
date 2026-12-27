@@ -505,3 +505,50 @@ describe("map change (AC-40)", () => {
     expect(pressed(root)).toEqual(["Küche"]);
   });
 });
+
+describe("no selection count next to the heading (AC-223)", () => {
+  const head = (root: ParentNode): string =>
+    deepText(queryAllDeep(root, ".rooms .sechead")[0] ?? root).trim();
+  const roomsText = (root: ParentNode): string => deepText(queryAllDeep(root, ".rooms")[0] ?? root);
+
+  it.each([
+    ["no room", []],
+    ["one room", ["Küche"]],
+    ["three rooms", ["Küche", "Flur", "Esszimmer"]],
+  ])("AC-223: shows only the heading Räume with %s selected", async (_n, names) => {
+    const { root, card } = await mountCard(hassForRooms());
+    await select(card, root, ...names);
+    expect(head(root)).toBe("Räume");
+  });
+
+  it("AC-223: shows no `.rooms-count` element with a selection", async () => {
+    const { root, card } = await mountCard(hassForRooms());
+    await select(card, root, "Küche", "Flur");
+    expect(queryAllDeep(root, ".rooms-count")).toHaveLength(0);
+  });
+
+  it("AC-223: shows neither 'gewählt' nor 'Alle Räume' in the room area (German)", async () => {
+    const { root, card } = await mountCard(hassForRooms());
+    await select(card, root, "Küche", "Flur");
+    expect(roomsText(root)).not.toMatch(/gewählt|Alle Räume/);
+  });
+
+  it("AC-223: shows no 'selected' count in the room area (English)", async () => {
+    const { root, card } = await mountCard(hassForRooms({ language: "en" }));
+    await select(card, root, "Küche", "Flur");
+    expect(roomsText(root)).not.toMatch(/\d+ selected|All rooms/);
+  });
+
+  it("AC-223: keeps the number in the start button", async () => {
+    const { root, card } = await mountCard(hassForRooms());
+    await select(card, root, "Küche", "Flur");
+    expect(deepText(startButton(root) ?? root)).toMatch(/\(2\)/);
+  });
+
+  it("AC-223: adds no live region for the selection", async () => {
+    const { root, card } = await mountCard(hassForRooms());
+    await select(card, root, "Küche");
+    const live = queryAllDeep(root, ".rooms [aria-live]").map((e) => deepText(e).trim());
+    expect(live.filter((t) => t !== "")).toEqual([]);
+  });
+});

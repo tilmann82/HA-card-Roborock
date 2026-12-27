@@ -125,9 +125,9 @@ describe("default mode picker: display (AC-121)", () => {
     expect(picker(m.root)?.value).toBe("vacuum");
   });
 
-  it("AC-121: offers all helper options that are options of the select", async () => {
+  it("AC-121: offers all helper options that are options of the select, except custom (AC-221)", async () => {
     const m = await mountMode();
-    expect(optionValues(m.root)).toEqual(MODE_OPTIONS);
+    expect(optionValues(m.root)).toEqual(MODE_OPTIONS.filter((o) => o !== "custom"));
   });
 
   it("AC-121: offers only helper options that are also options of the select", async () => {
@@ -138,19 +138,13 @@ describe("default mode picker: display (AC-121)", () => {
   it("AC-121: labels the options with the localized names of the cleaning mode select", async () => {
     const m = await mountMode();
     const texts = [...(picker(m.root)?.options ?? [])].map((o) => (o.textContent ?? "").trim());
-    expect(texts).toEqual([
-      "Saugen",
-      "Saugen und Wischen",
-      "Wischen",
-      "Benutzerdefiniert",
-      "Smart-Modus",
-    ]);
+    expect(texts).toEqual(["Saugen", "Saugen und Wischen", "Wischen", "Smart-Modus"]);
   });
 
   it("AC-121: follows a new helper state from hass", async () => {
     const m = await mountMode();
-    await m.update(withHelper(m.hass, "custom"));
-    expect(picker(m.root)?.value).toBe("custom");
+    await m.update(withHelper(m.hass, "smart_mode"));
+    expect(picker(m.root)?.value).toBe("smart_mode");
   });
 
   it("AC-217: shows exactly one picker in the settings area without SEND_COMMAND and without repeats", async () => {
@@ -255,8 +249,73 @@ describe("default mode picker: change (AC-121)", () => {
     });
     await choose(m, "vacuum");
     fail = false;
-    await choose(m, "custom");
+    await choose(m, "smart_mode");
     expect(textOf(m.root, ".rooms-mode-error")).toBe("");
+  });
+});
+
+describe("default mode picker: custom is not selectable (AC-221, AC-222)", () => {
+  const customOption = (root: ParentNode) =>
+    [...(picker(root)?.options ?? [])].find((o) => o.value === "custom");
+
+  it("AC-221: does not offer custom while another mode is the default", async () => {
+    const m = await mountMode({ helper: "mop" });
+    expect(customOption(m.root)).toBeUndefined();
+  });
+
+  it("AC-221: keeps smart_mode selectable", async () => {
+    const m = await mountMode({ helper: "mop" });
+    const smart = [...(picker(m.root)?.options ?? [])].find((o) => o.value === "smart_mode");
+    expect([smart !== undefined, smart?.disabled]).toEqual([true, false]);
+  });
+
+  it("AC-221: shows the empty state when custom was the only matching option", async () => {
+    const m = await mountMode({ helper: "custom", helperOptions: ["custom", "foo"] });
+    expect(queryAllDeep(m.root, ".rooms-mode-empty")).toHaveLength(1);
+  });
+
+  it("AC-222: shows custom as a disabled, selected option when the helper is on custom", async () => {
+    const m = await mountMode({ helper: "custom" });
+    const o = customOption(m.root);
+    expect([o?.disabled, o?.selected, picker(m.root)?.value]).toEqual([true, true, "custom"]);
+  });
+
+  it("AC-222: shows custom readable as Benutzerdefiniert", async () => {
+    const m = await mountMode({ helper: "custom" });
+    expect((customOption(m.root)?.textContent ?? "").trim()).toBe("Benutzerdefiniert");
+  });
+
+  it("AC-222: shows the note 'In der Karte nicht wählbar' in `.rooms-mode-note`", async () => {
+    const m = await mountMode({ helper: "custom" });
+    expect(textOf(m.root, ".rooms-mode-note")).toMatch(/In der Karte nicht wählbar/);
+  });
+
+  it("AC-222: shows the note in English", async () => {
+    const m = await mountMode({ helper: "custom", language: "en" });
+    expect(textOf(m.root, ".rooms-mode-note")).toMatch(/Not selectable in this card/);
+  });
+
+  it("AC-222: relates the note to the picker with aria-describedby", async () => {
+    const m = await mountMode({ helper: "custom" });
+    const ids = (picker(m.root)?.getAttribute("aria-describedby") ?? "").split(/\s+/);
+    const note = queryAllDeep(m.root, ".rooms-mode-note")[0];
+    expect(note !== undefined && ids.includes(note.id)).toBe(true);
+  });
+
+  it("AC-222: shows no note while the helper is on a selectable mode", async () => {
+    const m = await mountMode({ helper: "mop" });
+    expect(queryAllDeep(m.root, ".rooms-mode-note")).toHaveLength(0);
+  });
+
+  it("AC-222: removes the note when the helper changes to another mode", async () => {
+    const m = await mountMode({ helper: "custom" });
+    await m.update(withHelper(m.hass, "mop"));
+    expect(queryAllDeep(m.root, ".rooms-mode-note")).toHaveLength(0);
+  });
+
+  it("AC-222: shows no unavailable-warning for custom", async () => {
+    const m = await mountMode({ helper: "custom" });
+    expect(queryAllDeep(m.root, ".rooms-mode-warning")).toHaveLength(0);
   });
 });
 
