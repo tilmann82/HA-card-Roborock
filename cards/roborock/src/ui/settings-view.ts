@@ -4,7 +4,7 @@ import { live } from "lit/directives/live.js";
 import type { ModePicker } from "../core/default-mode";
 import type { RepeatCount } from "../core/room-selection";
 import { buildSettingsSummary } from "../core/settings-summary";
-import type { StrengthChoice } from "../core/strengths";
+import type { StrengthChoice, StrengthLock } from "../core/strengths";
 import { fill, type Translate } from "../i18n";
 import type { SettingsDisclosureView } from "../settings-disclosure";
 import { alertIcon, chevronDownIcon } from "./icons";
@@ -25,10 +25,8 @@ export interface ModePickerView {
 /** One strength choice (AC-194, AC-199, AC-212, AC-219). */
 export interface StrengthView {
   choice: StrengthChoice;
-  /** Not adjustable in custom and smart_mode (AC-219). */
-  lockedByMode: boolean;
-  /** The vacuum is unavailable or unknown (AC-199). */
-  unavailable: boolean;
+  /** Why the choice is locked: mode (AC-219), unavailable (AC-199) or run (AC-228); null when free. */
+  lock: StrengthLock | null;
   /** The last call failed (AC-212). */
   failed: boolean;
 }
@@ -70,6 +68,12 @@ export function hasSettings(
   return state.roomsShown || kind === "ready" || kind === "empty" || !!state.fan || !!state.mop;
 }
 
+const HINT_KEYS = {
+  mode: "strength_locked_mode",
+  unavailable: "strength_unavailable",
+  run: "strength_locked_run",
+} as const satisfies Record<StrengthLock, string>;
+
 /** Suction power or mop intensity: caption, segments, value outside the options, hint and the persistent error region. */
 function strength(
   kind: "fan" | "mop",
@@ -80,11 +84,7 @@ function strength(
 ) {
   if (!view) return nothing;
   const { choice } = view;
-  const hintKey = view.lockedByMode
-    ? "strength_locked_mode"
-    : view.unavailable
-      ? "strength_unavailable"
-      : null;
+  const hintKey = view.lock === null ? null : HINT_KEYS[view.lock];
   const hintId = `${idBase}-${kind}-hint`;
   const errorId = `${idBase}-${kind}-error`;
   const described = [...(hintKey === null ? [] : [hintId]), ...(view.failed ? [errorId] : [])];
@@ -95,7 +95,7 @@ function strength(
       label: t(`strength_${kind}_title`),
       options: choice.options,
       value: choice.selected,
-      disabled: view.lockedByMode || view.unavailable,
+      disabled: view.lock !== null,
       describedBy,
       valueText: choice.selected === null ? (choice.outside ?? "–") : undefined,
       onChange,

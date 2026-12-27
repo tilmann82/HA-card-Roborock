@@ -783,12 +783,14 @@ describe("choosing sends after one second (AC-197, AC-211)", () => {
     expect([mopRadios(root).length, mopCalls(hass)]).toEqual([4, []]);
   });
 
-  it("AC-200: sends the chosen value while the vacuum is cleaning", async () => {
+  // Changed in v0.4.1 (spec OE-4/AC-200, AC-228): only the fan speed stays adjustable during a run;
+  // the mop intensity is locked (details in settings-mop-run-lock.test.ts).
+  it("AC-228: sends no chosen value while the vacuum is cleaning (changed from AC-200)", async () => {
     const { root, card, hass } = await mountMop({ vacuum_state: "cleaning" });
     await openSettings(card);
     click(mopRadios(root)[3]);
     await tick(card, 1000);
-    expect(mopData(hass)).toEqual([{ entity_id: MOP_ID, option: "extreme" }]);
+    expect(mopData(hass)).toEqual([]);
   });
 });
 

@@ -11,11 +11,13 @@ import { STRENGTH_SEND_DELAY_MS, StrengthSender } from "./strength-sender";
  *     registers itself with host.addController; time comes from setTimeout (fake timers).
  *   choose(value)  user picks a value: shown at once, sent after the delay (ignored when locked or
  *                  when value is not in the options of the last sync)
- *   sync({ device, available, options, locked }) call on every update:
+ *   sync({ device, available, options, lock }) call on every update:
  *       device    current device value (null when missing)
  *       available false for unavailable/unknown entities
  *       options   already filtered options (no off/smart_mode/custom)
- *       locked    true in custom/smart_mode (AC-219)
+ *       lock      "mode" in custom/smart_mode (AC-219; replaces the former `locked: true`),
+ *                 "run" during a run (v0.4.1, ADR 0006 Y-2, AC-228, AC-230), else null
+ *   flushNow(): Promise<void>  (v0.4.1, AC-230) see the describe block at the end
  *   flush()       send a pending value now (card: collapse, selection hidden, removal)
  *   discard()     drop a pending value without sending (card: page unload is implicit, lost
  *                 connection, vacuum entity change)
@@ -50,14 +52,14 @@ interface SyncInput {
   device: string | null;
   available: boolean;
   options: readonly string[];
-  locked: boolean;
+  lock: "mode" | "run" | null;
 }
 
 const ready = (over: Partial<SyncInput> = {}): SyncInput => ({
   device: "balanced",
   available: true,
   options: OPTIONS,
-  locked: false,
+  lock: null,
   ...over,
 });
 
@@ -188,7 +190,7 @@ describe("choose: rejected values (AC-220, AC-219)", () => {
   );
 
   it("AC-219: ignores a choice while the selection is locked", () => {
-    const { sender, send } = setup({ locked: true });
+    const { sender, send } = setup({ lock: "mode" });
     sender.choose("turbo");
     vi.advanceTimersByTime(STRENGTH_SEND_DELAY_MS);
     expect({ shown: sender.shown, calls: send.mock.calls }).toEqual({
@@ -200,7 +202,7 @@ describe("choose: rejected values (AC-220, AC-219)", () => {
   it("AC-219: drops a pending value without sending when the selection becomes locked", () => {
     const { sender, send } = setup();
     sender.choose("turbo");
-    sender.sync(ready({ locked: true }));
+    sender.sync(ready({ lock: "mode" }));
     vi.advanceTimersByTime(STRENGTH_SEND_DELAY_MS);
     expect({ shown: sender.shown, calls: send.mock.calls }).toEqual({
       shown: "balanced",
@@ -213,7 +215,7 @@ describe("choose: rejected values (AC-220, AC-219)", () => {
     send.mockRejectedValueOnce(new Error("boom"));
     sender.choose("turbo");
     await vi.advanceTimersByTimeAsync(STRENGTH_SEND_DELAY_MS);
-    sender.sync(ready({ locked: true }));
+    sender.sync(ready({ lock: "mode" }));
     expect(sender.error).toBe(false);
   });
 
@@ -576,4 +578,170 @@ describe("only filtered options are sent (review 16e, AC-220)", () => {
       expect(send).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("lock run (v0.4.1, ADR 0006 Y-2, AC-228, AC-230)", () => {
+  /** A sender with a call in flight (value turbo) that the test settles later. */
+  async function inFlightSender() {
+    const { sender, send } = setup();
+    let rejectCall: (error: Error) => void = () => {};
+    send.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectCall = reject;
+        }),
+    );
+    sender.choose("turbo");
+    await vi.advanceTimersByTimeAsync(STRENGTH_SEND_DELAY_MS);
+    return { sender, send, rejectCall: (error: Error) => rejectCall(error) };
+  }
+
+  it("AC-228: ignores a choice while the lock is run", () => {
+    const { sender, send } = setup({ lock: "run" });
+    sender.choose("turbo");
+    vi.advanceTimersByTime(STRENGTH_SEND_DELAY_MS);
+    expect({ shown: sender.shown, calls: send.mock.calls }).toEqual({
+      shown: "balanced",
+      calls: [],
+    });
+  });
+
+  it("AC-230: drops a pending value without sending when the run begins", () => {
+    const { sender, send } = setup();
+    sender.choose("turbo");
+    sender.sync(ready({ lock: "run" }));
+    vi.advanceTimersByTime(STRENGTH_SEND_DELAY_MS);
+    expect({ shown: sender.shown, calls: send.mock.calls }).toEqual({
+      shown: "balanced",
+      calls: [],
+    });
+  });
+
+  it("AC-212: keeps an error when the lock becomes run", async () => {
+    const { sender, send } = setup();
+    send.mockRejectedValueOnce(new Error("boom"));
+    sender.choose("turbo");
+    await vi.advanceTimersByTimeAsync(STRENGTH_SEND_DELAY_MS);
+    sender.sync(ready({ lock: "run" }));
+    expect(sender.error).toBe(true);
+  });
+
+  it("AC-212: keeps the running call when the lock becomes run (shown value stays)", async () => {
+    const { sender } = await inFlightSender();
+    sender.sync(ready({ lock: "run" }));
+    expect(sender.shown).toBe("turbo");
+  });
+
+  it("AC-212: shows the error when the call that was running at the start of the run fails", async () => {
+    const { sender, rejectCall } = await inFlightSender();
+    sender.sync(ready({ lock: "run" }));
+    rejectCall(new Error("late"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sender.error).toBe(true);
+  });
+
+  it("AC-228: lets a choice through again when the lock returns to null", async () => {
+    const { sender, send } = setup({ lock: "run" });
+    sender.sync(ready({ lock: null }));
+    sender.choose("turbo");
+    await vi.advanceTimersByTimeAsync(STRENGTH_SEND_DELAY_MS);
+    expect(send.mock.calls).toEqual([["turbo"]]);
+  });
+
+  it("AC-219: the lock mode still forgets the running call and the error", async () => {
+    const { sender, rejectCall } = await inFlightSender();
+    sender.sync(ready({ lock: "mode" }));
+    rejectCall(new Error("late"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect([sender.shown, sender.error]).toEqual(["balanced", false]);
+  });
+});
+
+describe("flushNow (v0.4.1, AC-230)", () => {
+  it("AC-230: sends the pending value at once", () => {
+    const { sender, send } = setup();
+    sender.choose("turbo");
+    void sender.flushNow();
+    expect(send.mock.calls).toEqual([["turbo"]]);
+  });
+
+  it("AC-230: stays unresolved until the call has returned", async () => {
+    const { sender, send } = setup();
+    let finish: () => void = () => {};
+    send.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    sender.choose("turbo");
+    let settled = false;
+    void sender.flushNow().then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const beforeReturn = settled;
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([beforeReturn, settled]).toEqual([false, true]);
+  });
+
+  it("AC-230: sends the value exactly once (the delay ends without a second call)", async () => {
+    const { sender, send } = setup();
+    sender.choose("turbo");
+    await sender.flushNow();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(send.mock.calls).toEqual([["turbo"]]);
+  });
+
+  it("AC-230: sends nothing when the pending value equals the device value", async () => {
+    const { sender, send } = setup();
+    sender.choose("balanced");
+    await sender.flushNow();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("AC-230: resolves at once without a pending value", async () => {
+    const { sender, send } = setup();
+    await sender.flushNow();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("AC-212: sets the error when the call fails and still resolves", async () => {
+    const { sender, send } = setup();
+    send.mockRejectedValueOnce(new Error("denied"));
+    sender.choose("turbo");
+    await sender.flushNow();
+    expect(sender.error).toBe(true);
+  });
+
+  it("AC-230: shows the device value again after the call returned", async () => {
+    const { sender } = setup();
+    sender.choose("turbo");
+    await sender.flushNow();
+    expect(sender.shown).toBe("balanced");
+  });
+
+  it("AC-230: stays unresolved while a call with the same value is still open (no second call)", async () => {
+    const { sender, send } = setup();
+    let finish: () => void = () => {};
+    send.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    sender.choose("turbo");
+    sender.flush();
+    sender.choose("turbo");
+    let settled = false;
+    void sender.flushNow().then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const beforeReturn = settled;
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([beforeReturn, settled, send.mock.calls]).toEqual([false, true, [["turbo"]]]);
+  });
 });

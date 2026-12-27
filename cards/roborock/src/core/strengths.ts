@@ -112,6 +112,26 @@ export function visibleStrengths(mode: string | null): { fan: boolean; mop: bool
   return { fan: true, mop: true };
 }
 
+/** A run is under way: the vacuum says so, or the card expects its own start (AC-228). */
+export function inRun(input: { vacuum_state: string | null; start_expected: boolean }): boolean {
+  return (
+    input.start_expected || ["cleaning", "paused", "returning"].includes(input.vacuum_state ?? "")
+  );
+}
+
+export type StrengthLock = "mode" | "unavailable" | "run";
+
+/** The reason a strength choice is locked; precedence mode, unavailable, run (AC-229). */
+export function strengthLock(input: {
+  unavailable: boolean;
+  mode_locked: boolean;
+  in_run: boolean;
+}): StrengthLock | null {
+  if (input.mode_locked) return "mode";
+  if (input.unavailable) return "unavailable";
+  return input.in_run ? "run" : null;
+}
+
 /** custom and smart_mode set the strengths themselves (AC-219). */
 export function lockedByMode(mode: string | null): boolean {
   return mode === "custom" || mode === "smart_mode";

@@ -3,8 +3,10 @@ import {
   buildFanSpeedChoice,
   buildMopIntensityChoice,
   governingMode,
+  inRun,
   lockedByMode,
   PSEUDO_STRENGTH_OPTIONS,
+  strengthLock,
   visibleStrengths,
 } from "./strengths";
 
@@ -315,4 +317,65 @@ describe("lockedByMode (AC-219)", () => {
       expect(lockedByMode(mode)).toBe(false);
     },
   );
+});
+
+/*
+ * Increment 17d (v0.4.1, ADR 0006 Y-2; AC-228, AC-229, AC-231, R-1), new pure functions:
+ *   inRun(input: { vacuum_state: string | null; start_expected: boolean }): boolean
+ *   strengthLock(input: { unavailable: boolean; mode_locked: boolean; in_run: boolean }):
+ *     "mode" | "unavailable" | "run" | null          // precedence mode > unavailable > run
+ */
+describe("inRun (AC-228)", () => {
+  it.each(["cleaning", "paused", "returning"])(
+    "AC-228 (b): is a run while the vacuum reports %s",
+    (vacuum_state) => {
+      expect(inRun({ vacuum_state, start_expected: false })).toBe(true);
+    },
+  );
+
+  it.each(["docked", "idle", "error", "unavailable", "unknown", null])(
+    "AC-228: is no run for vacuum state %s without an expected start",
+    (vacuum_state) => {
+      expect(inRun({ vacuum_state, start_expected: false })).toBe(false);
+    },
+  );
+
+  it.each(["docked", "idle", null])(
+    "AC-228 (a): is a run for vacuum state %s while the card expects its own start",
+    (vacuum_state) => {
+      expect(inRun({ vacuum_state, start_expected: true })).toBe(true);
+    },
+  );
+});
+
+describe("strengthLock (AC-219, AC-199, AC-228, AC-229 R-1)", () => {
+  it("AC-229: has no lock when no reason applies", () => {
+    expect(strengthLock({ unavailable: false, mode_locked: false, in_run: false })).toBeNull();
+  });
+
+  it.each([
+    [{ unavailable: false, mode_locked: true, in_run: false }, "mode"],
+    [{ unavailable: true, mode_locked: false, in_run: false }, "unavailable"],
+    [{ unavailable: false, mode_locked: false, in_run: true }, "run"],
+  ] as const)("AC-228: names the single reason %j as %s", (input, expected) => {
+    expect(strengthLock(input)).toBe(expected);
+  });
+
+  it("AC-229 R-1: mode wins over unavailable and run", () => {
+    expect(strengthLock({ unavailable: true, mode_locked: true, in_run: true })).toBe("mode");
+  });
+
+  it("AC-229 R-1: unavailable wins over run", () => {
+    expect(strengthLock({ unavailable: true, mode_locked: false, in_run: true })).toBe(
+      "unavailable",
+    );
+  });
+
+  it("AC-229 R-1: mode wins over run", () => {
+    expect(strengthLock({ unavailable: false, mode_locked: true, in_run: true })).toBe("mode");
+  });
+
+  it("AC-231: the fan speed passes in_run false and is never locked by a run", () => {
+    expect(strengthLock({ unavailable: false, mode_locked: false, in_run: false })).not.toBe("run");
+  });
 });

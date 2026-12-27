@@ -36,8 +36,10 @@ import {
   buildFanSpeedChoice,
   buildMopIntensityChoice,
   governingMode,
+  inRun,
   lockedByMode,
   PSEUDO_STRENGTH_OPTIONS,
+  strengthLock,
   visibleStrengths,
 } from "./core/strengths";
 import { buildStatusViewModel, type StatusViewModel, textOf } from "./core/view-model";
@@ -62,7 +64,7 @@ import { ModeStartRunner, type StartSource } from "./mode-start-runner";
 import { RoomsLoader } from "./rooms-loader";
 import { RunController } from "./run-controller";
 import { SettingsDisclosure } from "./settings-disclosure";
-import { StrengthSender } from "./strength-sender";
+import { MOP_START_FLUSH_TIMEOUT_MS, StrengthSender } from "./strength-sender";
 import type { Hass, RoborockCardConfig } from "./types";
 import { renderControls } from "./ui/controls-view";
 import { renderMapBar } from "./ui/map-select-view";
@@ -91,7 +93,8 @@ interface GridOptions {
 interface StrengthInput {
   options: string[];
   available: boolean;
-  locked: boolean;
+  /** Raw reason, mode before run; unavailable is derived from `available` (AC-229). */
+  lock: "mode" | "run" | null;
 }
 
 /** The mop intensity select: the role, or the configured override even without a registry entry (AC-198). */
@@ -133,6 +136,7 @@ export class RoborockCard extends LitElement {
       this.modeStart.cancel();
       this.jobReadback.cancel();
       this.invalidateStart();
+      this.endMopStartFlush();
       this.discardSelection();
       this.fanSender.reset();
       this.mopSender.reset();
@@ -149,6 +153,7 @@ export class RoborockCard extends LitElement {
     super.disconnectedCallback();
     // A call that was running no longer locks the Start button after re-attach.
     this.invalidateStart();
+    this.endMopStartFlush();
   }
 
   /** Drops a pending start call and its locks; a late answer of that call changes nothing. */
@@ -251,6 +256,10 @@ export class RoborockCard extends LitElement {
   private selection: RoomSelection = [];
   private repeat: RepeatCount = 1;
   private starting = false;
+  /** A pending mop intensity is being sent before the start command (AC-230). */
+  private mopStartFlush = false;
+  private flushGeneration = 0;
+  private flushTimer: ReturnType<typeof setTimeout> | undefined;
   /** The service call of the control start is in flight (locks the room start, AC-127). */
   private controlStartCalling = false;
   /** The start service call that has not returned yet (identified by its run). */
@@ -533,6 +542,11 @@ export class RoborockCard extends LitElement {
     });
     const visible = visibleStrengths(mode);
     const locked = lockedByMode(mode);
+    // A run: the robot reports it or the card expects its own start (AC-228).
+    const running = inRun({
+      vacuum_state: this.vacuumState,
+      start_expected: this.startWaiting || this.startExpected,
+    });
     const real = (list: unknown): string[] =>
       Array.isArray(list)
         ? list.filter(
@@ -551,7 +565,8 @@ export class RoborockCard extends LitElement {
         buildFanSpeedChoice({ options: fanOptions, value: null }, undefined) !== null,
       options: fanOptions,
       available: this.vacuumState !== "unavailable" && this.vacuumState !== "unknown",
-      locked,
+      // The fan speed stays adjustable during a run (AC-231).
+      lock: locked ? "mode" : null,
       device: typeof fanSpeed === "string" ? fanSpeed : null,
     });
 
@@ -573,7 +588,7 @@ export class RoborockCard extends LitElement {
         buildMopIntensityChoice({ options: mopOptions, value: null }, undefined) !== null,
       options: mopOptions,
       available: mopAvailable,
-      locked,
+      lock: locked ? "mode" : running ? "run" : null,
       device: mopAvailable ? mop.state : null,
     });
   }
@@ -594,7 +609,7 @@ export class RoborockCard extends LitElement {
       device,
       ...input,
       options: exists ? input.options : [],
-      locked: exists && input.locked,
+      lock: exists ? input.lock : null,
     });
     return exists ? input : null;
   }
@@ -742,6 +757,7 @@ export class RoborockCard extends LitElement {
   /** A start waits for the cleaning mode or the job helper: both start buttons are locked (AC-113). */
   private get startLocked(): boolean {
     return (
+      this.mopStartFlush ||
       this.modeStart.pending !== null ||
       this.jobWriting ||
       this.starting ||
@@ -928,6 +944,38 @@ export class RoborockCard extends LitElement {
 
   /** The one start button: the intent of the matrix decides which start runs (AC-185 to AC-187). */
   private readonly onStart = (): void => {
+    if (!this.mopSender.hasPending || !this.idleForStart() || this.startModel?.intent == null) {
+      this.dispatchStart();
+      return;
+    }
+    // A pending mop intensity reaches the robot before the start command (AC-230), at most 5 s.
+    this.frozenLabel = this.startModel?.label ?? null;
+    this.clearStartMessages();
+    const flushing = this.mopSender.flushNow();
+    const generation = ++this.flushGeneration;
+    const finish = (): void => {
+      if (generation !== this.flushGeneration) return;
+      this.endMopStartFlush();
+      this.dispatchStart();
+    };
+    this.mopStartFlush = true;
+    this.flushTimer = setTimeout(finish, MOP_START_FLUSH_TIMEOUT_MS);
+    this.requestUpdate();
+    void flushing.then(finish);
+  };
+
+  /** Ends an open mop flush; its late return starts nothing. */
+  private endMopStartFlush(): void {
+    this.flushGeneration++;
+    clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
+    if (this.mopStartFlush) {
+      this.mopStartFlush = false;
+      this.requestUpdate();
+    }
+  }
+
+  private dispatchStart(): void {
     const { hass, _config: config } = this;
     const model = this.startModel;
     const intent = model?.intent ?? null;
@@ -957,7 +1005,7 @@ export class RoborockCard extends LitElement {
           START_TIMEOUT_MS,
         );
     }
-  };
+  }
 
   /** A new start leaves no hint or failure of an earlier start behind (AC-64, AC-114, AC-192). */
   private clearStartMessages(): void {
@@ -1346,8 +1394,11 @@ export class RoborockCard extends LitElement {
       ? null
       : {
           choice,
-          lockedByMode: input.locked,
-          unavailable: !input.available,
+          lock: strengthLock({
+            unavailable: !input.available,
+            mode_locked: input.lock === "mode",
+            in_run: input.lock === "run",
+          }),
           failed: sender.error,
         };
   }

@@ -4,6 +4,12 @@ import { PSEUDO_STRENGTH_OPTIONS } from "./core/strengths";
 /** Pause after the last choice before the value is sent (AC-211). */
 export const STRENGTH_SEND_DELAY_MS = 1000;
 
+/**
+ * Longest wait of the start button for a pending mop value (AC-230): when the call has not returned
+ * after this time, the card starts anyway; a later failure only shows as the slider error (AC-212).
+ */
+export const MOP_START_FLUSH_TIMEOUT_MS = 5000;
+
 export interface StrengthSyncInput {
   /** Current device value; null when missing. */
   device: string | null;
@@ -11,8 +17,8 @@ export interface StrengthSyncInput {
   available: boolean;
   /** Real options; off, smart_mode and custom are dropped by the sender as well. */
   options: readonly string[];
-  /** True in custom and smart_mode (AC-219). */
-  locked: boolean;
+  /** "mode" in custom and smart_mode (AC-219), "run" during a run (AC-228), else null. */
+  lock: "mode" | "run" | null;
 }
 
 /**
@@ -24,11 +30,13 @@ export class StrengthSender implements ReactiveController {
   private device: string | null = null;
   private available = true;
   private options: readonly string[] = [];
-  private locked = false;
+  private lock: StrengthSyncInput["lock"] = null;
   private pending: string | null = null;
   private inFlight: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private callId = 0;
+  /** The promise of the latest call; flushNow hands it out for the same value. */
+  private running: Promise<void> | null = null;
 
   constructor(
     private readonly host: ReactiveControllerHost,
@@ -52,7 +60,7 @@ export class StrengthSender implements ReactiveController {
   }
 
   choose(value: string): void {
-    if (this.locked || !this.available || !this.options.includes(value)) return;
+    if (this.lock !== null || !this.available || !this.options.includes(value)) return;
     this.failed = false;
     this.pending = value;
     this.stopTimer();
@@ -64,8 +72,8 @@ export class StrengthSender implements ReactiveController {
     this.device = input.device;
     this.available = input.available;
     this.options = input.options.filter((option) => !PSEUDO_STRENGTH_OPTIONS.includes(option));
-    this.locked = input.locked;
-    if (this.locked) {
+    this.lock = input.lock;
+    if (this.lock === "mode") {
       this.failed = false;
       this.inFlight = null;
       this.discard();
@@ -74,6 +82,11 @@ export class StrengthSender implements ReactiveController {
     if (!this.available) {
       if (this.inFlight !== null) this.failed = true;
       this.inFlight = null;
+      this.discard();
+      return;
+    }
+    if (this.lock === "run") {
+      // Only the pending value is dropped; a running call and an error stay (AC-212, AC-230).
       this.discard();
       return;
     }
@@ -87,6 +100,22 @@ export class StrengthSender implements ReactiveController {
     this.pending = null;
     if (value === null || value === (this.inFlight ?? this.device)) return;
     void this.run(value, silent);
+  }
+
+  /** A value waits for its delay. */
+  get hasPending(): boolean {
+    return this.pending !== null;
+  }
+
+  /** Sends a pending value now and resolves when the call has returned; never rejects (AC-230). */
+  flushNow(): Promise<void> {
+    this.stopTimer();
+    const value = this.pending;
+    this.pending = null;
+    if (value === null) return Promise.resolve();
+    if (value === this.inFlight && this.running) return this.running;
+    if (value === (this.inFlight ?? this.device)) return Promise.resolve();
+    return this.run(value, false);
   }
 
   /** Drops a pending value without sending. */
@@ -113,7 +142,13 @@ export class StrengthSender implements ReactiveController {
     this.timer = undefined;
   }
 
-  private async run(value: string, silent: boolean): Promise<void> {
+  private run(value: string, silent: boolean): Promise<void> {
+    const call = this.execute(value, silent);
+    this.running = call;
+    return call;
+  }
+
+  private async execute(value: string, silent: boolean): Promise<void> {
     const id = ++this.callId;
     this.inFlight = value;
     try {
