@@ -66,6 +66,14 @@ gesendet), außerdem ist die Reihenfolge Modus, Saugstärke, Wisch-Intensität, 
 braucht eine `select`-Entität (wird automatisch erkannt oder im Editor zugeordnet). Bekannte Grenzen: siehe
 „Bekannte Grenzen“ in der Kartendokumentation (`cards/roborock/README.md`).
 
+### Änderungen in v0.4.2
+
+Anpassbares Layout: Bereiche (Karte, Auftrag, Bedienung, Dock) einzeln ausblendbar, Vorlagen „Gestapelt“,
+„Karte links“ und „Karte rechts“ (ab 800 px Kartenbreite, sonst einspaltig), Spaltenanteil 1:1, 3:2, 2:1 oder
+automatisch nach dem Seitenverhältnis des Grundrisses, Kartenhöhe folgt der Breite (optional, mit Höchsthöhe)
+oder füllt die feste Rasterhöhe. Ohne neue Optionen bleibt die Karte wie in v0.4.1. Einstellung im Editor
+(Aufklapper „Layout“) oder per YAML: siehe Kartendokumentation (`cards/roborock/README.md`).
+
 Details je Version: [cards/roborock/README.md](cards/roborock/README.md).
 
 ## Installation über HACS

@@ -113,6 +113,33 @@ async function mountCard(page: Page, element: string) {
   return page.locator(`#rc-e2e-host ${element}`);
 }
 
+/** Waits until the live `hass` of the frontend holds the vacuum in (or not in) the given states. */
+async function waitForVacuumState(page: Page, expected: { in?: string[]; notIn?: string[] }) {
+  await page.waitForFunction(
+    ({ id, want }) => {
+      const root = document.querySelector("home-assistant") as unknown as {
+        hass?: { states?: Record<string, { state?: string } | undefined> };
+      } | null;
+      const state = root?.hass?.states?.[id]?.state;
+      if (state === undefined) return false;
+      return want.in ? want.in.includes(state) : !(want.notIn ?? []).includes(state);
+    },
+    { id: VACUUM, want: expected },
+  );
+}
+
+/** Hands the live `hass` of the frontend to the mounted card (a new state update, as HA delivers it). */
+async function handLiveHass(page: Page, element: string) {
+  await page.evaluate(
+    ({ tag }) => {
+      const root = document.querySelector("home-assistant") as unknown as { hass: unknown };
+      (document.querySelector(`#rc-e2e-host ${tag}`) as unknown as { hass: unknown }).hass =
+        root.hass;
+    },
+    { tag: element },
+  );
+}
+
 const round = (value: number): number => Math.round(value);
 
 async function measure(page: Page, card: ReturnType<Page["locator"]>): Promise<Measurement> {
@@ -278,18 +305,27 @@ test("AC-243 baseline: running job with an error message keeps the v0.4.1 geomet
     ha.rest("POST", `/api/services/${service}`, data);
   await call("roborock_mock/set_state", { state: "idle" });
   await call("roborock_mock/reset", {});
-  await call("input_text/set_value", {
-    entity_id: JOB_HELPER,
-    value: `1|0|${Math.floor(Date.now() / 1000)}|1|16,17,18`,
-  });
-  await call("roborock_mock/set_state", { state: "cleaning" });
-  await call("roborock_mock/set_state", { state: "error" });
+  await call("input_text/set_value", { entity_id: JOB_HELPER, value: "" });
 
   try {
+    // The card is mounted first (robot idle); the run then happens live, because the card detects a
+    // run only as the transition idle to cleaning.
     await openView("breite");
+    await waitForVacuumState(haPage, { notIn: ["cleaning", "error"] });
     await mountCard(haPage, cardConfig.element);
     const card = haPage.locator(`#rc-e2e-host ${cardConfig.element}`);
+    await call("input_text/set_value", {
+      entity_id: JOB_HELPER,
+      value: `1|0|${Math.floor(Date.now() / 1000)}|1|16,17,18`,
+    });
+    await call("roborock_mock/set_state", { state: "cleaning" });
+    await waitForVacuumState(haPage, { in: ["cleaning"] });
+    await handLiveHass(haPage, cardConfig.element);
+    await call("roborock_mock/set_state", { state: "error" });
+    await waitForVacuumState(haPage, { in: ["error"] });
+    await handLiveHass(haPage, cardConfig.element);
     await expect(card.locator("section.job")).toBeVisible();
+    await expect(card.locator("section.job .job-row")).toHaveCount(3);
     await expect(card.locator(".error-banner")).toBeVisible();
     const measured = await measureAll(haPage, cardConfig.element);
 

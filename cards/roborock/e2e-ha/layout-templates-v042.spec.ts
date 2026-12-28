@@ -47,15 +47,37 @@ async function call(ha: Ha, service: string, data: Record<string, unknown>): Pro
   await ha.rest("POST", `/api/services/${service}`, data);
 }
 
-/** Writes a job with three rooms and lets the mock robot clean (as run-v033.spec.ts); before the card is mounted. */
-async function startJob(ha: Ha): Promise<void> {
+/** Writes the job helper with three rooms (the robot stays idle). */
+async function writeJob(ha: Ha): Promise<void> {
   const startedAt = Math.floor(Date.now() / 1000);
   await call(ha, "input_text/set_value", {
     entity_id: JOB_HELPER,
     value: `1|0|${startedAt}|1|16,17,18|h`,
   });
+}
+
+/** Lets the mock robot clean in the first room (as run-v033.spec.ts); the card is already mounted. */
+async function startRobot(ha: Ha): Promise<void> {
   await call(ha, "roborock_mock/set_state", { state: "cleaning" });
   await call(ha, "input_select/select_option", { entity_id: ROOM_SOURCE, option: "Flur" });
+}
+
+/** Waits until the live `hass` of the frontend holds the state (the REST calls arrive over the websocket). */
+async function waitForLiveState(
+  page: Page,
+  id: string,
+  matches: "cleaning" | "Flur" | "not-cleaning",
+): Promise<void> {
+  await page.waitForFunction(
+    ({ entity, expected }) => {
+      const root = document.querySelector("home-assistant") as unknown as {
+        hass?: { states?: Record<string, { state?: string } | undefined> };
+      } | null;
+      const state = root?.hass?.states?.[entity]?.state;
+      return expected === "not-cleaning" ? state !== "cleaning" : state === expected;
+    },
+    { entity: id, expected: matches },
+  );
 }
 
 /** Ends the run again so that the next test starts without a job. */
@@ -109,6 +131,12 @@ async function mountCard(
       card.hass = withoutVacuum ? { ...real, states } : real;
       host.append(card);
       document.body.append(host);
+      if (!withoutVacuum) {
+        // The RunController ignores `hass` while the card is not connected, and assigning the same
+        // object again is no change for Lit. A new object identity (as HA delivers on every state
+        // update) makes the connected card pick up the entities, so the job history starts.
+        card.hass = { ...real };
+      }
     },
     {
       tag: cardConfig.element,
@@ -474,7 +502,8 @@ test.describe("AC-269: the loading skeleton keeps the geometry of the finished c
     openView,
     cardConfig,
   }) => {
-    await startJob(ha);
+    await endJob(ha);
+    await writeJob(ha);
     try {
       const card = await mountCard(
         { haPage, openView, cardConfig },
@@ -486,6 +515,11 @@ test.describe("AC-269: the loading skeleton keeps the geometry of the finished c
       const skeleton = await card.locator(".placeholder .job").boundingBox();
       const skeletonRows = await card.locator(".placeholder .job .skeleton").count();
 
+      // The card sees the robot idle first, then the run live (it detects a run only as this transition).
+      await waitForLiveState(haPage, VACUUM, "not-cleaning");
+      await finishLoading(haPage, cardConfig.element);
+      await startRobot(ha);
+      await waitForLiveState(haPage, ROOM_SOURCE, "Flur");
       await finishLoading(haPage, cardConfig.element);
       await expect(card.locator(".view .job")).toBeVisible();
       // The finished job is stable once the three rooms are listed (not while the history still loads).
@@ -590,20 +624,16 @@ test.describe("AC-251, AC-274: crossing 800 px at runtime", () => {
     openView,
     cardConfig,
   }) => {
-    // The Auftrag region exists only while a job runs; the job is written before the card is mounted.
-    await startJob(ha);
+    // The Auftrag region exists only while a job runs. The card is mounted first (robot idle); the run
+    // then starts live, so the card sees the transition idle to cleaning.
+    await endJob(ha);
+    await waitForLiveState(haPage, VACUUM, "not-cleaning");
     try {
       const card = await mountCard({ haPage, openView, cardConfig }, { layout: "map_right" }, 700);
-      // The mount hands the card a snapshot of `hass` taken right after the REST calls, which the
-      // frontend may not have received over the websocket yet. Wait for the job in the live `hass`
-      // and hand that to the card (as the AC-269 test does through finishLoading).
-      await haPage.waitForFunction((id) => {
-        const root = document.querySelector("home-assistant") as unknown as {
-          hass?: { states?: Record<string, { state?: string }> };
-        } | null;
-        const state = root?.hass?.states?.[id]?.state;
-        return typeof state === "string" && state.startsWith("1|");
-      }, JOB_HELPER);
+      await writeJob(ha);
+      await startRobot(ha);
+      // Hand the live `hass` (job helper and robot running) to the mounted card.
+      await waitForLiveState(haPage, ROOM_SOURCE, "Flur");
       await finishLoading(haPage, cardConfig.element);
       // The run controller reads the job asynchronously; measure only once the Auftrag region is
       // rendered with its three rooms.

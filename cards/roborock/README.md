@@ -29,7 +29,40 @@ entities: # optional: Rollen von Hand zuordnen
 - `cleaning_mode_helper`: optionale `input_select.*`-Entität mit dem Standard-Reinigungsmodus (siehe v0.3).
 - `job_helper`: optionale `input_text.*`-Entität als Auftrags-Speicher (siehe v0.3).
 
-Der visuelle Editor bietet dieselben Felder; die Überschreibungen liegen im Aufklapper „Entitäten überschreiben“.
+- `areas`: sichtbare Bereiche `map`, `job`, `controls`, `dock` (je `true`/`false`, Standard alle sichtbar; mindestens
+  ein Bereich bleibt sichtbar).
+- `layout`: `standard` (Vorgabe), `stacked`, `map_left` oder `map_right` (siehe v0.4.2).
+- `column_ratio`: `1-1`, `3-2`, `2-1` oder `auto` (Karte : Rest, nur in den Zwei-Spalten-Vorlagen).
+- `map_height_follows_width`: `true` lässt die Kartenhöhe der verfügbaren Breite folgen (Standard `false`).
+- `map_max_height`: Höchsthöhe des Kartenbilds in px (120 bis 4000).
+
+Der visuelle Editor bietet dieselben Felder; die Überschreibungen liegen im Aufklapper „Entitäten überschreiben“,
+das Layout im Aufklapper „Layout“.
+
+## Funktionsumfang v0.4.2
+
+Zusätzlich zu v0.4.1: **anpassbares Layout**. Ohne neue Optionen sieht die Karte aus wie in v0.4.1.
+
+- **Bereiche:** Karte, Auftrag, Bedienung und Dock lassen sich einzeln ausblenden. Ausgeblendete Bereiche
+  verursachen keine Abfragen (kein Bild, kein `get_maps`, kein Stopp-Dialog ohne Bedienung). Ist ein sichtbarer
+  Bereich leer, zeigt die Karte einen Hinweis statt einer Lücke.
+- **Vorlagen:** `stacked` (alles untereinander), `map_left` und `map_right` (Karte links bzw. rechts, Rest in
+  der zweiten Spalte). Unter 800 px Kartenbreite sind alle Vorlagen einspaltig. Die Nachbarspalte ist mindestens
+  320 px breit; das gewählte Verhältnis gilt erst ab dieser Breite.
+- **Spaltenanteil:** `1-1`, `3-2`, `2-1` oder `auto`. `auto` passt die Kartenspalte an das Seitenverhältnis des
+  Grundrisses an (zwischen 1/3 und 2/3 der Breite) und rechnet nur bei geänderter Kartenbreite neu.
+- **Kartenhöhe:** Mit fester Rasterhöhe (Sections-Ansicht, Zeilen im Layout-Dialog) füllt das Kartenbild den
+  Rest der Höhe; passt der Inhalt nicht, scrollt die Karte in sich. Ohne feste Höhe folgt die Höhe der Breite
+  (`map_height_follows_width: true`) oder bleibt wie bisher (Höchsthöhe 60 % der Fensterhöhe, in „Standard“
+  360 px). `map_max_height` begrenzt zusätzlich.
+- **Rezepte je Grundriss:**
+  - _Hochkant:_ `layout: map_left`, `column_ratio: auto` (oder `1-1`), `map_height_follows_width: true`.
+  - _Quer:_ `layout: stacked` oder `standard`, Karte oben in voller Breite.
+  - _Quadratisch:_ `layout: map_left` mit `column_ratio: 1-1`.
+- **Abgrenzung:** Die Karte bestimmt Vorlage, Spaltenanteil und Bildhöhe. Position, Breite und die Zahl der
+  Zeilen im Dashboard bestimmt Home Assistant (Layout-Dialog der Sections-Ansicht). Zwei Kopien der Karte
+  teilen keinen Zustand (Auswahl, Dialoge und Messungen sind je Kopie).
+- **Grenzen:** Das Drehen des Grundrisses und das automatische Zuschneiden leerer Ränder gibt es noch nicht.
 
 ## Funktionsumfang v0.4.1
 
