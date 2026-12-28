@@ -102,25 +102,63 @@ describe("job skeleton CSS makes the heights equal (AC-269)", () => {
     expect(declaration(".job-skeleton-summary", "display")).toBe("grid");
   });
 
-  it("AC-269: the head skeleton is as high as the title line (title line-height = head block-size)", () => {
-    const head = declaration(".job-skeleton-head", "block-size");
-
-    expect({ head: head, titleLine: declaration(".job-title", "line-height") }).toEqual({
-      head,
-      titleLine: head,
-    });
-    expect(head).toMatch(/^\d+px$/);
+  /*
+   * AC-243 / AC-269: the finished job area stays as in v0.4.1 (bbe7185); only the skeleton is adapted to it.
+   * Original heights: head row = pill (13 px text, 16 px icon, 8 px padding) = 24 px; active line = 20 px icon;
+   * progress line = 15 px text with line-height normal (about 18 px).
+   */
+  it("AC-243: the finished .job-title keeps v0.4.1 (17 px, no fixed line-height)", () => {
+    expect({
+      fontSize: declaration(".job-title", "font-size"),
+      fontWeight: declaration(".job-title", "font-weight"),
+      lineHeight: declaration(".job-title", "line-height"),
+    }).toEqual({ fontSize: "17px", fontWeight: "600", lineHeight: undefined });
   });
 
-  it("AC-269: the active line and the progress line have a fixed minimum height equal to the skeleton line", () => {
-    const line = declaration(".job-skeleton-line", "block-size");
-
+  it("AC-243: the finished .job-active and .job-progress have no fixed minimum height (v0.4.1)", () => {
     expect({
-      line,
       active: declaration(".job-active", "min-block-size"),
       progress: declaration(".job-progress", "min-block-size"),
-    }).toEqual({ line, active: line, progress: line });
-    expect(line).toMatch(/^\d+px$/);
+      progressFont: declaration(".job-progress", "font-size"),
+    }).toEqual({ active: undefined, progress: undefined, progressFont: "15px" });
+  });
+
+  it("AC-243: .job, .job-head, .job-summary and .job-bar keep their v0.4.1 spacing", () => {
+    expect({
+      jobGap: declaration(".job", "gap"),
+      jobPadding: declaration(".job", "padding"),
+      headGap: declaration(".job-head", "gap"),
+      summaryGap: declaration(".job-summary", "gap"),
+      bar: declaration(".job-bar", "block-size"),
+      barMargin: declaration(".job-bar", "margin-block"),
+      pillPadding: declaration(".job-pill", "padding"),
+      hintMin: declaration(".job-hint", "min-block-size"),
+      rowMin: declaration(".job-row", "min-block-size"),
+      rowPadding: declaration(".job-row", "padding"),
+    }).toEqual({
+      jobGap: "12px",
+      jobPadding: "16px",
+      headGap: "8px 12px",
+      summaryGap: "4px",
+      bar: "4px",
+      barMargin: "4px",
+      pillPadding: "4px 8px",
+      hintMin: "20px",
+      rowMin: "48px",
+      rowPadding: "8px 16px",
+    });
+  });
+
+  it("AC-269: the head skeleton is as high as the finished head row (24 px, set by the pills)", () => {
+    expect(declaration(".job-skeleton-head", "block-size")).toBe("24px");
+  });
+
+  it("AC-269: the active-line skeleton is as high as the finished active line (20 px)", () => {
+    expect(declaration(".job-skeleton-line", "block-size")).toBe("20px");
+  });
+
+  it("AC-269: the progress-line skeleton is as high as the finished progress line (18 px, at most 1 px off)", () => {
+    expect(declaration(".job-skeleton-line + .job-skeleton-line", "block-size")).toBe("18px");
   });
 
   it("AC-269: the progress bar skeleton is as high as .job-bar including its margin", () => {

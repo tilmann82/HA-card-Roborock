@@ -1433,7 +1433,6 @@ export const statusViewStyles = css`
     margin: 0;
     color: var(--primary-text-color, #1c1c1e);
     font-size: 17px;
-    line-height: 24px;
     font-weight: 600;
   }
 
@@ -1487,7 +1486,6 @@ export const statusViewStyles = css`
     display: flex;
     align-items: center;
     gap: 8px;
-    min-block-size: 20px;
     color: var(--primary-text-color, #1c1c1e);
     font-size: 17px;
     font-weight: 600;
@@ -1502,10 +1500,6 @@ export const statusViewStyles = css`
   .job-active-name {
     min-inline-size: 0;
     overflow-wrap: anywhere;
-  }
-
-  .job-progress {
-    min-block-size: 20px;
   }
 
   .job-progress,
@@ -1653,6 +1647,10 @@ export const statusViewStyles = css`
   .job-skeleton-line {
     block-size: 20px;
     inline-size: 60%;
+  }
+
+  .job-skeleton-line + .job-skeleton-line {
+    block-size: 18px;
   }
 
   .job-skeleton-bar {
