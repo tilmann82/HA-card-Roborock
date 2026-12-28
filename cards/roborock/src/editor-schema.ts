@@ -1,4 +1,8 @@
-import { ROLES, type Role } from "./types";
+import { type Area, ROLES, type RoborockCardConfig, type Role } from "./types";
+
+export const MAP_MAX_HEIGHT_MIN = 120;
+export const MAP_MAX_HEIGHT_MAX = 4000;
+const LOCK_HINT = "Mindestens ein Bereich muss sichtbar sein";
 
 /** Schema and texts for HA's `ha-form` (ADR 0006); texts are German only, by design. */
 interface EntityFilter {
@@ -8,12 +12,17 @@ interface EntityFilter {
 
 export interface FormField {
   name: string;
-  type?: "expandable";
+  type?: "expandable" | "grid" | "boolean";
+  title?: string;
+  icon?: string;
   required?: boolean;
+  disabled?: boolean;
   schema?: FormField[];
   selector?: {
     entity?: { filter: EntityFilter };
     text?: Record<string, never>;
+    select?: { options: { value: string; label: string }[] };
+    number?: { min: number; max: number; mode: "box"; unit_of_measurement: string };
   };
 }
 
@@ -72,6 +81,14 @@ const LABELS: Record<string, string> = {
   job_helper: "Auftrags-Helfer (optional)",
   cleaning_mode_helper: "Standardmodus-Helfer (optional)",
   entities: "Entitäten überschreiben",
+  map: "Karte",
+  job: "Auftrag",
+  controls: "Bedienung",
+  dock: "Dock",
+  layout: "Anordnung",
+  column_ratio: "Spaltenanteil (Karte : Rest)",
+  map_height_follows_width: "Höhe folgt Breite",
+  map_max_height: "Höchsthöhe Kartenbild",
   ...ROLE_LABEL,
 };
 
@@ -82,6 +99,9 @@ const HELPERS: Record<string, string> = {
     "Die Karte teilt den laufenden Auftrag über diesen Helfer mit anderen Geräten. Einmal in Home Assistant als Textfeld-Helfer (input_text) anlegen. Empfohlene maximale Länge: 255 Zeichen.",
   cleaning_mode_helper:
     "Die Karte setzt diesen Modus vor jedem Start. Einmal in Home Assistant als input_select anlegen; seine Optionen müssen Optionen des Geräte-Selects „Reinigungsmodus“ entsprechen (z. B. vacuum, vac_and_mop, mop). Ohne Helfer entscheidet das Gerät.",
+  map_height_follows_width:
+    "Das Kartenbild wird so hoch, wie sein Seitenverhältnis bei der verfügbaren Breite braucht",
+  map_max_height: "120 bis 4000 px. Leer lassen = keine Grenze.",
   ...Object.fromEntries(ROLES.map((role) => [role, ROLE_HELP])),
 };
 
@@ -90,8 +110,80 @@ const entityField = (name: string, domain: string, integration?: string): FormFi
   selector: { entity: { filter: { ...(integration ? { integration } : {}), domain } } },
 });
 
-export const configForm: ConfigForm = {
-  schema: [
+const AREAS: readonly Area[] = ["map", "job", "controls", "dock"];
+export const ALL_AREAS_VISIBLE: Record<Area, boolean> = {
+  map: true,
+  job: true,
+  controls: true,
+  dock: true,
+};
+
+const selectField = (name: string, options: [string, string][]): FormField => ({
+  name,
+  selector: { select: { options: options.map(([value, label]) => ({ value, label })) } },
+});
+
+/** The one visible area, if exactly one is visible; its switch is locked (AC-247). */
+const lastVisibleArea = (data: Partial<RoborockCardConfig>): Area | undefined => {
+  if (!data.areas) return undefined;
+  const areas = { ...ALL_AREAS_VISIBLE, ...data.areas };
+  const visible = AREAS.filter((area) => areas[area]);
+  return visible.length === 1 ? visible[0] : undefined;
+};
+
+const isTwoColumn = (data: Partial<RoborockCardConfig>): boolean =>
+  data.layout === "map_left" || data.layout === "map_right";
+
+const layoutSchema = (data: Partial<RoborockCardConfig>): FormField[] => {
+  const locked = lastVisibleArea(data);
+  return [
+    {
+      name: "areas",
+      type: "grid",
+      schema: AREAS.map((area) => ({
+        name: area,
+        type: "boolean",
+        ...(area === locked ? { disabled: true } : {}),
+      })),
+    },
+    selectField("layout", [
+      ["standard", "Standard"],
+      ["stacked", "Gestapelt"],
+      ["map_left", "Karte links"],
+      ["map_right", "Karte rechts"],
+    ]),
+    ...(isTwoColumn(data)
+      ? [
+          selectField("column_ratio", [
+            ["1-1", "1:1"],
+            ["3-2", "3:2"],
+            ["2-1", "2:1"],
+            ["auto", "Automatisch"],
+          ]),
+        ]
+      : []),
+    { name: "map_height_follows_width", type: "boolean" },
+    ...(data.map_height_follows_width
+      ? [
+          {
+            name: "map_max_height",
+            selector: {
+              number: {
+                min: MAP_MAX_HEIGHT_MIN,
+                max: MAP_MAX_HEIGHT_MAX,
+                mode: "box",
+                unit_of_measurement: "px",
+              },
+            },
+          } satisfies FormField,
+        ]
+      : []),
+  ];
+};
+
+/** Schema for one data state: entity fields, the entity override group and the layout group (ADR 0008, Z-2). */
+export function editorSchema(data: Partial<RoborockCardConfig>): FormField[] {
+  return [
     { ...entityField("entity", "vacuum", "roborock"), required: true },
     { name: "name", selector: { text: {} } },
     entityField("job_helper", "input_text"),
@@ -101,7 +193,33 @@ export const configForm: ConfigForm = {
       type: "expandable",
       schema: ROLES.map((role) => entityField(role, ROLE_DOMAIN[role], "roborock")),
     },
-  ],
-  computeLabel: (field) => LABELS[field.name] ?? field.name,
-  computeHelper: (field) => HELPERS[field.name],
-};
+    {
+      name: "",
+      type: "expandable",
+      title: "Layout",
+      icon: "mdi:view-dashboard-outline",
+      schema: layoutSchema(data),
+    },
+  ];
+}
+
+export function computeLabel(field: { name: string }): string {
+  return LABELS[field.name] ?? field.name;
+}
+
+export function computeHelper(
+  field: { name: string },
+  data: Partial<RoborockCardConfig> = {},
+): string | undefined {
+  if (field.name === lastVisibleArea(data)) return LOCK_HINT;
+  return HELPERS[field.name];
+}
+
+/** Schema plus texts for one data state, as handed to `ha-form`. */
+export function editorForm(data: Partial<RoborockCardConfig> = {}): ConfigForm {
+  return {
+    schema: editorSchema(data),
+    computeLabel,
+    computeHelper: (field) => computeHelper(field, data),
+  };
+}

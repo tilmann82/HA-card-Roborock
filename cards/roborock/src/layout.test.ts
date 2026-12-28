@@ -98,14 +98,17 @@ function rulesFor(target: string, requires: string): Rule[] {
   return wideRules().filter((r) =>
     r.selectors.some(
       (s) =>
-        s.endsWith(`> ${target}`) && s.includes(requires) && s.includes(".controls:not(:empty)"),
+        (s.endsWith(`> ${target}`) || s.endsWith(` ${target}`)) &&
+        s.includes(requires) &&
+        s.includes(".controls:not(:empty)"),
     ),
   );
 }
 
 describe("roborock-card layout styles: banner and notice next to the controls (AC-20)", () => {
   const items = [
-    { name: "error banner", target: ".error-banner", requires: ":has(> .error-banner)" },
+    // Regions (ADR 0008, Z-3): the banner lives inside a region, hence a descendant selector.
+    { name: "error banner", target: ".error-banner", requires: ":has(.error-banner)" },
     { name: "full-width notice", target: ".notice", requires: ":has(> .notice)" },
   ];
 
@@ -142,24 +145,27 @@ describe("roborock-card layout styles: banner and notice next to the controls (A
     const selectors = rowFourRules.flatMap((r) => r.selectors);
 
     expect(selectors.length).toBeGreaterThan(0);
-    expect(selectors.filter((s) => /:has\(\s*\.(notice|error-banner)\s*\)/.test(s))).toEqual([]);
+    // The notice is still a direct child of .view, so only its child-combinator form may trigger.
+    // The banner sits in a region and is matched via descendant; a banner nested in .controls
+    // can only be told apart by real geometry (E2E baseline).
+    expect(selectors.filter((s) => /:has\(\s*\.notice\s*\)/.test(s))).toEqual([]);
   });
 
   it("AC-20: without a banner the controls span two rows from row 2", () => {
-    const body = declarationsOf("\\.view:has\\(\\.controls:not\\(:empty\\)\\) > \\.controls");
+    const body = declarationsOf("\\.view:has\\(\\.controls:not\\(:empty\\)\\) \\.controls");
 
     expect(body).toMatch(/grid-row:\s*2\s*\/\s*span 2/);
   });
 
   it("AC-20: from 800 px the status header sits in column 1, row 2 below the map", () => {
-    const body = declarationsOf("\\.view:has\\(\\.controls:not\\(:empty\\)\\) > \\.status-header");
+    const body = declarationsOf("\\.view:has\\(\\.controls:not\\(:empty\\)\\) \\.status-header");
 
     expect(body).toMatch(/grid-column:\s*1\s*(;|$)/);
     expect(body).toMatch(/grid-row:\s*2\s*(;|$)/);
   });
 
   it("AC-20: from 800 px the progress track sits in column 1, row 3 below the header", () => {
-    const body = declarationsOf("\\.view:has\\(\\.controls:not\\(:empty\\)\\) > \\.progress");
+    const body = declarationsOf("\\.view:has\\(\\.controls:not\\(:empty\\)\\) \\.progress");
 
     expect(body).toMatch(/grid-column:\s*1\s*(;|$)/);
     expect(body).toMatch(/grid-row:\s*3\s*(;|$)/);
@@ -428,5 +434,40 @@ describe("roborock-card layout styles: map crop (ADR 0007, increment 8c)", () =>
     for (const value of transitions) {
       expect(value).not.toMatch(/aspect-ratio|inline-size|block-size|inset|width|height|\ball\b/);
     }
+  });
+});
+
+describe('roborock-card layout styles: two columns only with the region "Karte" (AC-244)', () => {
+  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const controlRules = [...withoutComments.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map((m) => ({
+      selectors: (m[1] ?? "").split(",").map((s) => s.replace(/\s+/g, " ").trim()),
+      body: m[2] ?? "",
+    }))
+    .filter((rule) => rule.selectors.some((s) => s.includes(".controls:not(:empty)")));
+
+  it("AC-244: the CSS has rules that depend on filled controls (guard against a vanished selector)", () => {
+    expect(controlRules.length).toBeGreaterThan(0);
+  });
+
+  it("AC-244: the two-column grid of .view needs the region Karte (no empty column 1 without a map)", () => {
+    const twoColumns = controlRules.filter((rule) =>
+      /grid-template-columns:\s*1fr 1fr/.test(rule.body),
+    );
+
+    expect(twoColumns.length).toBeGreaterThan(0);
+    for (const rule of twoColumns) {
+      for (const selector of rule.selectors) {
+        expect(selector).toContain(":has(.region-map)");
+      }
+    }
+  });
+
+  it("AC-244: every rule that places content into the two columns needs the region Karte", () => {
+    const withoutMap = controlRules.flatMap((rule) =>
+      rule.selectors.filter((selector) => !selector.includes(":has(.region-map)")),
+    );
+
+    expect(withoutMap).toEqual([]);
   });
 });

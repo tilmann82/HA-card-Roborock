@@ -130,7 +130,13 @@ export const statusViewStyles = css`
     gap: 8px;
   }
 
-  h2 {
+  /* Regions have no box of their own: their children stay cells of the grid (ADR 0008, Z-3). */
+  .region {
+    display: contents;
+  }
+
+  .status-header h3,
+  .stop-dialog h2 {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -142,7 +148,7 @@ export const statusViewStyles = css`
     color: var(--primary-text-color, #1c1c1e);
   }
 
-  [data-stale] h2 {
+  [data-stale] .status-header h3 {
     color: var(--secondary-text-color, #5c5c60);
   }
 
@@ -708,7 +714,7 @@ export const statusViewStyles = css`
     min-inline-size: 0;
   }
 
-  .sechead h3 {
+  .sechead :is(h2, h3) {
     margin: 0;
     overflow-wrap: anywhere;
     color: var(--primary-text-color, #1c1c1e);
@@ -1618,7 +1624,7 @@ export const statusViewStyles = css`
       clip-path: inset(50%);
     }
 
-    h2 {
+    .status-header h3 {
       font-size: 22px;
     }
 
@@ -1721,34 +1727,34 @@ export const statusViewStyles = css`
     }
 
     /* Two columns only once the controls slot has content: status left, controls right. */
-    .view:has(.controls:not(:empty)) {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)) {
       grid-template-columns: 1fr 1fr;
     }
 
-    .view:has(.controls:not(:empty)) > .status-header {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .status-header {
       grid-column: 1;
       grid-row: 2;
     }
 
-    .view:has(.controls:not(:empty)) > .progress {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .progress {
       grid-column: 1;
       grid-row: 3;
     }
 
-    .view:has(.controls:not(:empty)) > .controls {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .controls {
       grid-column: 2;
       grid-row: 2 / span 2;
       align-self: center;
     }
 
-    .view:has(.controls:not(:empty)):has(> .error-banner) > .controls,
-    .view:has(.controls:not(:empty)):has(> .notice) > .controls {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(.error-banner) .controls,
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(> .notice) > .controls {
       grid-column: 2;
       grid-row: 2 / span 3;
     }
 
-    .view:has(.controls:not(:empty)):has(> .error-banner) > .error-banner,
-    .view:has(.controls:not(:empty)):has(> .notice) > .notice {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(.error-banner) .error-banner,
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(> .notice) > .notice {
       grid-column: 1;
       grid-row: 4;
     }
@@ -1758,29 +1764,29 @@ export const statusViewStyles = css`
       grid-column: 1 / -1;
     }
 
-    .view:has(.controls:not(:empty)) > .rooms {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .rooms {
       grid-column: 2;
       grid-row: 4;
       align-self: start;
     }
 
     /* Settings: right column, in the next free row below the rooms (the row is left to auto-placement). */
-    .view:has(.controls:not(:empty)) > .rooms-settings {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .rooms-settings {
       grid-column: 2;
       align-self: start;
     }
 
-    .view:has(.controls:not(:empty)):has(> .error-banner) > .rooms,
-    .view:has(.controls:not(:empty)):has(> .notice) > .rooms {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(.error-banner) .rooms,
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(> .notice) > .rooms {
       grid-row: 5;
     }
 
     /* Job area next to the map (AC-84); the list scrolls inside, the summary stays on top. */
-    .view:has(.controls:not(:empty)):has(> .job) > .map {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(.job) .map {
       grid-column: 1;
     }
 
-    .view:has(.controls:not(:empty)) > .job {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .job {
       grid-column: 2;
       grid-row: 1;
       align-self: stretch;
@@ -1790,7 +1796,7 @@ export const statusViewStyles = css`
       contain: size;
     }
 
-    .view:has(.controls:not(:empty)) > .job > .job-list {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .job > .job-list {
       flex: 1;
       min-block-size: 0;
       overflow-y: auto;
@@ -2040,7 +2046,7 @@ export const statusViewStyles = css`
   }
 
   @container (min-width: 800px) {
-    .view:has(.controls:not(:empty)) > .dock {
+    ha-card:has(.region-map) .view:has(.controls:not(:empty)) > .dock {
       grid-column: 2;
       align-self: start;
     }

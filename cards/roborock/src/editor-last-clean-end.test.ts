@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import "./index";
-import { RoborockCard } from "./roborock-card";
+import { editorForm } from "./editor-schema";
 
 interface Field {
   name: string;
@@ -13,7 +13,7 @@ interface Form {
   computeHelper?: (field: { name: string }) => string | undefined;
 }
 
-const form = (): Form => (RoborockCard as unknown as { getConfigForm(): Form }).getConfigForm();
+const form = (): Form => editorForm({});
 const field = (): Field | undefined =>
   form()
     .schema.find((f) => f.name === "entities")

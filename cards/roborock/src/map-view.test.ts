@@ -338,11 +338,17 @@ describe("map view: live update (AC-25)", () => {
 });
 
 describe("map view: position (AC-24)", () => {
-  it("AC-24: the map is the first child of .view (reading order equals visual order)", async () => {
+  it("AC-24: the map is the first element inside the first region of .view (reading order equals visual order)", async () => {
     const { root } = await mountCard(hassForMap());
 
     const view = queryAllDeep(root, ".view")[0];
-    expect(view?.firstElementChild?.classList.contains("map")).toBe(true);
+    const firstRegion = view?.firstElementChild;
+    expect(firstRegion?.classList.contains("region-map")).toBe(true);
+    expect(firstRegion?.querySelector(".map")).not.toBeNull();
+    const firstContent = Array.from(firstRegion?.children ?? []).find(
+      (c) => !c.classList.contains("visually-hidden"),
+    );
+    expect(firstContent?.classList.contains("map")).toBe(true);
   });
 });
 

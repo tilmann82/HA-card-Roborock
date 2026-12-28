@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateConfig } from "./config";
 import "./index";
-import { RoborockCard } from "./roborock-card";
+import { editorForm } from "./editor-schema";
 import { ROLES, type Role } from "./types";
 
 // Shape of the HA `getConfigForm` contract that the card is expected to fulfil (ADR 0006, Entscheidung 2).
@@ -11,6 +11,7 @@ interface EntityFilter {
 }
 interface FormField {
   name: string;
+  title?: string;
   type?: string;
   required?: boolean;
   schema?: FormField[];
@@ -25,8 +26,13 @@ interface ConfigForm {
   computeHelper?: (field: FormField) => string | undefined;
 }
 
-const getForm = (): ConfigForm =>
-  (RoborockCard as unknown as { getConfigForm(): ConfigForm }).getConfigForm();
+const getForm = (): ConfigForm => editorForm({});
+
+// Pure layout containers (expandable with an empty name) carry no data; their children are the data fields.
+const isLayoutContainer = (f: FormField): boolean => f.type === "expandable" && f.name === "";
+const layoutContainers = (fields: FormField[]): FormField[] => fields.filter(isLayoutContainer);
+const dataFields = (fields: FormField[]): FormField[] =>
+  fields.flatMap((f) => (isLayoutContainer(f) ? dataFields(f.schema ?? []) : [f]));
 
 const topField = (name: string): FormField | undefined =>
   getForm().schema.find((f) => f.name === name);
@@ -65,7 +71,7 @@ const ROLE_DOMAIN: Record<Role, string> = {
 };
 
 describe("editor schema: device selection (AC-8)", () => {
-  it("AC-8: card provides a getConfigForm with a non-empty schema", () => {
+  it("AC-8: editor provides a non-empty schema", () => {
     expect(getForm().schema.length).toBeGreaterThan(0);
   });
 
@@ -142,10 +148,22 @@ describe("editor schema: further options", () => {
   });
 
   it("only offers top-level fields that the config validation knows", () => {
-    const names = getForm().schema.map((f) => f.name);
+    const names = dataFields(getForm().schema).map((f) => f.name);
     expect(
       names.filter(
-        (n) => !["entity", "name", "job_helper", "cleaning_mode_helper", "entities"].includes(n),
+        (n) =>
+          ![
+            "entity",
+            "name",
+            "job_helper",
+            "cleaning_mode_helper",
+            "entities",
+            "areas",
+            "layout",
+            "column_ratio",
+            "map_height_follows_width",
+            "map_max_height",
+          ].includes(n),
       ),
     ).toEqual([]);
   });
@@ -202,8 +220,13 @@ describe("editor schema: further options", () => {
 describe("editor schema: labels and help texts", () => {
   it("labels every top-level field", () => {
     const form = getForm();
-    const labels = form.schema.map((f) => form.computeLabel?.(f) ?? "");
+    const labels = dataFields(form.schema).map((f) => form.computeLabel?.(f) ?? "");
     expect(labels.filter((l) => l.trim() === "")).toEqual([]);
+  });
+
+  it("titles every pure layout container", () => {
+    const titles = layoutContainers(getForm().schema).map((f) => f.title ?? "");
+    expect(titles.filter((t) => t.trim() === "")).toEqual([]);
   });
 
   it.each(ROLES)("labels the %s override with a text that is not the raw role key", (role) => {

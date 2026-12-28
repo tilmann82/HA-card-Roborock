@@ -135,19 +135,34 @@ function content(state: RunListState, t: Translate) {
     }`;
 }
 
+/** The history loads during a run: the job area is busy (AC-82). */
+export function runListLoading(state: RunListState): boolean {
+  return state.history === "loading" && state.active;
+}
+
+/** Accessible name of the job area, e.g. "Reinigungsauftrag, Ganzes Haus". */
+export function runListName(state: RunListState, t: Translate): string {
+  const title = t("job_title");
+  return state.view.whole_home
+    ? fill(t("job_title_whole_home"), { title, scope: t("job_whole_home") })
+    : title;
+}
+
 /**
  * The job area: the planned or visited rooms of the current or last run (AC-67 to AC-87). Not rendered
  * without a run, so that an idle card shows nothing (AC-81). One template for all states, so the
  * live region keeps its node (AC-87).
  */
-export function renderRunList(state: RunListState, t: Translate) {
-  const loading = state.history === "loading" && state.active;
+export function renderRunList(state: RunListState, t: Translate, embedded = false) {
+  const loading = runListLoading(state);
   if (!loading && state.view.phase === "none") return nothing;
   const title = t("job_title");
-  const name = state.view.whole_home
-    ? fill(t("job_title_whole_home"), { title, scope: t("job_whole_home") })
-    : title;
-  return html`<section class="job" role="region" aria-label=${name} aria-busy=${ifDefined(loading ? "true" : undefined)}>
+  const name = runListName(state, t);
+  // Inside the region "Auftrag" the region carries the name; no second region (AC-273).
+  const landmark = embedded
+    ? { role: undefined, label: undefined }
+    : { role: "region", label: name };
+  return html`<section class="job" role=${ifDefined(landmark.role)} aria-label=${ifDefined(landmark.label)} aria-busy=${ifDefined(loading ? "true" : undefined)}>
     <div class="job-head"><h3 class="job-title">${title}</h3><div class="job-pills">${loading ? nothing : pills(state, t)}</div></div>
     ${loading ? placeholder() : content(state, t)}
     <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">${state.announcement}</p>

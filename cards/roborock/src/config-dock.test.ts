@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateConfig } from "./config";
+import { editorForm } from "./editor-schema";
 import "./index";
-import { RoborockCard } from "./roborock-card";
 
 /*
  * Increment 17e (v0.4.1): config and editor for the four dock roles (spec AC-238, AC-63/AC-198 pattern).
@@ -69,7 +69,7 @@ interface Form {
   computeLabel?: (field: Field) => string;
   computeHelper?: (field: Field) => string | undefined;
 }
-const form = (): Form => (RoborockCard as unknown as { getConfigForm(): Form }).getConfigForm();
+const form = (): Form => editorForm({});
 const field = (name: string): Field | undefined =>
   form()
     .schema.find((f) => f.name === "entities")

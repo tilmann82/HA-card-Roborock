@@ -25,7 +25,7 @@ import { deepText, groupName, openSettings, queryAllDeep } from "./test-dom";
  * ADR 0006 Y-3; design brief docs/design/roborock-card-v0.4.1-dock-vorgabe.md is authoritative). Contract:
  * - `section.dock[aria-labelledby]`: sibling after `.rooms-settings` (not inside it, not inside `.rooms`),
  *   always open (no toggle, no element with aria-expanded), not rendered at all without a tile.
- *   Heading `h3` (i18n `dock_title`, "Dock") named by the section's `aria-labelledby`.
+ *   Heading `h2` (i18n `dock_title`, "Dock") named by the section's `aria-labelledby`.
  * - Optional `p.dock-note` ("Roboter nicht verfuegbar", i18n `dock_robot_unavailable`) only while the
  *   vacuum is unavailable/unknown/missing; the section points to it with `aria-describedby`.
  * - `div.dock-grid` holds one `div.dock-item` per tile in the order mop drying, mop washing, dust emptying,
@@ -57,7 +57,7 @@ describe("section: place and visibility (AC-232)", () => {
   it("AC-232: shows a section named Dock with a heading", async () => {
     const { root } = await mountDock();
     const section = dockSection(root);
-    const heading = section ? queryAllDeep(section, "h3")[0] : undefined;
+    const heading = section ? queryAllDeep(section, "h2")[0] : undefined;
     expect([heading ? deepText(heading) : null, section ? groupName(section) : null]).toEqual([
       "Dock",
       "Dock",
@@ -128,7 +128,7 @@ describe("section: place and visibility (AC-232)", () => {
         dock_child_lock: null,
       },
     });
-    const headings = queryAllDeep(root, "h3").map((h) => deepText(h));
+    const headings = queryAllDeep(root, "h2").map((h) => deepText(h));
     expect(headings).not.toContain("Dock");
   });
 });
@@ -299,7 +299,7 @@ describe("locked tiles: robot unavailable (AC-237)", () => {
     const { root } = await mountDock({ vacuum_state: "unavailable" });
     const section = dockSection(root) as HTMLElement;
     const notes = queryAllDeep(section, "p.dock-note");
-    const heading = queryAllDeep(section, "h3")[0] as HTMLElement;
+    const heading = queryAllDeep(section, "h2")[0] as HTMLElement;
     const grid = queryAllDeep(section, ".dock-grid")[0] as HTMLElement;
     const follows = (a: Element, b: Element | undefined) =>
       Boolean(b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);

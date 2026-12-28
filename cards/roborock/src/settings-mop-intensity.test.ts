@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { validateConfig } from "./config";
 import { type ControlsHass, DEFAULT_FEATURES } from "./controls-fixtures";
+import { editorForm } from "./editor-schema";
 import "./index";
 import {
   callsOf,
@@ -11,7 +12,6 @@ import {
   withHelper,
   withMode,
 } from "./mode-fixtures";
-import { RoborockCard } from "./roborock-card";
 import {
   deepText,
   groupName,
@@ -292,20 +292,7 @@ describe("config and editor (AC-198)", () => {
   });
 
   it("AC-198: labels the editor field Wisch-Intensität and restricts it to select", () => {
-    const form = (
-      RoborockCard as unknown as {
-        getConfigForm(): {
-          schema: {
-            name: string;
-            schema?: {
-              name: string;
-              selector?: { entity?: { filter?: { domain?: string } | { domain?: string }[] } };
-            }[];
-          }[];
-          computeLabel: (field: { name: string }) => string;
-        };
-      }
-    ).getConfigForm();
+    const form = editorForm({});
     const field = form.schema
       .find((f) => f.name === "entities")
       ?.schema?.find((f) => f.name === "mop_intensity");

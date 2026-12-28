@@ -1,0 +1,186 @@
+{
+  "320": {
+    "boxes": {
+      "card": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 859
+      },
+      "view": {
+        "x": 1,
+        "y": 1,
+        "width": 318,
+        "height": 857
+      },
+      "map": {
+        "x": 17,
+        "y": 17,
+        "width": 286,
+        "height": 215
+      },
+      "mapImage": {
+        "x": 17,
+        "y": 17,
+        "width": 286,
+        "height": 215
+      },
+      "header": {
+        "x": 17,
+        "y": 248,
+        "width": 286,
+        "height": 114
+      },
+      "progress": null,
+      "banner": null,
+      "job": null,
+      "controls": {
+        "x": 17,
+        "y": 378,
+        "width": 286,
+        "height": 124
+      },
+      "rooms": null,
+      "settingsToggle": {
+        "x": 17,
+        "y": 518,
+        "width": 286,
+        "height": 52
+      },
+      "dock": {
+        "x": 17,
+        "y": 586,
+        "width": 286,
+        "height": 257
+      }
+    },
+    "order": ["map", "mapImage", "header", "controls", "settingsToggle", "dock"],
+    "overflowsX": false
+  },
+  "600": {
+    "boxes": {
+      "card": {
+        "x": 0,
+        "y": 0,
+        "width": 600,
+        "height": 1096
+      },
+      "view": {
+        "x": 1,
+        "y": 1,
+        "width": 598,
+        "height": 1094
+      },
+      "map": {
+        "x": 21,
+        "y": 21,
+        "width": 558,
+        "height": 419
+      },
+      "mapImage": {
+        "x": 21,
+        "y": 21,
+        "width": 558,
+        "height": 419
+      },
+      "header": {
+        "x": 21,
+        "y": 456,
+        "width": 558,
+        "height": 114
+      },
+      "progress": null,
+      "banner": null,
+      "job": null,
+      "controls": {
+        "x": 21,
+        "y": 586,
+        "width": 558,
+        "height": 124
+      },
+      "rooms": {
+        "x": 21,
+        "y": 726,
+        "width": 558,
+        "height": 76
+      },
+      "settingsToggle": {
+        "x": 21,
+        "y": 818,
+        "width": 558,
+        "height": 52
+      },
+      "dock": {
+        "x": 21,
+        "y": 886,
+        "width": 558,
+        "height": 190
+      }
+    },
+    "order": ["map", "mapImage", "header", "controls", "rooms", "settingsToggle", "dock"],
+    "overflowsX": false
+  },
+  "1000": {
+    "boxes": {
+      "card": {
+        "x": 0,
+        "y": 0,
+        "width": 1000,
+        "height": 922
+      },
+      "view": {
+        "x": 1,
+        "y": 1,
+        "width": 998,
+        "height": 920
+      },
+      "map": {
+        "x": 25,
+        "y": 25,
+        "width": 950,
+        "height": 360
+      },
+      "mapImage": {
+        "x": 260,
+        "y": 25,
+        "width": 480,
+        "height": 360
+      },
+      "header": {
+        "x": 25,
+        "y": 401,
+        "width": 467,
+        "height": 114
+      },
+      "progress": null,
+      "banner": null,
+      "job": null,
+      "controls": {
+        "x": 508,
+        "y": 404,
+        "width": 467,
+        "height": 124
+      },
+      "rooms": {
+        "x": 508,
+        "y": 547,
+        "width": 467,
+        "height": 76
+      },
+      "settingsToggle": {
+        "x": 508,
+        "y": 639,
+        "width": 467,
+        "height": 52
+      },
+      "dock": {
+        "x": 508,
+        "y": 707,
+        "width": 467,
+        "height": 190
+      }
+    },
+    "order": ["map", "mapImage", "header", "controls", "rooms", "settingsToggle", "dock"],
+    "overflowsX": false
+  }
+}

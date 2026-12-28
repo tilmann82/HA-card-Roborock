@@ -12,7 +12,7 @@ import { buildDock, DOCK_ROLES, type DockModel, type DockRole, dockTiles } from 
 import { endTimeOf, formatEndTime } from "./core/end-time";
 import { parseFeatures } from "./core/features";
 import { checkJobLength, encodeJob, type Job } from "./core/job-codec";
-import { minColumns } from "./core/layout";
+import { minColumns, planLayout } from "./core/layout";
 import {
   type Crop,
   coreBounds,
@@ -46,7 +46,7 @@ import {
 } from "./core/strengths";
 import { buildStatusViewModel, type StatusViewModel, textOf } from "./core/view-model";
 import { DockSwitcher } from "./dock-switcher";
-import { type ConfigForm, configForm } from "./editor-schema";
+import "./editor";
 import { mapEntityIds, toMapCandidates, toMapReading, toMapSelectReading } from "./ha/map-input";
 import { toModeEntity } from "./ha/mode-input";
 import { toRoleResolutionInput } from "./ha/role-input";
@@ -75,7 +75,7 @@ import { renderDock } from "./ui/dock-view";
 import { renderMapBar } from "./ui/map-select-view";
 import { renderMap } from "./ui/map-view";
 import { renderRooms } from "./ui/rooms-view";
-import { renderRunList } from "./ui/run-list-view";
+import { type RunListState, renderRunList, runListLoading, runListName } from "./ui/run-list-view";
 import { renderSettings, type StrengthView } from "./ui/settings-view";
 import { type BannerContent, renderStatusView } from "./ui/status-view";
 import { renderStopDialog } from "./ui/stop-dialog-view";
@@ -151,6 +151,14 @@ export class RoborockCard extends LitElement {
       this.announcedRoom = undefined;
       this.runAnnouncement = "";
     }
+    // Without the area "Bedienung" there is no stop dialog, also not one that is open (AC-266).
+    if (!next.areas.controls) this.stopDialogOpen = false;
+    // Without the area "Karte" the map frame is dropped: it starts as a first image later (ADR 0008, Z-8).
+    if (!next.areas.map) {
+      this.resetMapFrame();
+      this.mapLoad = "pending";
+      this.mapSrc = null;
+    }
     this._config = next;
     this.dockSwitcher.reset();
   }
@@ -189,8 +197,8 @@ export class RoborockCard extends LitElement {
     return vacuum ? { entity: vacuum.entity_id } : {};
   }
 
-  static getConfigForm(): ConfigForm {
-    return configForm;
+  static getConfigElement(): HTMLElement {
+    return document.createElement("roborock-card-editor");
   }
 
   /** Dashboard grid sizes (ADR 0006, decision 5). HA reads this on the class and on the instance. */
@@ -835,7 +843,15 @@ export class RoborockCard extends LitElement {
       this.roomsMapState = state;
     }
     // A detached card may still run a queued update; it must not start a load.
-    this.roomsLoader.sync(hass, entityId, send_command && this.isConnected, this.roomsMapState);
+    // The room names serve the job list and the room list: no get_maps without both areas (ADR 0008, Z-8).
+    const needsRooms =
+      this._config !== undefined && (this._config.areas.job || this._config.areas.controls);
+    this.roomsLoader.sync(
+      hass,
+      entityId,
+      send_command && this.isConnected && needsRooms,
+      this.roomsMapState,
+    );
     this.rooms = buildRoomList({
       send_command,
       load: this.roomsLoader.load,
@@ -915,9 +931,13 @@ export class RoborockCard extends LitElement {
     this.mapModel = buildMapViewModel(input);
     this.mapEntity = entityId;
     if (this.mapModel.kind !== "loading" && this.mapModel.kind !== "ready") {
-      this.frame = nextFrame(this.frame, { type: "reset" });
-      this.crop = null;
+      this.resetMapFrame();
     }
+  }
+
+  private resetMapFrame(): void {
+    this.frame = nextFrame(this.frame, { type: "reset" });
+    this.crop = null;
   }
 
   /** Measures the loaded <img> (same element, no second request) and derives crop and frame ratio. */
@@ -1539,29 +1559,32 @@ export class RoborockCard extends LitElement {
     );
     const rooms = this.renderRoomArea(t);
     const settings = this.renderSettingsArea(t);
-    const dock = this.dock
-      ? renderDock({ model: this.dock, idBase: this.roomsIdBase }, t, this.onDockToggle)
-      : nothing;
-    const job = renderRunList(
-      {
-        view: this.runController.view,
-        history: this.runController.history,
-        stale: this.runController.stale,
-        active: ["cleaning", "paused", "returning", "error"].includes(this.vacuumState ?? ""),
-        announcement: this.runAnnouncement,
-        end_text: this.endText(),
-      },
-      t,
-    );
+    const dock =
+      this.dock && this._config.areas.dock
+        ? renderDock({ model: this.dock, idBase: this.roomsIdBase }, t, this.onDockToggle)
+        : nothing;
+    const runList: RunListState = {
+      view: this.runController.view,
+      history: this.runController.history,
+      stale: this.runController.stale,
+      active: ["cleaning", "paused", "returning", "error"].includes(this.vacuumState ?? ""),
+      announcement: this.runAnnouncement,
+      end_text: this.endText(),
+    };
+    const job = renderRunList(runList, t, true);
+    const jobAria = { label: runListName(runList, t), busy: runListLoading(runList) };
     const banner = this.interruptionBanner(t);
-    const dialog = this.stopDialogOpen
-      ? renderStopDialog(t, {
-          onDismiss: this.onStopDialogDismiss,
-          onStartAll: this.onStopDialogStartAll,
-          onDock: this.onStopDialogDock,
-        })
-      : nothing;
-    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, settings, dock, job, banner })}</ha-card>${dialog}`;
+    const { areas, layout } = this._config;
+    const dialog =
+      this.stopDialogOpen && areas.controls
+        ? renderStopDialog(t, {
+            onDismiss: this.onStopDialogDismiss,
+            onStartAll: this.onStopDialogStartAll,
+            onDock: this.onStopDialogDock,
+          })
+        : nothing;
+    const plan = planLayout({ layout, areas, wide: false });
+    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, settings, dock, job, jobAria, banner, plan, idBase: this.idBase })}</ha-card>${dialog}`;
   }
 
   /** The end sensor role; an override without registry entry resolves to null (no line, no error). */

@@ -84,7 +84,7 @@ export function renderDock(
     aria-labelledby=${headingId}
     aria-describedby=${ifDefined(model.robot_unavailable ? noteId : undefined)}
   >
-    <div class="sechead"><h3 id=${headingId}>${t("dock_title")}</h3></div>
+    <div class="sechead"><h2 id=${headingId}>${t("dock_title")}</h2></div>
     ${
       model.robot_unavailable
         ? html`<p class="dock-note" id=${noteId}>${unavailableIcon()}<span>${t("dock_robot_unavailable")}</span></p>`

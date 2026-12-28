@@ -1,8 +1,10 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
+import { AREAS, type LayoutPlan } from "../core/layout";
 import type { PercentValue, StatusViewModel } from "../core/view-model";
 import type { Translate } from "../i18n";
 import { alertIcon, unavailableIcon } from "./icons";
+import { type RegionAria, type RegionSlots, renderLayout } from "./layout-view";
 
 const metric = (label: string, value: PercentValue) =>
   html`<div class="metric"><dt>${label}</dt><dd>${value.text}</dd></div>`;
@@ -63,41 +65,66 @@ export interface StatusSlots {
   dock?: TemplateResult | typeof nothing;
   /** Job area (increment 14): between progress/error and the controls. */
   job?: TemplateResult | typeof nothing;
+  /** `aria-label` ("Reinigungsauftrag, Ganzes Haus") and `aria-busy` of the region "Auftrag". */
+  jobAria?: RegionAria;
   /** Replaces the plain error text of the view model (interrupted run, AC-120). */
   banner?: BannerContent | null;
+  /** Visible areas and their order; default: all four areas in the "Standard" layout. */
+  plan?: LayoutPlan;
+  /** Unique per card instance; the ids of the region headings derive from it. */
+  idBase?: string;
 }
 
-function ready(
-  vm: StatusViewModel,
+const ALL_AREAS_PLAN: LayoutPlan = {
+  kind: "standard",
+  side: null,
+  columns: [[...AREAS]],
+};
+
+/** Puts the parts into the regions of the plan: Karte, Auftrag, Bedienung, Dock. */
+function arrange(
+  { controls, rooms, settings, dock, job, jobAria, plan, idBase }: StatusSlots,
   t: Translate,
-  { controls, map, mapBar, rooms, settings, dock, job, banner }: StatusSlots,
+  mapRegion: TemplateResult,
 ) {
+  const regions: RegionSlots = {
+    map: mapRegion,
+    job,
+    controls: html`${controlsSlot(controls)} ${rooms} ${settings}`,
+    dock,
+  };
+  return renderLayout(plan ?? ALL_AREAS_PLAN, regions, t, idBase ?? "rc", { job: jobAria });
+}
+
+function ready(vm: StatusViewModel, t: Translate, slots: StatusSlots) {
+  const { map, mapBar, banner } = slots;
   const shown = banner === undefined ? { label: null, text: vm.error } : banner;
-  return html`
-    ${map}
-    <div class="status-header">
-      <h2 aria-live="polite">${vm.status}</h2>
-      ${metrics(vm, t)} ${mapBar}
-    </div>
-    ${progressBar(vm.progress, t)} ${errorBanner(shown)} ${job} ${controlsSlot(controls)} ${rooms} ${settings} ${dock}
-  `;
+  return arrange(
+    slots,
+    t,
+    html`${map}
+      <div class="status-header">
+        <h3 aria-live="polite">${vm.status}</h3>
+        ${metrics(vm, t)} ${mapBar}
+      </div>
+      ${progressBar(vm.progress, t)} ${errorBanner(shown)}`,
+  );
 }
 
-function unavailable(
-  vm: StatusViewModel,
-  t: Translate,
-  { controls, map, mapBar, rooms, settings, dock, job }: StatusSlots,
-) {
+function unavailable(vm: StatusViewModel, t: Translate, slots: StatusSlots) {
+  const { map, mapBar } = slots;
   const hasValues = [vm.battery, vm.progress].some((value) => value?.percent != null);
-  return html`
-    ${map}
-    <div class="status-header">
-      <h2 aria-live="polite">${unavailableIcon()}${t("unavailable")}</h2>
-      <p class="hint">${t(hasValues ? "unavailable_stale_hint" : "unavailable_hint")}</p>
-      ${metrics(vm, t)} ${mapBar}
-    </div>
-    ${progressBar(vm.progress, t)} ${job} ${controlsSlot(controls)} ${rooms} ${settings} ${dock}
-  `;
+  return arrange(
+    slots,
+    t,
+    html`${map}
+      <div class="status-header">
+        <h3 aria-live="polite">${unavailableIcon()}${t("unavailable")}</h3>
+        <p class="hint">${t(hasValues ? "unavailable_stale_hint" : "unavailable_hint")}</p>
+        ${metrics(vm, t)} ${mapBar}
+      </div>
+      ${progressBar(vm.progress, t)}`,
+  );
 }
 
 const skeletonMetric = () =>
