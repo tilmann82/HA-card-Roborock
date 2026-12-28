@@ -12,6 +12,23 @@ Stop, Zum Dock).
 
 ![Roborock-Karte im dunklen Design in Handybreite mit denselben Elementen](docs/images/roborock-card-dark.png)
 
+## Das macht die Karte aus
+
+- **Direkt mit der Core-Integration:** Es ist keine zusätzliche Integration nötig. Die Karte ordnet die
+  Entitäten des Geräts automatisch zu, liest Räume und Kartenbild aus der Integration und lässt sich im
+  Editor von Hand korrigieren.
+- **Der Lauf im Blick:** Die Auftragsliste zeigt je Raum, ob er läuft, offen oder erledigt ist, mit
+  Fortschritt. Auch ein Start für das ganze Haus füllt die Liste mit allen Räumen.
+- **Gleicher Stand auf jedem Gerät:** Mit einem Auftrags-Helfer sehen alle Dashboards denselben Lauf.
+- **Sicher bedienen:** Ein Stopp-Dialog, klare Sperrzustände (zum Beispiel die Wisch-Intensität im Lauf)
+  und eine Startfrist, die auf den Status des Roboters achtet.
+- **Dock im Griff:** Mopp-Trocknung, Moppwäsche, Staubentleerung und Kindersicherung lassen sich direkt in
+  der Karte schalten.
+- **Anpassbares Layout:** Bereiche ein- und ausblenden, Vorlagen mit Karte links oder rechts, Spaltenanteil
+  nach dem Grundriss und eine Kartenhöhe, die zur Breite oder zur Rasterhöhe passt.
+- **Zugänglich und theme-treu:** Bedienbar mit Tastatur und Screenreader, Hell und Dunkel über die
+  Themes von Home Assistant, reduzierte Bewegung wird beachtet.
+
 ## Funktionsumfang
 
 - **v0.3:** Raumreinigung: Räume wählen (die Reihenfolge bestimmt die Roborock-App), Wiederholungen für
