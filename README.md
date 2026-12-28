@@ -29,6 +29,12 @@ Stop, Zum Dock).
 - **Zugänglich und theme-treu:** Bedienbar mit Tastatur und Screenreader, Hell und Dunkel über die
   Themes von Home Assistant, reduzierte Bewegung wird beachtet.
 
+## Architektur
+
+Wie die Karte technisch umgesetzt ist (Schichten, Datenfluss, Lauf-Erkennung, Auftrags-Helfer, Layout-System,
+Tests, Grenzen), steht in der [Architekturdokumentation](docs/architecture.md). Die einzelnen Entscheidungen
+sind als ADRs unter [docs/adr/](docs/adr/) festgehalten.
+
 ## Funktionsumfang
 
 - **v0.3:** Raumreinigung: Räume wählen (die Reihenfolge bestimmt die Roborock-App), Wiederholungen für
