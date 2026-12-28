@@ -35,6 +35,7 @@ const SHAPES = {
   portrait: 1 / 2,
   tall: 1 / 3,
   landscape: 3 / 2,
+  wide: 2,
   square: 1,
 } as const;
 type Shape = keyof typeof SHAPES;
@@ -185,6 +186,43 @@ test.describe("AC-259: clamped mode is the v0.4.1 frame by default", () => {
 
     expect(box.height).toBeLessThanOrEqual(0.6 * 900 + 1);
   });
+});
+
+test.describe("AC-261, AC-262: automatic height without follow mode, landscape and square", () => {
+  const cases: Array<[string, string, Record<string, unknown>, Shape, number]> = [
+    ["AC-261", "Gestapelt 1000 px, r = 2/1", { layout: "stacked" }, "wide", WIDTH],
+    [
+      "AC-261",
+      "Karte links 2:1 1000 px, r = 3/2",
+      { layout: "map_left", column_ratio: "2-1" },
+      "landscape",
+      WIDTH,
+    ],
+    [
+      "AC-262",
+      "Karte links 1:1 1000 px, r = 1",
+      { layout: "map_left", column_ratio: "1-1" },
+      "square",
+      WIDTH,
+    ],
+    ["AC-262", "Standard 600 px, r = 1", {}, "square", 600],
+  ];
+  for (const [ac, name, options, shape, width] of cases) {
+    test(`${ac}: ${name} has a coverage >= 90 % at a window height of 900 px`, async ({
+      haPage,
+      openView,
+      cardConfig,
+    }) => {
+      const card = await mountCard({ haPage, openView, cardConfig }, options, {
+        shape,
+        width,
+        viewportHeight: 900,
+      });
+      const box = await frameBox(card);
+
+      expect(coverage(box, cropRatio(SHAPES[shape]))).toBeGreaterThanOrEqual(0.9);
+    });
+  }
 });
 
 test.describe("AC-278, AC-281: follow mode", () => {

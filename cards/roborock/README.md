@@ -43,6 +43,9 @@ das Layout im Aufklapper „Layout“.
 
 Zusätzlich zu v0.4.1: **anpassbares Layout**. Ohne neue Optionen sieht die Karte aus wie in v0.4.1.
 
+- **Inhalte der Bereiche:** _Karte_ = Kartenbild, Statuskopf (Zustand, Akku, Fortschritt) und Kartenauswahl;
+  _Auftrag_ = Auftragsliste mit Fortschritt (nur während eines Laufs); _Bedienung_ = Start/Pause/Stopp/Dock-Taste,
+  Räume und Einstellungen; _Dock_ = die Schalter des Docks.
 - **Bereiche:** Karte, Auftrag, Bedienung und Dock lassen sich einzeln ausblenden. Ausgeblendete Bereiche
   verursachen keine Abfragen (kein Bild, kein `get_maps`, kein Stopp-Dialog ohne Bedienung). Ist ein sichtbarer
   Bereich leer, zeigt die Karte einen Hinweis statt einer Lücke.
@@ -56,12 +59,25 @@ Zusätzlich zu v0.4.1: **anpassbares Layout**. Ohne neue Optionen sieht die Kart
   (`map_height_follows_width: true`) oder bleibt wie bisher (Höchsthöhe 60 % der Fensterhöhe, in „Standard“
   360 px). `map_max_height` begrenzt zusätzlich.
 - **Rezepte je Grundriss:**
-  - _Hochkant:_ `layout: map_left`, `column_ratio: auto` (oder `1-1`), `map_height_follows_width: true`.
+  - _Hochkant:_ `layout: map_left`, `column_ratio: auto` (oder `1-1`), `map_height_follows_width: true`;
+    alternativ mit fester Rasterhöhe (Zeilen im Layout-Dialog der Sections-Ansicht), dann füllt das Bild die Höhe.
   - _Quer:_ `layout: stacked` oder `standard`, Karte oben in voller Breite.
   - _Quadratisch:_ `layout: map_left` mit `column_ratio: 1-1`.
+- **Feste Rasterhöhe:** Nutze sie nur mit „Karte links“ oder „Karte rechts“; bei „Gestapelt“ und „Standard“
+  scrollt der Inhalt in der Karte, wenn er nicht in die Höhe passt.
+- **Zwei Kopien in einem Abschnitt:** Karte und Bedienung lassen sich auf zwei Kopien verteilen, z. B.
+  ```yaml
+  - type: custom:roborock-card
+    entity: vacuum.robert
+    areas: { job: false, controls: false, dock: false }   # nur Karte
+  - type: custom:roborock-card
+    entity: vacuum.robert
+    areas: { map: false }                                  # Auftrag, Bedienung, Dock
+  ```
+  Die Kopien teilen weder Raumauswahl noch Wartezustand: Eine Auswahl in der einen Kopie erscheint nicht in der
+  anderen, und der Wartezustand nach „Start“ gilt nur in der Kopie, in der gestartet wurde.
 - **Abgrenzung:** Die Karte bestimmt Vorlage, Spaltenanteil und Bildhöhe. Position, Breite und die Zahl der
-  Zeilen im Dashboard bestimmt Home Assistant (Layout-Dialog der Sections-Ansicht). Zwei Kopien der Karte
-  teilen keinen Zustand (Auswahl, Dialoge und Messungen sind je Kopie).
+  Zeilen im Dashboard bestimmt Home Assistant (Layout-Dialog der Sections-Ansicht).
 - **Grenzen:** Das Drehen des Grundrisses und das automatische Zuschneiden leerer Ränder gibt es noch nicht.
 
 ## Funktionsumfang v0.4.1
