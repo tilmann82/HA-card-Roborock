@@ -114,10 +114,17 @@ function pills(state: RunListState, t: Translate) {
 
 /** Static skeleton of the job area (also used by the card's loading state). */
 export const placeholder = () => html`<div class="job-skeleton" aria-hidden="true">
-  <div class="skeleton job-skeleton-summary"></div>
-  <div class="skeleton job-skeleton-row"></div>
-  <div class="skeleton job-skeleton-row"></div>
-  <div class="skeleton job-skeleton-row"></div>
+  <div class="skeleton job-skeleton-head"></div>
+  <div class="job-skeleton-summary">
+    <div class="skeleton job-skeleton-line"></div>
+    <div class="skeleton job-skeleton-line"></div>
+    <div class="skeleton job-skeleton-bar"></div>
+  </div>
+  <div class="job-skeleton-list">
+    <div class="skeleton job-skeleton-row"></div>
+    <div class="skeleton job-skeleton-row"></div>
+    <div class="skeleton job-skeleton-row"></div>
+  </div>
 </div>`;
 
 function content(state: RunListState, t: Translate) {

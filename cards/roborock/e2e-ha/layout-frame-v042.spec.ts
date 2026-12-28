@@ -24,6 +24,7 @@ const BASE_OPTIONS = {
     selected_map: "select.robert_kartenwahl",
     cleaning_mode: "select.ruby_reinigungsmodus",
     mop_intensity: "select.ruby_wisch_intensitat",
+    map_image: "image.robert_karte",
   },
 };
 
@@ -46,6 +47,17 @@ function svgFor(r: number): string {
   const x = (600 - w) / 2;
   const y = (600 - h) / 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#444"/></svg>`;
+}
+
+/**
+ * Ratio of the cropped content: the card crops the content with a 2 % margin per side (ADR 0007), i.e.
+ * 12 px on each side of the 600 px SVG, so r = (w + 24) / (h + 24).
+ */
+function cropRatio(r: number): number {
+  const long = 480;
+  const w = r >= 1 ? long : long * r;
+  const h = r >= 1 ? long / r : long;
+  return (w + 24) / (h + 24);
 }
 
 /** Mounts the card with the given options in a host of `width` px; `rows` fixes the grid height. */
@@ -115,6 +127,11 @@ async function mountCard(
   );
   const card = haPage.locator(`#rc-e2e-host ${cardConfig.element}`);
   await expect(card.locator(".map img")).toBeVisible();
+  // The split only appears after ResizeObserver and requestAnimationFrame.
+  // (Only with all areas: with fewer areas the plan may not be a split.)
+  if ((options.layout === "map_left" || options.layout === "map_right") && !options.areas) {
+    await expect(card.locator(".view")).toHaveAttribute("data-layout", "split");
+  }
   await expect
     .poll(() => card.locator(".map").evaluate((el) => el.hasAttribute("data-crop")))
     .toBe(true);
@@ -154,8 +171,16 @@ async function contentFits(card: Card, r: number) {
 }
 
 test.describe("AC-259: clamped mode is the v0.4.1 frame by default", () => {
-  test("AC-259: Gestapelt at 1000 px caps a portrait map at 60 % of the window height", async (fixtures) => {
-    const card = await mountCard(fixtures, { layout: "stacked" }, { shape: "portrait" });
+  test("AC-259: Gestapelt at 1000 px caps a portrait map at 60 % of the window height", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard(
+      { haPage, openView, cardConfig },
+      { layout: "stacked" },
+      { shape: "portrait" },
+    );
     const box = await frameBox(card);
 
     expect(box.height).toBeLessThanOrEqual(0.6 * 900 + 1);
@@ -169,21 +194,29 @@ test.describe("AC-278, AC-281: follow mode", () => {
     ["square", 0.99],
     ["tall", 0.99],
   ] as const) {
-    test(`AC-278: ${shape} content fills the frame at 1000 px (coverage >= ${minCoverage * 100} %)`, async (fixtures) => {
+    test(`AC-278: ${shape} content fills the frame at 1000 px (coverage >= ${minCoverage * 100} %)`, async ({
+      haPage,
+      openView,
+      cardConfig,
+    }) => {
       const card = await mountCard(
-        fixtures,
+        { haPage, openView, cardConfig },
         { layout: "map_left", column_ratio: "1-1", map_height_follows_width: true },
         { shape },
       );
       const box = await frameBox(card);
 
-      expect(coverage(box, SHAPES[shape])).toBeGreaterThanOrEqual(minCoverage);
+      expect(coverage(box, cropRatio(SHAPES[shape]))).toBeGreaterThanOrEqual(minCoverage);
     });
   }
 
-  test("AC-281: a portrait map is twice as high as wide, higher than 60 % of the window", async (fixtures) => {
+  test("AC-281: a portrait map is twice as high as wide, higher than 60 % of the window", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
     const card = await mountCard(
-      fixtures,
+      { haPage, openView, cardConfig },
       { layout: "map_left", column_ratio: "1-1", map_height_follows_width: true },
       { shape: "portrait" },
     );
@@ -195,9 +228,13 @@ test.describe("AC-278, AC-281: follow mode", () => {
     ]);
   });
 
-  test("AC-281: the page scrolls to the bottom of a tall card", async (fixtures) => {
+  test("AC-281: the page scrolls to the bottom of a tall card", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
     const card = await mountCard(
-      fixtures,
+      { haPage, openView, cardConfig },
       { layout: "map_left", column_ratio: "1-1", map_height_follows_width: true },
       { shape: "portrait" },
     );
@@ -209,9 +246,13 @@ test.describe("AC-278, AC-281: follow mode", () => {
     expect(bottom).toBe(true);
   });
 
-  test("AC-278: follow in Standard at 1000 px ignores the 360 px cap", async (fixtures) => {
+  test("AC-278: follow in Standard at 1000 px ignores the 360 px cap", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
     const card = await mountCard(
-      fixtures,
+      { haPage, openView, cardConfig },
       { map_height_follows_width: true },
       { shape: "portrait" },
     );
@@ -220,9 +261,13 @@ test.describe("AC-278, AC-281: follow mode", () => {
     expect(box.height).toBeGreaterThan(360);
   });
 
-  test("AC-279: a maximum height of 400 px caps the frame and keeps the full width", async (fixtures) => {
+  test("AC-279: a maximum height of 400 px caps the frame and keeps the full width", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
     const card = await mountCard(
-      fixtures,
+      { haPage, openView, cardConfig },
       {
         layout: "map_left",
         column_ratio: "1-1",
@@ -240,9 +285,13 @@ test.describe("AC-278, AC-281: follow mode", () => {
     ]).toEqual([true, true]);
   });
 
-  test("AC-279: the capped content is fitted without crop-off", async (fixtures) => {
+  test("AC-279: the capped content is fitted without crop-off", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
     const card = await mountCard(
-      fixtures,
+      { haPage, openView, cardConfig },
       {
         layout: "map_left",
         column_ratio: "1-1",
@@ -256,9 +305,13 @@ test.describe("AC-278, AC-281: follow mode", () => {
     expect(fit).toMatchObject({ insideX: true, insideY: true });
   });
 
-  test("AC-281: a 1/3 crop is not clamped to 1/2 in follow mode", async (fixtures) => {
+  test("AC-281: a 1/3 crop is not clamped to 1/2 in follow mode", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
     const card = await mountCard(
-      fixtures,
+      { haPage, openView, cardConfig },
       { layout: "stacked", map_height_follows_width: true },
       { shape: "tall" },
     );
@@ -277,8 +330,12 @@ test.describe("AC-258: every mode fits the content completely and undistorted", 
   ];
   for (const [mode, options, rows] of modes) {
     for (const shape of ["portrait", "landscape", "square"] as const) {
-      test(`AC-258: ${mode} / ${shape} shows the whole content inside the frame`, async (fixtures) => {
-        const card = await mountCard(fixtures, options, { shape, rows });
+      test(`AC-258: ${mode} / ${shape} shows the whole content inside the frame`, async ({
+        haPage,
+        openView,
+        cardConfig,
+      }) => {
+        const card = await mountCard({ haPage, openView, cardConfig }, options, { shape, rows });
         const fit = await contentFits(card, SHAPES[shape]);
 
         expect(fit).toMatchObject({ insideX: true, insideY: true });
@@ -289,16 +346,28 @@ test.describe("AC-258: every mode fits the content completely and undistorted", 
 
 test.describe("AC-287: fixed grid height", () => {
   for (const n of [4, 8, 12]) {
-    test(`AC-287: ${n} rows give a card of ${ROW * n + ROW_GAP * (n - 1)} px`, async (fixtures) => {
-      const card = await mountCard(fixtures, { layout: "stacked" }, { rows: n });
+    test(`AC-287: ${n} rows give a card of ${ROW * n + ROW_GAP * (n - 1)} px`, async ({
+      haPage,
+      openView,
+      cardConfig,
+    }) => {
+      const card = await mountCard(
+        { haPage, openView, cardConfig },
+        { layout: "stacked" },
+        { rows: n },
+      );
       const box = await card.locator("ha-card").boundingBox();
 
       expect(Math.abs((box?.height ?? 0) - (ROW * n + ROW_GAP * (n - 1)))).toBeLessThanOrEqual(1);
     });
   }
 
-  test("AC-287: with automatic height the card grows with its content", async (fixtures) => {
-    const card = await mountCard(fixtures, { layout: "stacked" });
+  test("AC-287: with automatic height the card grows with its content", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard({ haPage, openView, cardConfig }, { layout: "stacked" });
     const box = await card.locator("ha-card").boundingBox();
 
     expect(box?.height ?? 0).toBeGreaterThan(ROW * 8 + ROW_GAP * 7);
@@ -306,16 +375,28 @@ test.describe("AC-287: fixed grid height", () => {
 });
 
 test.describe("AC-260, AC-263: fill mode at a fixed height", () => {
-  test("AC-260: Gestapelt with 8 rows fills the rest of the column, frame height >= 120 px", async (fixtures) => {
-    const card = await mountCard(fixtures, { layout: "stacked" }, { rows: 8 });
+  test("AC-260: Gestapelt with 8 rows fills the rest of the column, frame height >= 120 px", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard(
+      { haPage, openView, cardConfig },
+      { layout: "stacked" },
+      { rows: 8 },
+    );
     const box = await frameBox(card);
 
     expect(box.height).toBeGreaterThanOrEqual(120 - 0.5);
   });
 
-  test("AC-260: Karte links with 12 rows gives the frame the whole column height beyond header and track", async (fixtures) => {
+  test("AC-260: Karte links with 12 rows gives the frame the whole column height beyond header and track", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
     const card = await mountCard(
-      fixtures,
+      { haPage, openView, cardConfig },
       {
         layout: "map_left",
         column_ratio: "1-1",
@@ -330,9 +411,13 @@ test.describe("AC-260, AC-263: fill mode at a fixed height", () => {
     expect(box.height).toBeGreaterThan((cardBox?.height ?? 0) - 2 * PADDING - 2 * COLUMN_GAP - 200);
   });
 
-  test("AC-260: the maximum height does not apply at a fixed height", async (fixtures) => {
+  test("AC-260: the maximum height does not apply at a fixed height", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
     const card = await mountCard(
-      fixtures,
+      { haPage, openView, cardConfig },
       {
         layout: "map_left",
         column_ratio: "1-1",
@@ -347,10 +432,14 @@ test.describe("AC-260, AC-263: fill mode at a fixed height", () => {
     expect(box.height).toBeGreaterThan(121);
   });
 
-  test("AC-263: a portrait 1/2 map at 480 px fits a 900 px frame with coverage >= 90 %", async (fixtures) => {
+  test("AC-263: a portrait 1/2 map at 480 px fits a 900 px frame with coverage >= 90 %", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
     // 900 px frame: rows chosen so that the frame is about 900 px high (card height ~ 900 + header and track).
     const card = await mountCard(
-      fixtures,
+      { haPage, openView, cardConfig },
       { areas: { map: true, job: false, controls: false, dock: false } },
       { shape: "portrait", width: 480, rows: 17 },
     );
@@ -359,9 +448,13 @@ test.describe("AC-260, AC-263: fill mode at a fixed height", () => {
     expect(coverage(box, SHAPES.portrait)).toBeGreaterThanOrEqual(0.9);
   });
 
-  test("AC-263: a tall 1/3 map keeps a coverage >= 90 % at a taller frame (no ratio limit)", async (fixtures) => {
+  test("AC-263: a tall 1/3 map keeps a coverage >= 90 % at a taller frame (no ratio limit)", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
     const card = await mountCard(
-      fixtures,
+      { haPage, openView, cardConfig },
       { areas: { map: true, job: false, controls: false, dock: false } },
       { shape: "tall", width: 480, rows: 25 },
     );
@@ -374,8 +467,12 @@ test.describe("AC-260, AC-263: fill mode at a fixed height", () => {
 test.describe("AC-260: scrolling stays inside the card", () => {
   const FULL = { layout: "stacked" };
 
-  test("AC-260: ha-card scrolls when the content needs more room than the fixed height", async (fixtures) => {
-    const card = await mountCard(fixtures, FULL, { rows: 4 });
+  test("AC-260: ha-card scrolls when the content needs more room than the fixed height", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard({ haPage, openView, cardConfig }, FULL, { rows: 4 });
     const scroll = await card.locator("ha-card").evaluate((el) => ({
       scrollable: el.scrollHeight > el.clientHeight,
       overflow: getComputedStyle(el).overflowY,
@@ -384,8 +481,12 @@ test.describe("AC-260: scrolling stays inside the card", () => {
     expect(scroll).toEqual({ scrollable: true, overflow: "auto" });
   });
 
-  test("AC-260: the frame shrinks to 120 px and no other element scrolls", async (fixtures) => {
-    const card = await mountCard(fixtures, FULL, { rows: 4 });
+  test("AC-260: the frame shrinks to 120 px and no other element scrolls", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard({ haPage, openView, cardConfig }, FULL, { rows: 4 });
     const box = await frameBox(card);
     const others = await card
       .locator(".view, section")
@@ -398,8 +499,8 @@ test.describe("AC-260: scrolling stays inside the card", () => {
     expect([Math.abs(box.height - 120) <= 1, others]).toEqual([true, []]);
   });
 
-  test("AC-260: scroll chaining to the page is off", async (fixtures) => {
-    const card = await mountCard(fixtures, FULL, { rows: 4 });
+  test("AC-260: scroll chaining to the page is off", async ({ haPage, openView, cardConfig }) => {
+    const card = await mountCard({ haPage, openView, cardConfig }, FULL, { rows: 4 });
     const behavior = await card
       .locator("ha-card")
       .evaluate((el) => getComputedStyle(el).overscrollBehaviorY);
@@ -407,17 +508,25 @@ test.describe("AC-260: scrolling stays inside the card", () => {
     expect(behavior).toBe("contain");
   });
 
-  test("AC-260: every control stays reachable by scrolling the card", async (fixtures) => {
-    const card = await mountCard(fixtures, FULL, { rows: 4 });
-    const button = card.getByRole("button", { name: /Start|Reinigung|Alles/i }).first();
+  test("AC-260: every control stays reachable by scrolling the card", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard({ haPage, openView, cardConfig }, FULL, { rows: 4 });
+    const button = card.getByRole("button", { name: /Alle Räume reinigen/ }).first();
 
     await button.scrollIntoViewIfNeeded();
 
     await expect(button).toBeInViewport();
   });
 
-  test("AC-260: keyboard focus on a hidden button scrolls it into view inside the card", async (fixtures) => {
-    const card = await mountCard(fixtures, FULL, { rows: 4 });
+  test("AC-260: keyboard focus on a hidden button scrolls it into view inside the card", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard({ haPage, openView, cardConfig }, FULL, { rows: 4 });
     const button = card.locator("button:not([disabled])").last();
 
     await button.focus();
@@ -431,19 +540,23 @@ test.describe("AC-260: scrolling stays inside the card", () => {
     expect(inside).toBe(true);
   });
 
-  test("AC-260: with only Karte visible ha-card is a focusable region named Karte", async (fixtures) => {
+  test("AC-260: with only Karte visible ha-card is a focusable region named Karte", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
     const card = await mountCard(
-      fixtures,
+      { haPage, openView, cardConfig },
       { areas: { map: true, job: false, controls: false, dock: false } },
       { rows: 4 },
     );
     const attributes = await card.locator("ha-card").evaluate((el) => ({
       tabindex: el.getAttribute("tabindex"),
       role: el.getAttribute("role"),
-      label: el.getAttribute("aria-label"),
     }));
 
-    expect(attributes).toEqual({ tabindex: "0", role: "region", label: "Karte" });
+    expect(attributes).toEqual({ tabindex: "0", role: "region" });
+    await expect(card.locator("ha-card")).toHaveAccessibleName("Karte");
   });
 });
 

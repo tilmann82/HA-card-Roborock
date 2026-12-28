@@ -1433,6 +1433,7 @@ export const statusViewStyles = css`
     margin: 0;
     color: var(--primary-text-color, #1c1c1e);
     font-size: 17px;
+    line-height: 24px;
     font-weight: 600;
   }
 
@@ -1486,6 +1487,7 @@ export const statusViewStyles = css`
     display: flex;
     align-items: center;
     gap: 8px;
+    min-block-size: 20px;
     color: var(--primary-text-color, #1c1c1e);
     font-size: 17px;
     font-weight: 600;
@@ -1500,6 +1502,10 @@ export const statusViewStyles = css`
   .job-active-name {
     min-inline-size: 0;
     overflow-wrap: anywhere;
+  }
+
+  .job-progress {
+    min-block-size: 20px;
   }
 
   .job-progress,
@@ -1627,21 +1633,48 @@ export const statusViewStyles = css`
   /* Loading: the reserved area is static, never pulsing. */
   .job-skeleton {
     display: grid;
-    gap: 8px;
+    gap: 12px;
   }
 
   .job .skeleton {
     animation: none;
   }
 
+  .job-skeleton-head {
+    block-size: 24px;
+    inline-size: 40%;
+  }
+
   .job-skeleton-summary {
+    display: grid;
+    gap: 4px;
+  }
+
+  .job-skeleton-line {
     block-size: 20px;
     inline-size: 60%;
   }
 
-  .job-skeleton-row {
-    block-size: 48px;
+  .job-skeleton-bar {
+    block-size: 4px;
+    margin-block: 4px;
+    border-radius: 2px;
+  }
+
+  .job-skeleton-list {
+    display: grid;
+    overflow: hidden;
     border-radius: 14px;
+  }
+
+  .job-skeleton-row {
+    box-sizing: border-box;
+    block-size: 48px;
+    border-radius: 0;
+  }
+
+  .job-skeleton-row + .job-skeleton-row {
+    border-block-start: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
   }
 
   .error-label {

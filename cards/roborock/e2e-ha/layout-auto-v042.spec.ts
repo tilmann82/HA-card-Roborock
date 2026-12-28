@@ -22,6 +22,7 @@ const BASE_OPTIONS = {
     selected_map: "select.robert_kartenwahl",
     cleaning_mode: "select.ruby_reinigungsmodus",
     mop_intensity: "select.ruby_wisch_intensitat",
+    map_image: "image.robert_karte",
   },
 };
 
@@ -101,6 +102,8 @@ async function mountCard(
   );
   const card = haPage.locator(`#rc-e2e-host ${cardConfig.element}`);
   await expect(card.locator(".map img")).toBeVisible();
+  // The split only appears after ResizeObserver and requestAnimationFrame.
+  await expect(card.locator(".view")).toHaveAttribute("data-layout", "split");
   await expect
     .poll(() => card.locator(".map").evaluate((el) => el.hasAttribute("data-crop")))
     .toBe(true);
@@ -115,6 +118,17 @@ async function box(card: Card, selector: string) {
   const found = await card.locator(selector).first().boundingBox();
   if (!found) throw new Error(`${selector} not found`);
   return found;
+}
+
+/**
+ * Ratio of the cropped content: the card crops with a 2 % margin per side (ADR 0007), i.e. 12 px on
+ * each side of the 600 px SVG, so r = (w + 24) / (h + 24).
+ */
+function cropRatio(r: number): number {
+  const long = 480;
+  const w = r >= 1 ? long : long * r;
+  const h = r >= 1 ? long / r : long;
+  return (w + 24) / (h + 24);
 }
 
 const coverage = (frame: { width: number; height: number }, r: number): number =>
@@ -136,41 +150,77 @@ test.describe("AC-283: coverage of the map frame in Karte links with Automatisch
     ["landscape", 10, 1400],
     ["square", 12, 1400],
   ] as const) {
-    test(`AC-283: ${shape} content covers at least 95 % of the frame (fixed height, ${width} px)`, async (fixtures) => {
-      const card = await mountCard(fixtures, {}, { shape, width, rows });
+    test(`AC-283: ${shape} content covers at least 95 % of the frame (fixed height, ${width} px)`, async ({
+      haPage,
+      openView,
+      cardConfig,
+    }) => {
+      const card = await mountCard({ haPage, openView, cardConfig }, {}, { shape, width, rows });
       const frame = await box(card, ".map");
 
       // Precondition of the AC: the value of AC-282 lies inside the limits.
-      expect(insideLimits(SHAPES[shape], frame.height, totalOf(width))).toBe(true);
-      expect(coverage(frame, SHAPES[shape])).toBeGreaterThanOrEqual(0.95);
+      expect(insideLimits(cropRatio(SHAPES[shape]), frame.height, totalOf(width))).toBe(true);
+      expect(coverage(frame, cropRatio(SHAPES[shape]))).toBeGreaterThanOrEqual(0.95);
     });
   }
 
-  test("AC-282: the frame is as high as the reference and the column follows r x reference", async (fixtures) => {
-    const card = await mountCard(fixtures, {}, { shape: "portrait", width: 1400, rows: 16 });
+  test("AC-282: the frame is as high as the reference and the column follows r x reference", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard(
+      { haPage, openView, cardConfig },
+      {},
+      { shape: "portrait", width: 1400, rows: 16 },
+    );
     const frame = await box(card, ".map");
-    const expected = SHAPES.portrait * frame.height;
+    const expected = cropRatio(SHAPES.portrait) * frame.height;
 
     expect(Math.abs(frame.width - expected)).toBeLessThanOrEqual(2);
   });
 
-  test("AC-282: the neighbour column is at least 320 px wide at 1000 px", async (fixtures) => {
-    const card = await mountCard(fixtures, {}, { shape: "landscape", width: 1000 });
+  test("AC-282: the neighbour column is at least 320 px wide at 1000 px", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard(
+      { haPage, openView, cardConfig },
+      {},
+      { shape: "landscape", width: 1000 },
+    );
     const columns = card.locator(".view > .layout-column");
     const neighbour = await columns.nth(1).boundingBox();
 
     expect(neighbour?.width ?? 0).toBeGreaterThanOrEqual(MIN_NEIGHBOUR - 1);
   });
 
-  test("AC-282: the map column is at most 2/3 of both columns", async (fixtures) => {
-    const card = await mountCard(fixtures, {}, { shape: "landscape", width: 1400, rows: 6 });
+  test("AC-282: the map column is at most 2/3 of both columns", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard(
+      { haPage, openView, cardConfig },
+      {},
+      { shape: "landscape", width: 1400, rows: 6 },
+    );
     const mapColumn = await card.locator(".view > .layout-column").first().boundingBox();
 
     expect(mapColumn?.width ?? 0).toBeLessThanOrEqual((2 * totalOf(1400)) / 3 + 1);
   });
 
-  test("AC-282: the map column is at least 1/3 of both columns", async (fixtures) => {
-    const card = await mountCard(fixtures, {}, { shape: "portrait", width: 1400, rows: 6 });
+  test("AC-282: the map column is at least 1/3 of both columns", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard(
+      { haPage, openView, cardConfig },
+      {},
+      { shape: "portrait", width: 1400, rows: 6 },
+    );
     const mapColumn = await card.locator(".view > .layout-column").first().boundingBox();
 
     expect(mapColumn?.width ?? 0).toBeGreaterThanOrEqual(totalOf(1400) / 3 - 1);
@@ -178,8 +228,16 @@ test.describe("AC-283: coverage of the map frame in Karte links with Automatisch
 });
 
 test.describe("AC-283: no jump when the content changes", () => {
-  test("AC-283: opening and closing the settings does not change the map column width", async (fixtures) => {
-    const card = await mountCard(fixtures, {}, { shape: "portrait", width: 1400 });
+  test("AC-283: opening and closing the settings does not change the map column width", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard(
+      { haPage, openView, cardConfig },
+      {},
+      { shape: "portrait", width: 1400 },
+    );
     const before = await box(card, ".view > .layout-column");
 
     const toggle = card.locator(".rooms-settings-toggle");
@@ -193,13 +251,21 @@ test.describe("AC-283: no jump when the content changes", () => {
     expect([open.width - before.width, closed.width - before.width]).toEqual([0, 0]);
   });
 
-  test("AC-283: opening the settings does not change the height of the map frame", async (fixtures) => {
-    const card = await mountCard(fixtures, {}, { shape: "portrait", width: 1400 });
+  test("AC-283: opening the settings does not change the height of the map frame", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard(
+      { haPage, openView, cardConfig },
+      {},
+      { shape: "portrait", width: 1400 },
+    );
     const before = await box(card, ".map");
 
     await card.locator(".rooms-settings-toggle").click();
     // Let a few animation frames pass: a (forbidden) re-measurement would show up here.
-    await fixtures.haPage.evaluate(
+    await haPage.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
     const after = await box(card, ".map");
@@ -209,11 +275,19 @@ test.describe("AC-283: no jump when the content changes", () => {
 });
 
 test.describe("AC-283: a new width measures again", () => {
-  test("AC-283: widening the card from 1000 to 1400 px changes the map column", async (fixtures) => {
-    const card = await mountCard(fixtures, {}, { shape: "portrait", width: 1000, rows: 14 });
+  test("AC-283: widening the card from 1000 to 1400 px changes the map column", async ({
+    haPage,
+    openView,
+    cardConfig,
+  }) => {
+    const card = await mountCard(
+      { haPage, openView, cardConfig },
+      {},
+      { shape: "portrait", width: 1000, rows: 14 },
+    );
     const narrow = await box(card, ".view > .layout-column");
 
-    await fixtures.haPage.evaluate(() => {
+    await haPage.evaluate(() => {
       const host = document.querySelector<HTMLElement>("#rc-e2e-host");
       if (host) host.style.width = "1400px";
     });

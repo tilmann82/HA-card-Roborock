@@ -257,8 +257,9 @@ test("AC-243 baseline: Standard without new options keeps the v0.4.1 geometry at
   expect(report).toEqual([]);
 });
 
-// Second state: a running job whose run was interrupted by an error (job list, progress and banner are
-// visible, the controls are present). Own file, same two modes. Record it on the v0.4.1 build BEFORE the
+// Second state: a running job whose run was interrupted by an error (job list and error banner are
+// visible, the controls are present; the progress bar is not required: it needs a progress sensor, which
+// this card configuration does not map, so it is only measured if it happens to be there). Own file, same two modes. Record it on the v0.4.1 build BEFORE the
 // CSS corrections of 18c/18e, together with the first baseline or on its own:
 //   RC_BASELINE=record pnpm --filter ./cards/roborock test:ha layout-baseline-v041 -g "running job"
 // The compare run (without RC_BASELINE) needs the file layout-baseline-v041-run.json next to this spec.
@@ -289,7 +290,6 @@ test("AC-243 baseline: running job with an error message keeps the v0.4.1 geomet
     await mountCard(haPage, cardConfig.element);
     const card = haPage.locator(`#rc-e2e-host ${cardConfig.element}`);
     await expect(card.locator("section.job")).toBeVisible();
-    await expect(card.locator(".progress")).toBeVisible();
     await expect(card.locator(".error-banner")).toBeVisible();
     const measured = await measureAll(haPage, cardConfig.element);
 
