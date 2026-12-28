@@ -163,8 +163,16 @@ export class RoborockCard extends LitElement {
     this.dockSwitcher.reset();
   }
 
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.observeWidth();
+    // Updates requested while detached were dropped (see shouldUpdate); re-attaching renders once.
+    this.requestUpdate();
+  }
+
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.stopObservingWidth();
     // A call that was running no longer locks the Start button after re-attach.
     this.invalidateStart();
     this.endMopStartFlush();
@@ -374,6 +382,9 @@ export class RoborockCard extends LitElement {
   // Konfiguration ändert (HA setzt `hass` bei jeder Zustandsänderung irgendeiner Entität neu).
   protected override shouldUpdate(changed: PropertyValues): boolean {
     if (changed.has("hass")) this.dockSwitcher.sync({ connected: this.hass?.connected });
+    // A detached card renders nothing (e.g. the resets of the controllers in disconnectedCallback);
+    // connectedCallback requests the update again.
+    if (!this.isConnected) return false;
     const config = this._config;
     if (!config || changed.has("_config") || !changed.has("hass")) return true;
     const previous = changed.get("hass") as Hass | undefined;
@@ -447,6 +458,7 @@ export class RoborockCard extends LitElement {
   }
 
   protected override updated(): void {
+    this.observeWidth();
     this.syncStopDialog();
     if (this.scrollActiveRow) {
       this.scrollActiveRow = false;
@@ -1583,8 +1595,50 @@ export class RoborockCard extends LitElement {
             onDock: this.onStopDialogDock,
           })
         : nothing;
-    const plan = planLayout({ layout, areas, wide: false });
-    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, settings, dock, job, jobAria, banner, plan, areas, idBase: this.idBase })}</ha-card>${dialog}`;
+    const plan = planLayout({ layout, areas, wide: this.wide });
+    const ratio = this._config.column_ratio;
+    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, settings, dock, job, jobAria, banner, plan, layout, ratio, areas, idBase: this.idBase })}</ha-card>${dialog}`;
+  }
+
+  /** Card width from which the two-column templates apply (ADR 0008, Z-4). */
+  private static readonly WIDE_FROM = 800;
+
+  /** Observed `ha-card`; its content width is the width the container queries ask. */
+  private observedCard: Element | null = null;
+  private widthObserver: ResizeObserver | null = null;
+  private wide = false;
+  private measuredWidth = 0;
+  private widthFrame: number | null = null;
+
+  private observeWidth(): void {
+    const target = this.shadowRoot?.querySelector("ha-card") ?? null;
+    if (target === this.observedCard) return;
+    this.stopObservingWidth();
+    if (target === null || typeof ResizeObserver === "undefined") return;
+    this.observedCard = target;
+    this.widthObserver = new ResizeObserver((entries) => {
+      const width = entries.at(-1)?.contentRect.width;
+      if (width === undefined) return;
+      this.measuredWidth = width;
+      if (this.widthFrame !== null) return;
+      // Decoupled from the observer callback: several callbacks in one frame render once, with the last width.
+      this.widthFrame = requestAnimationFrame(() => {
+        this.widthFrame = null;
+        const wide = this.measuredWidth >= RoborockCard.WIDE_FROM;
+        if (wide === this.wide) return;
+        this.wide = wide;
+        this.requestUpdate();
+      });
+    });
+    this.widthObserver.observe(target);
+  }
+
+  private stopObservingWidth(): void {
+    if (this.widthFrame !== null) cancelAnimationFrame(this.widthFrame);
+    this.widthFrame = null;
+    this.widthObserver?.disconnect();
+    this.widthObserver = null;
+    this.observedCard = null;
   }
 
   /** The end sensor role; an override without registry entry resolves to null (no line, no error). */

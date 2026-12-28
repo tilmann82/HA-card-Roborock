@@ -8,6 +8,8 @@ export const statusViewStyles = css`
 
   ha-card {
     display: block;
+    /* Named: the 800 px rules of the layouts ask the card width, not the width of a layout column. */
+    container-name: rc-card;
     container-type: inline-size;
     border-radius: var(--ha-card-border-radius, 16px);
     background: var(--card-background-color, #fff);
@@ -133,6 +135,62 @@ export const statusViewStyles = css`
   /* Regions have no box of their own: their children stay cells of the grid (ADR 0008, Z-3). */
   .region {
     display: contents;
+  }
+
+  /* Gestapelt and the two-column templates (increment 18e): one column and regions are boxes; nothing animates. */
+  .view[data-layout="stack"],
+  .view[data-layout="split"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .view[data-layout="stack"] .region,
+  .view[data-layout="split"] .region {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    min-inline-size: 0;
+  }
+
+  .view[data-layout="stack"] .map,
+  .view[data-layout="split"] .map {
+    inline-size: 100%;
+    max-block-size: 60vh;
+    max-block-size: 60svh;
+  }
+
+  /* The empty state and config errors span all tracks of the split. */
+  .view[data-layout="split"] > .notice {
+    grid-column: 1 / -1;
+  }
+
+  /* Wrapper of a two-column template below 800 px: no box; the areas flow in reading order. */
+  .layout-flow {
+    display: contents;
+  }
+
+  .layout-column {
+    /* Column of the split: its own inline-size container with the height of its content (never stretched). */
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    align-content: start;
+    align-self: start;
+    min-inline-size: 0;
+  }
+
+  /* A split that is still rendered while the card is narrower than 800 px (late observer): never a wrong layout. */
+  @container rc-card (width < 800px) {
+    .layout-column {
+      display: contents;
+    }
+
+    /* order has no effect on display: contents; so it sits on the children of the map column (also inside the skeleton wrapper).
+       It only takes effect in the short transition with a late observer; the tab order then briefly differs
+       from the visual one (WCAG 2.4.3), which is acceptable. */
+    .view[data-side="right"] .layout-column:last-child > * {
+      order: -1;
+    }
   }
 
   .status-header h3,
@@ -642,6 +700,12 @@ export const statusViewStyles = css`
   .placeholder {
     display: grid;
     gap: 16px;
+  }
+
+  /* In the stack and the split the columns and regions of the skeleton are cells of the view (as when finished). */
+  .placeholder[data-layout="stack"],
+  .placeholder[data-layout="split"] {
+    display: contents;
   }
 
   .skeleton-title {
@@ -1719,7 +1783,11 @@ export const statusViewStyles = css`
     }
   }
 
-  @container (min-width: 800px) {
+  /*
+   * From 800 px card width. The placement rules of the wide "Standard" layout name data-layout="standard"
+   * (Gestapelt and the split keep their own rules); only the tracks of the split are set here besides.
+   */
+  @container rc-card (min-width: 800px) {
     .view {
       padding: 24px;
       --rc-map-ratio: 2 / 1;
@@ -1729,73 +1797,100 @@ export const statusViewStyles = css`
       max-inline-size: 360px;
     }
 
-    .map {
+    .view[data-layout="standard"] .map {
       grid-column: 1 / -1;
       grid-row: 1;
       max-block-size: 360px;
     }
 
-    /* Two columns only once the controls slot has content: status left, controls right. */
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)) {
+    .view[data-layout="split"][data-side="left"][data-ratio="1-1"],
+    .view[data-layout="split"][data-side="left"][data-ratio="auto"] {
+      /* Map : rest with 320 px kept for the neighbour (ADR 0008 R-1 a); "auto" renders as 1 : 1 until increment 18g. */
+      grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr);
+    }
+
+    .view[data-layout="split"][data-side="left"][data-ratio="3-2"] {
+      grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+    }
+
+    .view[data-layout="split"][data-side="left"][data-ratio="2-1"] {
+      grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
+    }
+
+    .view[data-layout="split"][data-side="right"][data-ratio="1-1"],
+    .view[data-layout="split"][data-side="right"][data-ratio="auto"] {
+      grid-template-columns: minmax(320px, 1fr) minmax(0, 1fr);
+    }
+
+    .view[data-layout="split"][data-side="right"][data-ratio="3-2"] {
+      grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
+    }
+
+    .view[data-layout="split"][data-side="right"][data-ratio="2-1"] {
+      grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr);
+    }
+
+    /* Two columns only once the controls slot has content (status left and controls right). */
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)) {
       grid-template-columns: 1fr 1fr;
     }
 
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .status-header {
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)) .status-header {
       grid-column: 1;
       grid-row: 2;
     }
 
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .progress {
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)) .progress {
       grid-column: 1;
       grid-row: 3;
     }
 
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .controls {
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)) .controls {
       grid-column: 2;
       grid-row: 2 / span 2;
       align-self: center;
     }
 
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(.error-banner) .controls,
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(> .notice) > .controls {
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)):has(.error-banner) .controls,
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)):has(> .notice) > .controls {
       grid-column: 2;
       grid-row: 2 / span 3;
     }
 
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(.error-banner) .error-banner,
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(> .notice) > .notice {
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)):has(.error-banner) .error-banner,
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)):has(> .notice) > .notice {
       grid-column: 1;
       grid-row: 4;
     }
 
     /* Rooms: right column directly below the controls (below a spanning error/notice row as well). */
-    .rooms {
+    .view[data-layout="standard"] .rooms {
       grid-column: 1 / -1;
     }
 
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .rooms {
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)) .rooms {
       grid-column: 2;
       grid-row: 4;
       align-self: start;
     }
 
-    /* Settings: right column, in the next free row below the rooms (the row is left to auto-placement). */
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .rooms-settings {
+    /* Settings: right column in the next free row below the rooms (the row is left to auto-placement). */
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)) .rooms-settings {
       grid-column: 2;
       align-self: start;
     }
 
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(.error-banner) .rooms,
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(> .notice) > .rooms {
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)):has(.error-banner) .rooms,
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)):has(> .notice) > .rooms {
       grid-row: 5;
     }
 
-    /* Job area next to the map (AC-84); the list scrolls inside, the summary stays on top. */
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)):has(.job) .map {
+    /* Job area next to the map (AC-84); the list scrolls inside and the summary stays on top. */
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)):has(.job) .map {
       grid-column: 1;
     }
 
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .job {
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)) .job {
       grid-column: 2;
       grid-row: 1;
       align-self: stretch;
@@ -1805,38 +1900,38 @@ export const statusViewStyles = css`
       contain: size;
     }
 
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)) .job > .job-list {
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)) .job > .job-list {
       flex: 1;
       min-block-size: 0;
       overflow-y: auto;
       overscroll-behavior: contain;
     }
 
-    .placeholder {
+    .placeholder[data-layout="standard"] {
       grid-column: 1 / -1;
     }
 
-    .placeholder {
+    .placeholder[data-layout="standard"] {
       grid-template-columns: 1fr 1fr;
     }
 
-    .placeholder .map-block {
+    .placeholder[data-layout="standard"] .map-block {
       grid-column: 1 / -1;
       grid-row: 1;
       max-block-size: 360px;
     }
 
-    .placeholder .status-header {
+    .placeholder[data-layout="standard"] .status-header {
       grid-column: 1;
       grid-row: 2;
     }
 
-    .placeholder .track {
+    .placeholder[data-layout="standard"] .track {
       grid-column: 1;
       grid-row: 3;
     }
 
-    .placeholder .controls-block {
+    .placeholder[data-layout="standard"] .controls-block {
       grid-column: 2;
       grid-row: 2 / span 2;
       align-self: center;
@@ -2054,8 +2149,8 @@ export const statusViewStyles = css`
     }
   }
 
-  @container (min-width: 800px) {
-    ha-card:has(.region-map) .view:has(.controls:not(:empty)) > .dock {
+  @container rc-card (min-width: 800px) {
+    ha-card:has(.region-map):has(> .view[data-layout="standard"]) .view:has(.controls:not(:empty)) > .dock {
       grid-column: 2;
       align-self: start;
     }

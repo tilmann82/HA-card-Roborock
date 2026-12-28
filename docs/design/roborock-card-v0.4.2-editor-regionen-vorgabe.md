@@ -100,7 +100,61 @@ falls vorhanden). Kontrast: Titel/Hinweis `--primary-text-color` auf getönter F
 Tokens: Abstände 12/16 px, Radius 14 px (Notice) bzw. 6/12 px (Skelett), Schrift 17/600 Titel, 15/400 Hinweis. Container ≥ 320 px:
 Text umbricht (`overflow-wrap: anywhere`), keine feste Breite.
 
+## 18e: Vorlagen Gestapelt, Karte links, Karte rechts (AC-251 bis AC-257, AC-259, AC-264, AC-274, AC-275)
+
+Quellen: ADR 0008 Z-4 (Entscheidung A, R-1 Option a), `planLayout`/`autoColumn` (`core/layout.ts`), Mock-up `v0.4.2-layout.html`.
+Nicht Teil von 18e: „Automatisch“ (18g, setzt Spaltenbreiten per Inline-Stil, die Klemmung steckt schon in `autoColumn`), Bildhöhe „folgt Breite“/feste Höhe (18f).
+
+**Aufbau (Container-Query auf die Kartenbreite, 800 px).**
+- **< 800 px, jede Vorlage:** eine Spalte `grid-template-columns: minmax(0, 1fr)`, Reihenfolge Karte, Auftrag, Bedienung, Dock (AC-251). Kein Spalten-Container.
+- **Gestapelt ab 800 px:** wie < 800 px, Bildfläche und alle Bereiche über die volle Breite (AC-253); Padding 24 px wie bisher (`.view`).
+- **Karte links/rechts ab 800 px, Karte + mindestens ein weiterer Bereich (`kind: "split"`):** zwei Spalten `.layout-column` im Raster der `.view`.
+  Karte links: Spalte 1 = Karte, Spalte 2 = Auftrag, Bedienung, Dock. Karte rechts gespiegelt. Sonst `stack` (AC-256, keine leere Spalte).
+- **Abstände:** Spalten- und Zeilenabstand = bisherige `.view`-Lücke 16 px (Bestand Z. 20; 18c nennt 12 px, hier gilt der Bestandswert); Abstand liegt außerhalb der Spalten,
+  keine Trennlinien, keine Flächen oder Rahmen an Spalten und Regionen. In Stack/Split sind Regionen Kästen (`display: grid; gap: 16px; min-inline-size: 0`),
+  „Standard“ behält `display: contents` (18c). Spalten: `display: grid; gap: 16px; align-content: start; align-self: start; min-inline-size: 0` (Höhe = eigener Inhalt, kein Strecken; 18f überschreibt).
+- **Eingrenzen (Regressionsschutz „Standard“):** `ha-card` wird benannter Container `rc-card`; der Block `@container (min-width: 800px)` wird zu `@container rc-card (min-width: 800px)`,
+  alle darin enthaltenen Platzierungsregeln (`.map` Höchsthöhe 360 px, `.job`/`.rooms`/`.controls`-Zeilen, `.placeholder`-Raster) zusätzlich auf `.view[data-layout="standard"]` bzw. `.placeholder[data-layout="standard"]`.
+  Sonst griffen sie in Spalten ≥ 800 px (z. B. 2:1 bei 1 400 px) und kappten die Karte auf 360 px (AC-259).
+
+**Spaltenanteile (AC-257, AC-264) mit Klemmung der Nachbarspalte (R-1 a).** Anteil Karte : Rest als Attribut/Variable (z. B. `data-ratio="1-1|3-2|2-1"`, Standard `1-1`).
+Spuren: Karte links `minmax(0, A fr) minmax(320px, B fr)`, Karte rechts `minmax(320px, B fr) minmax(0, A fr)`. Die Nachbarspur wird so unflexibel, wenn ihr Anteil unter 320 px fällt; die Kartenspur nimmt den Rest.
+Feste Anteile hängen nicht vom Ausschnitt oder von Karte/Zustand ab (AC-264); nur die Höhe der Bildfläche ändert sich.
+| Kartenbreite | 1:1 (Karte : Rest) | 3:2 | 2:1 |
+|---|---|---|---|
+| 800 px (Summe 736) | 368 : 368 | 416 : 320 (geklemmt) | 416 : 320 (geklemmt) |
+| 1 000 px (Summe 936) | 468 : 468 | 562 : 374 | **616 : 320** (geklemmt statt 624 : 312, AC-261) |
+Das Verhältnis gilt exakt (±2 %) erst ab 864 px (3:2) bzw. 1 024 px (2:1); darunter gewinnt die 320-px-Grenze. E2E AC-257 deshalb bei 1:1 mit 800/1 000 px, 3:2 und 2:1 bei ≥ 1 100 px,
+und AC-261/R-1 bei 1 000 px, 2:1 → 616 : 320 (±2 px). Summe aller Spuren = Kartenbreite − 2 × 24 − 16.
+
+**Kartenbild.** `.map` in Stack/Split: `max-block-size: 60svh` bei jeder Breite (kein 360-px-Deckel), Breite 100 % der Spalte, Verhältnis aus `--rc-frame-ratio`, sonst `--rc-map-ratio` (erbt von `.view`, unverändert; Prüfpunkt: wirkt 2/1 im Split-Leerzustand zu flach, nur dort `3 / 2`).
+Banner, Kopf und Spur bleiben in der Karten-Region/-Spalte (18d, `bannerPlace`); ohne Karte steht das Banner in „Bedienung“ (Rest-Spalte).
+
+**Kompaktklasse und Spalten-Container.** Im Split ist jede `.layout-column` Container (`container-type: inline-size`); unbenannte `@container`-Regeln (Dock-Raster 2 Spalten 280–479 px, Moduszeile 480–799 px, Kompakt < 320 px) richten sich damit nach der Spaltenbreite.
+Wegen der Klemmung ist keine Spalte schmaler als 320 px, die Kompaktklasse (AC-85, Räume ausgeblendet) greift im Split nie, alle Bedienelemente bleiben. Unter 800 px und in Stack gibt es keine Spalten-Container (Karte = Container wie bisher).
+Unter 800 px (Beobachter meldet verspätet): `.layout-column { display: contents }`, bei `data-side="right"` zusätzlich Kartenspalte `order: -1`, damit nie eine falsche Lage sichtbar wird.
+
+**Skelett im Split (AC-269, aus Review 18d).**
+- Im Laden-Zustand sitzt das Dock **in seiner Spalte** (Rest, letzte Position), nicht hinter dem Platzhalter: nur bei „Standard“ bleibt das Dock Geschwister hinter `.placeholder` (v0.4.1); sonst wird es in `renderLayout` mitgegeben.
+- `.placeholder[data-layout]` in Stack/Split: `display: contents` (nimmt `aria-busy`/`role="status"` mit, die Statuszeile bleibt `.visually-hidden`/absolut). Die `.layout-column` sind dann direkte Raster-Kinder der `.view` und teilen die Spurregeln oben, daher identische Spaltenbreiten wie im fertigen Zustand.
+  Die Standard-Skelettregeln (Zeilen `.placeholder .map-block/.status-header/.track/.controls-block`) bleiben auf `[data-layout="standard"]` beschränkt; in Spalten fließen die Blöcke einspaltig untereinander.
+- `.skeleton.map-block`: gleiche Variable `--rc-map-ratio`, `max-block-size: 60svh`, `inline-size: 100%` der Spalte (Bestand, keine Änderung).
+- Auftrags-Skelett: Wrapper `.job` mit Padding 16 px, Radius 14 px, Fläche `--rc-track`, Gap 12 px wie der fertige Auftrag; Inhalt Summary 20 px + 3 Zeilen à 48 px (Lücke 8 px), statisch ohne Puls. In Stack/Split kein `min-block-size: 240px`, kein `contain: size`, keine innere Bildlaufleiste (das gilt nur „Standard“), Höhe = natürlicher Inhalt.
+  Kein Höhensprung: Skelett-Höhe 16 + 20 + 8 + 3 × 48 + 2 × 8 + 16 gegen den fertigen Auftrag mit drei Räumen messen (E2E, ±1 px je Zeile); größere Abweichung nur über die Zeilenzahl im Skelett korrigieren.
+- Controls-Skelett: Höhe 120 px (56 px bei Spaltenbreite 480–799 px, über die Spalten-Query) wie der fertige Zustand in derselben Spaltenbreite.
+
+**DOM- und Fokusreihenfolge (AC-274).** DOM = sichtbare Reihenfolge = Fokus: kein `order`, kein `grid-column`/`grid-row`-Umstellen im fertigen Split. Karte links: Karte zuerst; Karte rechts: Rest-Spalte zuerst, Karte im DOM **zuletzt**
+(`planLayout.columns` = `[rest, map]`). Tab läuft Spalte für Spalte links nach rechts, innerhalb von oben nach unten; einspaltig von oben nach unten (< 800 px und Stack immer Karte zuerst). Spalten und Regionen sind keine Tab-Stopps.
+Wechsel zwischen Stack und Split verschiebt die Spalten mit `repeat(columns, key)` (gleiches `<img>`, kein Neuladen); Fokus bleibt am bedienten Element.
+
+**Touch, Kontrast, Bewegung (AC-275).** Alle Schaltflächen/Chips/Dock-Kacheln ≥ 44 px Höhe und Breite in allen Spaltenbreiten (Bestandsregeln, nichts verkleinern); Kontraste unverändert (nur HA-Variablen, keine neuen Farben, keine Hex-Werte).
+Kein `transition` auf `grid-template-columns`, Spaltenbreite, `aspect-ratio`, Höhe oder `order`; Vorlagenwechsel ohne Animation, `prefers-reduced-motion` ohnehin unberührt.
+**320 px:** < 800 px immer einspaltig `minmax(0, 1fr)` mit `min-inline-size: 0` an Regionen/Spalten, langer Text umbricht (`overflow-wrap: anywhere` bestehend), kein waagrechter Bildlauf, keine Überlappung (320/600/800/1 000 px, hell und dunkel).
+
 ## Offene Prüfpunkte (Sichtprüfung/E2E)
+18e: Geometrie-Baseline „Standard“ unverändert (320/600/1 000 px, hell/dunkel) nach dem Eingrenzen; Spaltenmaße je Anteil (Tabelle oben); Skelett → fertig ohne Höhen-/Breitensprung in Split (Dock in Rest-Spalte);
+Tab-Reihenfolge bei „Karte rechts“; sehr lange Auftragsliste (20 Räume) in der Rest-Spalte; Split-Leerzustand 2/1 zu flach?; Hell/Dunkel, 320 px ohne Bildlauf.
+
 18d: Banner genau einmal in allen drei Lagen (mit Karte, nur Bedienung, keines von beiden); Leerzustand nur Dock/nur Auftrag (de/en, 320 px,
 hell/dunkel); Skelett-Kombinationen ohne Höhensprung zum fertigen Zustand; `role="status"` wird beim Erscheinen einmal angesagt.
 

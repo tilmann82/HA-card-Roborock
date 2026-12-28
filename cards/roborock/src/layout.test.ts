@@ -48,12 +48,15 @@ describe("roborock-card layout styles", () => {
 
   it("AC-20: uses multiple columns from 800 px container width", () => {
     expect(css).toMatch(
-      /@container\s*\(min-width:\s*800px\)[\s\S]*grid-template-columns:\s*1fr 1fr/,
+      /@container\s*(?:rc-card\s*)?\(min-width:\s*800px\)[\s\S]*grid-template-columns:\s*1fr 1fr/,
     );
   });
 
   it("AC-20: stays single column below 800 px (no multi-column rule outside the 800 px query)", () => {
-    const beforeWide = css.slice(0, css.search(/@container\s*\(min-width:\s*800px\)/));
+    const beforeWide = css.slice(
+      0,
+      css.search(/@container\s*(?:rc-card\s*)?\(min-width:\s*800px\)/),
+    );
 
     expect(declarationsOf("\\.view")).not.toMatch(/grid-template-columns/);
     expect(beforeWide).not.toMatch(/\.view[^{]*\{[^}]*grid-template-columns:\s*1fr 1fr/);
@@ -83,7 +86,7 @@ interface Rule {
 
 /** Flat rules inside the 800 px container query (no nested at-rules there). */
 function wideRules(): Rule[] {
-  const start = css.search(/@container\s*\(min-width:\s*800px\)\s*\{/);
+  const start = css.search(/@container\s*(?:rc-card\s*)?\(min-width:\s*800px\)\s*\{/);
   const afterHeader = css.slice(css.indexOf("{", start) + 1);
   const end = afterHeader.search(/@media|@container/);
   const block = end === -1 ? afterHeader : afterHeader.slice(0, end);
@@ -173,7 +176,10 @@ describe("roborock-card layout styles: banner and notice next to the controls (A
 
   it("AC-20: the placeholder stays full width", () => {
     const rule = wideRules().find(
-      (r) => r.selectors.includes(".placeholder") && /grid-column:\s*1\s*\/\s*-1/.test(r.body),
+      (r) =>
+        r.selectors.some(
+          (s) => s === ".placeholder" || s === '.placeholder[data-layout="standard"]',
+        ) && /grid-column:\s*1\s*\/\s*-1/.test(r.body),
     );
 
     expect(rule).toBeDefined();
@@ -235,7 +241,11 @@ function bodyIn(scope: string, selector: string): string {
 describe("roborock-card layout styles: map in the grid (AC-26, increment 7)", () => {
   it("AC-26: from 800 px the map spans both columns in row 1", () => {
     const body = wideRules()
-      .filter((r) => r.selectors.some((s) => s === ".map" || s === ".view > .map"))
+      .filter((r) =>
+        r.selectors.some(
+          (s) => s === ".map" || s === ".view > .map" || s === '.view[data-layout="standard"] .map',
+        ),
+      )
       .map((r) => r.body)
       .join(";");
 
@@ -279,10 +289,15 @@ describe("roborock-card layout styles: map frame (AC-26, increment 7)", () => {
   });
 
   it("AC-26: the ratio is 2 / 1 from 800 px, capped at 360 px height", () => {
-    expect(blocksOf(/@container\s*\(min-width:\s*800px\)/)).toMatch(/--rc-map-ratio:\s*2\s*\/\s*1/);
-    expect(bodyIn(blocksOf(/@container\s*\(min-width:\s*800px\)/), ".map")).toMatch(
-      /max-block-size:\s*360px/,
+    expect(blocksOf(/@container\s*(?:rc-card\s*)?\(min-width:\s*800px\)/)).toMatch(
+      /--rc-map-ratio:\s*2\s*\/\s*1/,
     );
+    expect(
+      bodyIn(
+        blocksOf(/@container\s*(?:rc-card\s*)?\(min-width:\s*800px\)/),
+        '.view[data-layout="standard"] .map',
+      ),
+    ).toMatch(/max-block-size:\s*360px/);
   });
 
   it("AC-26: the image is absolutely positioned, fills the frame and is never cropped", () => {
@@ -402,9 +417,12 @@ describe("roborock-card layout styles: map crop (ADR 0007, increment 8c)", () =>
   });
 
   it("AC-95: from 800 px the frame height stays limited to 360px", () => {
-    expect(bodyIn(blocksOf(/@container\s*\(min-width:\s*800px\)/), ".map")).toMatch(
-      /max-block-size:\s*360px/,
-    );
+    expect(
+      bodyIn(
+        blocksOf(/@container\s*(?:rc-card\s*)?\(min-width:\s*800px\)/),
+        '.view[data-layout="standard"] .map',
+      ),
+    ).toMatch(/max-block-size:\s*360px/);
   });
 
   it("AC-94: a plain .map is no size container (states without an image keep their container)", () => {
