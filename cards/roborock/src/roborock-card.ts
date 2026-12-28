@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyValues } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
 import { ActionRunner, START_TIMEOUT_MS } from "./action-runner";
 import { validateConfig } from "./config";
 import { type ActionId, buildControls, type ControlsModel } from "./core/actions";
@@ -12,7 +13,7 @@ import { buildDock, DOCK_ROLES, type DockModel, type DockRole, dockTiles } from 
 import { endTimeOf, formatEndTime } from "./core/end-time";
 import { parseFeatures } from "./core/features";
 import { checkJobLength, encodeJob, type Job } from "./core/job-codec";
-import { minColumns, planLayout } from "./core/layout";
+import { AREAS, frameMode, minColumns, planLayout } from "./core/layout";
 import {
   type Crop,
   coreBounds,
@@ -117,15 +118,29 @@ function canBecomeBattery(entityId: string, state: Hass["states"][string] | unde
 
 let cardCount = 0;
 
+/** `grid_options.rows` of a raw card configuration (HA frame option, not part of the normalized config). */
+function gridRows(config: unknown): unknown {
+  if (typeof config !== "object" || config === null) return undefined;
+  const options: unknown = (config as { grid_options?: unknown }).grid_options;
+  return typeof options === "object" && options !== null
+    ? (options as { rows?: unknown }).rows
+    : undefined;
+}
+
 export class RoborockCard extends LitElement {
   static override properties = {
     hass: { attribute: false },
+    layout: { attribute: false },
     _config: { state: true },
   };
 
   // `declare` verhindert, dass Klassenfelder die reaktiven Lit-Accessoren überschatten.
   declare hass?: Hass;
+  /** Layout of the surrounding view, set by HA ("grid" in a section view; ADR 0008 Z-6). */
+  declare layout?: string;
   declare _config?: RoborockCardConfig;
+  /** `grid_options.rows` of the raw configuration is a number (fixed row count in a section view). */
+  private gridRowsNumeric = false;
 
   setConfig(config: unknown): void {
     let next: RoborockCardConfig;
@@ -159,6 +174,7 @@ export class RoborockCard extends LitElement {
       this.mapLoad = "pending";
       this.mapSrc = null;
     }
+    this.gridRowsNumeric = typeof gridRows(config) === "number";
     this._config = next;
     this.dockSwitcher.reset();
   }
@@ -1547,13 +1563,29 @@ export class RoborockCard extends LitElement {
       this._config.name ??
       this.hass?.states[this._config.entity]?.attributes.friendly_name ??
       this._config.entity;
+    const { areas, layout, column_ratio: ratio } = this._config;
+    const plan = planLayout({ layout, areas, wide: this.wide });
+    // Fixed grid height: section view ("grid") and a numeric row count (ADR 0008 Z-6, AC-286, AC-287).
+    const fixed = this.layout === "grid" && this.gridRowsNumeric;
+    const frame = frameMode({
+      fixed,
+      follow: this._config.map_height_follows_width,
+      split: plan.kind === "split",
+      ratio_auto: ratio === "auto",
+    });
     const map = this.mapModel
       ? renderMap(
           this.mapModel,
           device,
           t,
           { onLoad: this.onMapLoad, onError: this.onMapError },
-          { ratio: this.frame.ratio, crop: this.crop },
+          {
+            mode: frame,
+            ratio: this.frame.ratio,
+            raw: this.frame.raw,
+            maxHeight: this._config.map_max_height,
+            crop: this.crop,
+          },
         )
       : undefined;
     const mapBar = renderMapBar(
@@ -1586,7 +1618,6 @@ export class RoborockCard extends LitElement {
     const job = renderRunList(runList, t, true);
     const jobAria = { label: runListName(runList, t), busy: runListLoading(runList) };
     const banner = this.interruptionBanner(t);
-    const { areas, layout } = this._config;
     const dialog =
       this.stopDialogOpen && areas.controls
         ? renderStopDialog(t, {
@@ -1595,9 +1626,15 @@ export class RoborockCard extends LitElement {
             onDock: this.onStopDialogDock,
           })
         : nothing;
-    const plan = planLayout({ layout, areas, wide: this.wide });
-    const ratio = this._config.column_ratio;
-    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, settings, dock, job, jobAria, banner, plan, layout, ratio, areas, idBase: this.idBase })}</ha-card>${dialog}`;
+    // Only "Karte" in a fixed height: nothing focusable scrolls the card, so ha-card takes the focus (WCAG 2.1.1).
+    const scrollRegion =
+      frame === "fill" && AREAS.every((area) => areas[area] === (area === "map"));
+    const height = fixed ? "fixed" : "auto";
+    return html`<ha-card
+      tabindex=${ifDefined(scrollRegion ? "0" : undefined)}
+      role=${ifDefined(scrollRegion ? "region" : undefined)}
+      aria-labelledby=${ifDefined(scrollRegion ? `${this.idBase}-region-map` : undefined)}
+    >${renderStatusView(this.viewModel, t, { mapAria: scrollRegion ? { plain: true } : undefined, controls, map, mapBar, rooms, settings, dock, job, jobAria, banner, plan, layout, ratio, areas, idBase: this.idBase, frame, height })}</ha-card>${dialog}`;
   }
 
   /** Card width from which the two-column templates apply (ADR 0008, Z-4). */

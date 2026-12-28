@@ -39,14 +39,17 @@ export interface Crop {
 }
 
 export interface FrameState {
+  /** Clamped ratio of the shown crop (0.5..2), used by the clamped, reference and fill modes. */
   ratio: number | null;
+  /** Unclamped ratio of the shown crop, used by the follow mode (ADR 0008 Z-5). */
+  raw: number | null;
   imageKey: string | null;
 }
 
 export type FrameEvent =
   { type: "measured"; imageKey: string; crop: Crop | null } | { type: "reset" };
 
-export const INITIAL_FRAME: FrameState = { ratio: null, imageKey: null };
+export const INITIAL_FRAME: FrameState = { ratio: null, raw: null, imageKey: null };
 
 /** Integer downscale factor that keeps the sample within MAX_SAMPLE_PIXELS (min 1). */
 export function sampleFactor(width: number, height: number): number {
@@ -191,16 +194,24 @@ export function nextFrame(state: FrameState, event: FrameEvent): FrameState {
   if (event.type === "reset") return INITIAL_FRAME;
 
   const { imageKey, crop } = event;
-  const current = state.imageKey === imageKey ? state.ratio : null;
+  const sameImage = state.imageKey === imageKey;
+  const ratio = sameImage ? state.ratio : null;
+  const raw = sameImage ? state.raw : null;
 
-  if (!crop) return { ratio: current, imageKey };
+  if (!crop) return { ratio, raw, imageKey };
 
-  const r = clampRatio(crop.r);
-  const withinThreshold =
-    current !== null &&
-    r >= current * (1 - RATIO_THRESHOLD) &&
-    r <= current * (1 + RATIO_THRESHOLD);
-  return { ratio: withinThreshold ? current : r, imageKey };
+  return {
+    ratio: keepWithinThreshold(ratio, clampRatio(crop.r)),
+    raw: keepWithinThreshold(raw, crop.r),
+    imageKey,
+  };
+}
+
+/** Keeps `current` while `next` stays within 10 % of it (relative to the kept value), else `next`. */
+function keepWithinThreshold(current: number | null, next: number): number {
+  if (current === null) return next;
+  const within = next >= current * (1 - RATIO_THRESHOLD) && next <= current * (1 + RATIO_THRESHOLD);
+  return within ? current : next;
 }
 
 export function cropStyle(crop: Crop): Record<string, string> {

@@ -1,6 +1,12 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
-import { AREAS, areaHasContent, bannerPlace, type LayoutPlan } from "../core/layout";
+import {
+  AREAS,
+  areaHasContent,
+  bannerPlace,
+  type FrameModeName,
+  type LayoutPlan,
+} from "../core/layout";
 import type { PercentValue, StatusViewModel } from "../core/view-model";
 import { fill, type TextKey, type Translate } from "../i18n";
 import type { Area, AreaVisibility, ColumnRatio, LayoutName } from "../types";
@@ -69,6 +75,8 @@ export interface StatusSlots {
   job?: TemplateResult | typeof nothing;
   /** `aria-label` ("Reinigungsauftrag, Ganzes Haus") and `aria-busy` of the region "Auftrag". */
   jobAria?: RegionAria;
+  /** Set when `ha-card` is the scroll region and carries the name of the region "Karte". */
+  mapAria?: RegionAria;
   /** Replaces the plain error text of the view model (interrupted run, AC-120). */
   banner?: BannerContent | null;
   /** Visible areas and their order; default: all four areas in the "Standard" layout. */
@@ -81,6 +89,10 @@ export interface StatusSlots {
   areas?: AreaVisibility;
   /** Unique per card instance; the ids of the region headings derive from it. */
   idBase?: string;
+  /** Frame mode of the map; the skeleton takes it as well (ADR 0008 Z-5). Default "clamped". */
+  frame?: FrameModeName;
+  /** Fixed grid height of the section view (ADR 0008 Z-6). Default "auto". */
+  height?: "fixed" | "auto";
 }
 
 const ALL_AREAS_PLAN: LayoutPlan = {
@@ -99,7 +111,7 @@ const isTwoColumn = (layout: LayoutName | undefined): boolean =>
 
 /** Puts the parts into the regions of the plan: Karte, Auftrag, Bedienung, Dock. */
 function arrange(
-  { controls, rooms, settings, dock, job, jobAria, plan, layout, idBase }: StatusSlots,
+  { controls, rooms, settings, dock, job, jobAria, mapAria, plan, layout, idBase }: StatusSlots,
   t: Translate,
   mapRegion: TemplateResult,
   controlsLead: TemplateResult | typeof nothing = nothing,
@@ -115,7 +127,7 @@ function arrange(
     regions,
     t,
     idBase ?? "rc",
-    { job: jobAria },
+    { job: jobAria, map: mapAria },
     isTwoColumn(layout),
   );
 }
@@ -177,12 +189,15 @@ const skeletonMetric = () =>
   </div>`;
 
 /** Skeleton per visible area in the regions of the ready state (no layout jump, AC-269). */
-function loading(t: Translate, { plan = ALL_AREAS_PLAN, layout, dock, idBase }: StatusSlots) {
+function loading(
+  t: Translate,
+  { plan = ALL_AREAS_PLAN, layout, dock, idBase, frame = "clamped" }: StatusSlots,
+) {
   const shown = visibleAreas(plan);
   // "Standard" is the v0.4.1 skeleton with the dock behind it; in the templates the dock sits in its column.
   const standard = plan.kind === "standard";
   const skeleton: RegionSlots = {
-    map: html`<div class="skeleton map-block"></div>
+    map: html`<div class="skeleton map-block" data-frame=${frame}></div>
       <div class="status-header">
         <div class="skeleton-title"><div class="skeleton bar-title"></div></div>
         <div class="skeleton-metrics">${skeletonMetric()} ${skeletonMetric()}</div>
@@ -275,5 +290,5 @@ function body(vm: StatusViewModel, t: Translate, slots: StatusSlots): TemplateRe
 /** The slots are shown in the ready and unavailable views (the map first). */
 export const renderStatusView = (vm: StatusViewModel, t: Translate, slots: StatusSlots = {}) => {
   const plan = slots.plan ?? ALL_AREAS_PLAN;
-  return html`<section class="view" data-kind=${vm.kind} data-layout=${plan.kind} data-side=${ifDefined(plan.side ?? undefined)} data-ratio=${slots.ratio ?? "1-1"} ?data-stale=${vm.stale}>${body(vm, t, slots)}</section>`;
+  return html`<section class="view" data-kind=${vm.kind} data-layout=${plan.kind} data-side=${ifDefined(plan.side ?? undefined)} data-ratio=${slots.ratio ?? "1-1"} data-height=${slots.height ?? "auto"} ?data-stale=${vm.stale}>${body(vm, t, slots)}</section>`;
 };

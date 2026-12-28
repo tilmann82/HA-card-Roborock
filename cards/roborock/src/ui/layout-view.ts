@@ -12,6 +12,8 @@ export type RegionSlots = Partial<Record<Area, TemplateResult | typeof nothing>>
 export interface RegionAria {
   label?: string;
   busy?: boolean;
+  /** `ha-card` is the region (named by this heading): the section carries neither role nor `aria-labelledby`. */
+  plain?: boolean;
 }
 type Labels = Partial<Record<Area, RegionAria>>;
 
@@ -35,7 +37,8 @@ function region(
   aria: RegionAria | undefined,
 ) {
   const headingId = `${idBase}-region-${area}`;
-  return html`<section class="region region-${area}" role="region" aria-labelledby=${headingId} aria-label=${ifDefined(aria?.label)} aria-busy=${ifDefined(aria?.busy ? "true" : undefined)}>
+  const plain = aria?.plain === true;
+  return html`<section class="region region-${area}" role=${ifDefined(plain ? undefined : "region")} aria-labelledby=${ifDefined(plain ? undefined : headingId)} aria-label=${ifDefined(aria?.label)} aria-busy=${ifDefined(aria?.busy ? "true" : undefined)}>
     <h2 class="visually-hidden" id=${headingId}>${t(NAME_KEYS[area])}</h2>
     ${content}
   </section>`;

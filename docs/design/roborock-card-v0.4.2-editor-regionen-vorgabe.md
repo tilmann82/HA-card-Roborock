@@ -151,7 +151,67 @@ Wechsel zwischen Stack und Split verschiebt die Spalten mit `repeat(columns, key
 Kein `transition` auf `grid-template-columns`, Spaltenbreite, `aspect-ratio`, Höhe oder `order`; Vorlagenwechsel ohne Animation, `prefers-reduced-motion` ohnehin unberührt.
 **320 px:** < 800 px immer einspaltig `minmax(0, 1fr)` mit `min-inline-size: 0` an Regionen/Spalten, langer Text umbricht (`overflow-wrap: anywhere` bestehend), kein waagrechter Bildlauf, keine Überlappung (320/600/800/1 000 px, hell und dunkel).
 
+## 18f: Kartenbild-Höhe (AC-258, 260, 263, 278, 279, 281, 285, 286, 287)
+
+Quellen: ADR 0008 Z-5, Z-6; `frameMode` (`core/layout.ts`); ADR 0007 (`--rc-crop-*`, `contain`); Mock-up (`.fixed`). Nur Höhe der Bildfläche, nie Spaltenbreite (AC-264).
+
+**Gemeinsam (alle Modi).** Das Bild wird immer gleich eingepasst (AC-258: `object-fit`/`--rc-crop-*` wie ADR 0007, kein Beschnitt, zentriert);
+der Modus ändert nur das Rahmenmaß von `.map`. Moduswahl per `data-frame="reference|fill|follow|clamped"` an `.map`; `--rc-frame-ratio` = `ratio`
+(`clamped`, Bestand) bzw. `raw` (`follow`); `--rc-map-max` (Höchsthöhe) nur in `follow`. Rahmen: Radius 12 px, Fläche `--rc-track`, keine Animation,
+kein `transition` auf Höhe, `aspect-ratio`, `flex-basis` (AC-275, AC-285). Hell/Dunkel: keine neuen Farben, nur bestehende Tokens.
+
+| Modus | Rahmenmaß `.map` | Höchsthöhe | Verhältnis |
+|---|---|---|---|
+| `clamped` (Vorrang 4) | v0.4.1 pixelgleich: `aspect-ratio: var(--rc-frame-ratio, var(--rc-map-ratio))`, Standard 360 px ab 800 px / 60svh; Stack/Split 60svh | wie Bestand | begrenzt 1/2 bis 2/1 (`ratio`) |
+| `follow` (3) | `aspect-ratio: var(--rc-frame-ratio)` mit `raw`, `inline-size: 100%`, `max-block-size: var(--rc-map-max, none)` | nur `map_max_height` (kein 360 px, kein 60svh) | unbegrenzt (`raw`) |
+| `fill` (2) | Höhe aus der Spalte: `flex: 1 1 0; min-block-size: 120px; aspect-ratio: auto; max-block-size: none` | keine | keine |
+| `reference` (1) | Höhe = Referenzhöhe aus 18g (`block-size: var(--rc-ref-h)`, `aspect-ratio: auto`), ignoriert „Höhe folgt Breite“ | keine | indirekt über Spaltenbreite |
+
+- **Referenz = v0.4.1-Verhalten ohne Zutun:** Ohne gesetzte Optionen (`clamped`, Standard) bleibt `.map` Byte für Byte beim Bestand; die neuen Regeln hängen nur an `data-frame="follow|fill|reference"`.
+- **Follow:** Höhe = Spaltenbreite / r; trifft `map_max_height` zu, bleibt die Breite voll, das Bild sitzt zentriert (`contain`, links/rechts oder oben/unten leere Fläche in `--rc-track`, kein Fokus oder Hover darauf). Hochkante Grundrisse dürfen höher als 60svh werden (AC-281); die Seite scrollt normal, kein innerer Bildlauf.
+- **Reference ohne Messwert** (vor der ersten Messung): vorübergehend das `clamped`-Maß, damit nie ein leerer Rahmen steht.
+- **Ohne Ausschnitt (AC-285)** (Laden, kein Bild, Fehler, nicht verfügbar): `follow` nutzt das Standardverhältnis `--rc-map-ratio` samt Höchsthöhe des Modus `clamped`; `--rc-frame-ratio` bleibt ungesetzt. Beim ersten Ausschnitt springt der Rahmen ohne Übergang auf `raw`/`--rc-map-max` (einmaliger Sprung, wie `fade-in` des Bilds 150 ms; das Bild selbst darf weiter einblenden, der Rahmen nie). `fill` und `reference` ändern sich nie mit dem Ausschnitt. Skelett übernimmt dasselbe Maß (gleiche Variablen am `.skeleton.map-block`), damit kein Sprung Skelett → fertig.
+
+**Feste Rasterhöhe erkennen (Z-6).** Die Karte setzt `data-height="fixed"` an `.view` nur, wenn `layout === "grid"` (reaktive Eigenschaft `layout`, von `hui-grid-section` gesetzt) **und** `typeof config.grid_options?.rows === "number"`.
+`"auto"`, fehlend, Masonry, Panel, Editor-Vorschau ohne `layout`: `auto` (AC-286). Kein Messen, kein Fehlerhinweis; nicht fest = Bild folgt `follow`/`clamped`.
+
+**Füllen bei fester Höhe (`fill`, nur wenn „Karte“ sichtbar).**
+- Kette: `:host` und `ha-card` `block-size: 100%`; `ha-card` ist der **einzige** Bildlaufbereich: `display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain`. `.view` `min-block-size: 100%; flex: 1 0 auto`.
+- Zeile der Karte: Standard `grid-template-rows: minmax(120px, 1fr) …`, Stack Region „Karte“ `flex/grid 1fr`, Split `.layout-column` der Karte `align-self: stretch` mit `.map` `flex: 1 1 0`. Kopf und Spur der Karte behalten natürliche Höhe, `.map` nimmt den Rest (Kopf + Spur + 16-px-Lücken werden abgezogen).
+- **Zu wenig Höhe:** `.map` schrumpft bis `min-block-size: 120px`; alle weiteren Bereiche behalten natürliche Höhe (keine Kürzung, keine versteckten Tasten); `ha-card` scrollt. Bildlauf also **nur innerhalb der Karte**, nie in `.view` oder `section` (genau ein Bildlauf-Vorfahre).
+- **Kein Doppel-Scroll mit HA:** `overscroll-behavior: contain` am `ha-card`, sodass am Ende der Karte nicht die Seite weiterscrollt (Rand-Scroll-Verkettung unterbunden); hat die Karte keinen Überlauf, ist `ha-card` nicht scrollbar, die Seite scrollt wie gewohnt. Kein `touch-action`-Eingriff (vertikales Wischen = nativer Bildlauf; horizontales Wischen des Dock/Moduszeile bleibt in deren Containern).
+- **Fokus/Tastatur:** Bildlaufbereich bekommt **kein** `tabindex`, sofern er fokussierbare Kinder enthält (immer: Bedienung); Tab scrollt das fokussierte Element selbst in Sicht (`scroll-padding-block: 16px`, `:focus-visible` Ring 3 px sichtbar, nicht abgeschnitten, `outline-offset` ≤ Innenabstand). Ist nur „Karte“ sichtbar (nichts Fokussierbares außer Bildbetrachtung), erhält `ha-card` `tabindex="0"` mit `role="region"` und Namen „Karte“ (WCAG 2.1.1: Bildlauf per Tastatur) nur bei tatsächlichem Überlauf (Beobachtung auf `scrollHeight > clientHeight` ist verboten, da Rückkopplung: stattdessen immer bei `fill` + nur „Karte“; Fokusring 3 px `--primary-color`/`--rc-accent`).
+- **Scrollbar:** nativ, `scrollbar-width: thin; scrollbar-gutter: auto` (kein reservierter Platz im Normalfall, keine Breitenverschiebung des Inhalts; Gutter erst, wenn die Leiste erscheint, ist in Overlay-Systemen kostenlos), `scrollbar-color` auf `color-mix(in srgb, var(--primary-text-color) 35%, transparent) transparent` (Hell/Dunkel). Kein eigenes Scroll-Widget.
+- **Touch/Maus/Rad:** nativer Impulsbildlauf (`-webkit-overflow-scrolling: touch`, nur falls nötig), kein Schnappen. Karte (Bild) ist kein eigener Zoom-/Panbereich; keine Gesten auf `.map`, die den Bildlauf blockieren.
+- **Mindesthöhe 120 px:** gilt auch im Skelett und im Leerzustand (Bildfläche, nicht nur Bild). `fill` greift in jeder Vorlage mit dem Maß „Rest der Spalte“; ohne Karte: Modus entfällt (kein `fill`, kein erzwungener Bildlauf).
+- **AC-263:** hochkantes `r = 1/2` bzw. `1/3` bei fester Höhe: keine Verhältnisgrenze, Bild `contain` in der Restfläche, leere Fläche seitlich in `--rc-track`.
+
+**Abstände/Tokens.** Lücken 16 px (Spalten/Zeilen), 12 px in Regionen, Padding `.view` 24 px bzw. 12 px < 320 px wie Bestand; keine neuen Tokens. **Fehlender/ungültiger Ausschnitt** in `fill`: Rahmen füllt dennoch Restfläche, Hinweis (`.map-hint`) zentriert, ≥ 44 px Zeilen, kein leeres Rechteck.
+**Sichtprüfung-Hilfen:** `follow` ohne Höchsthöhe bei r = 1/2 bei 1000 px: Rahmen = 2 × Breite; `follow` mit 400 px: Höhe 400 px; `fill` bei `rows: 8` (504 px) mit Karte + Auftrag + Bedienung: `ha-card` scrollt, `.map` 120 px.
+
+## 18g: Spaltenanteil „Automatisch“ (AC-282, AC-283)
+
+Quellen: ADR 0008 Z-7; `autoColumn({ raw, refHeight, total })` (Klemmung 1/3 bis 2/3, Nachbar ≥ 320 px, `raw ?? 1`).
+
+**Ergebnis.** Kartenspalte `= clamp(r × H_ref, total/3, 2·total/3)`, `total` = Breite beider Spalten ohne Lücke; Referenzhöhe `H_ref` (≥ 120 px) wird als `--rc-ref-h` am `.view` gesetzt und gibt `.map` (Modus `reference`) die Höhe, `--rc-map-col` ist die Kartenspalte in px. Gesetzt per `styleMap` an `.view`;
+Spuren: Karte links `var(--rc-map-col) minmax(320px, 1fr)` bzw. rechts gespiegelt; kein `fr` im Auto-Modus, damit die Breite nie vom Inhalt abhängt. Nachbarspur ≥ 320 px (R-1) gewinnt gegen 2/3, außer Gesamtbreite < 480 px (Untergrenze 1/3 gewinnt).
+
+**Messung ohne Rückkopplung.**
+- Ein `ResizeObserver` **nur auf `ha-card`** (Breite, nicht Höhe); gebündelt per `requestAnimationFrame`. Beobachtet wird weder `.col-*` noch `.map` noch `.view`.
+- Referenzhöhe: Automatische Höhe = Höhe von `.col-rest` minus (Kopf + Spur + Lücken) der Kartenspalte; feste Höhe = Innenhöhe der Kartenspalte minus Kopf, Spur, Lücken (= Füllhöhe 18f). Gemessen wird mit **Schlüssel `{ frameKey (Bild-Entität + raw), cardWidth, fixedHeight }`**, bei Änderung höchstens zwei Durchläufe (zweiter korrigiert die durch die neue Breite geänderte Nachbarhöhe einmal, danach Ruhe; Höhenänderungen bei automatischer Höhe werden verworfen).
+- **Anlässe (AC-283, abschließend):** erste Darstellung eines Ausschnitts; Kartenwechsel; Änderung des Ausschnitts über der 10-%-Schwelle (`raw` aus `nextFrame`, gleiche Schwelle wie AC-98); Änderung der Containerbreite (`cardWidth`); Änderung der festen Rasterhöhe. **Keine Anlässe:** Einstellungen auf-/zuklappen, Räume laden, Meldungen/Banner, Laufzustand, Auftragsliste, Dock, Statustext. Diese ändern nur Inhaltshöhen; die Spaltenbreite (`--rc-map-col`) und `--rc-ref-h` bleiben **stehen**, auch wenn Leerfläche unter einer Spalte entsteht (angenommen von der Spec).
+- Messfeld ist reiner Lesevorgang vor dem Setzen; kein Schreiben und Lesen im selben Frame (Layout-Thrashing), keine Schleife (Spaltenbreite ändert `cardWidth` nicht).
+
+**Sichtverhalten.**
+- **Keine sichtbaren Sprünge beim Bedienen:** Einstellungen auf-/zuklappen verschiebt Spalten nicht horizontal (Test: Spaltenbreite ±0 px, `.map`-Höhe ±0 px). Nur in der Rest-Spalte darf der Inhalt wachsen/schrumpfen (wie in v0.4.1).
+- **Übergang:** **keine** Animation auf Spaltenbreite oder Bildhöhe (AC-275, kein `transition` auf `grid-template-columns`, `inline-size`, `block-size`); die einmalige Anpassung nach Anlass erfolgt hart, im selben Frame wie die Messung (`rAF`), nicht gleitend. `prefers-reduced-motion` ändert daher nichts. Nur das Bild blendet wie bisher mit `fade-in` 150 ms ein (bereits reduziert unter `prefers-reduced-motion`).
+- **Anzeige beim Laden (Skelett, Leerzustand, Fehler, nicht verfügbar):** ohne Ausschnitt gilt 1:1 (`raw` = `null`), Spaltenbreite = `total/2` (innerhalb 1/3 bis 2/3, Nachbar ≥ 320 px), `H_ref` aus der Messung des Platzhalters; Skelett und fertige Karte teilen dieselben Spaltenvariablen. Beim ersten Ausschnitt **einmaliger harter Wechsel** auf `r × H_ref` (gleicher Frame, kein Gleiten), dabei Fokus unverändert. Vor der ersten Messung (SSR/erster Frame): Spuren `1fr 1fr`, ohne Sprung bis zur Messung (Messung im ersten `rAF`, vor dem ersten Malen des Ausschnitts; Skelett sichtbar, `aria-busy`).
+- **Grenzen:** Gesamtbreite < 480 px: 1/3 gewinnt; 800 px bis ~1100 px: Nachbarklemme 320 px aktiv, Kartenspalte `total − 320`. „Höhe folgt Breite“ ist im Auto-Modus ohne Wirkung (AC-282); das Feld im Editor bleibt unverändert bedienbar, kein Zusatzhinweis.
+- **Barrierefreiheit:** DOM-Reihenfolge unverändert (18e); keine Live-Ansage bei Neumessung; Spalten keine Tab-Stopps; Touch-Ziele und Kontraste unverändert.
+
 ## Offene Prüfpunkte (Sichtprüfung/E2E)
+18f/18g: `clamped` pixelgleich zu v0.4.1 (Standard 320/600/1000 px); `follow` r = 1/2 bei 1000 px (Rahmen 2 × Breite, Seite scrollt), mit Höchsthöhe 400 px; `fill` bei `rows: 8` (504 px): nur `ha-card` scrollt, kein Doppel-Scroll mit der Seite, Tab zu verdeckter Taste scrollt sie in Sicht, `.map` ≥ 120 px; Masonry/Panel mit mitkopiertem `rows` bleibt `auto`; Skelett → Ausschnitt ohne Sprung außer dem einen harten Wechsel; „Automatisch“: Einstellungen auf-/zuklappen ändert Spaltenbreite und Bildhöhe um 0 px, Containerbreite/Kartenwechsel/Ausschnitt > 10 % messen neu, höchstens 2 Messdurchläufe je Anlass; 320–479 px Gesamtbreite 1/3; Hell/Dunkel, Scrollbar sichtbar in beiden.
+
 18e: Geometrie-Baseline „Standard“ unverändert (320/600/1 000 px, hell/dunkel) nach dem Eingrenzen; Spaltenmaße je Anteil (Tabelle oben); Skelett → fertig ohne Höhen-/Breitensprung in Split (Dock in Rest-Spalte);
 Tab-Reihenfolge bei „Karte rechts“; sehr lange Auftragsliste (20 Räume) in der Rest-Spalte; Split-Leerzustand 2/1 zu flach?; Hell/Dunkel, 320 px ohne Bildlauf.
 

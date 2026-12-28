@@ -4,6 +4,8 @@ import { css } from "lit";
 export const statusViewStyles = css`
   :host {
     display: block;
+    /* Passes a fixed grid height on to ha-card; with an automatic height this resolves to auto. */
+    block-size: 100%;
   }
 
   ha-card {
@@ -28,11 +30,12 @@ export const statusViewStyles = css`
     --rc-map-ratio: 4 / 3;
   }
 
-  /*
-   * Map frame: the ratio sits on the frame, never on the image, so no state changes its size.
-   * From 800 px it is the hero above both columns (see the wide container query).
-   */
   .map {
+    /*
+     * Map frame: the ratio sits on the frame, never on the image, so no state changes its size.
+     * From 800 px it is the hero above both columns (see the wide container query).
+     * Comments of frame rules sit inside the block: the CSS contract tests read the text before a block as its selector.
+     */
     position: relative;
     overflow: hidden;
     box-sizing: border-box;
@@ -156,6 +159,75 @@ export const statusViewStyles = css`
     inline-size: 100%;
     max-block-size: 60vh;
     max-block-size: 60svh;
+  }
+
+  .view[data-layout="standard"] .map[data-frame="follow"][data-crop],
+  .view[data-layout="stack"] .map[data-frame="follow"][data-crop],
+  .view[data-layout="split"] .map[data-frame="follow"][data-crop] {
+    /*
+     * Image height (increment 18f, ADR 0008 Z-5); "clamped" keeps the rules above unchanged (v0.4.1).
+     * Follow: unclamped ratio of the crop, capped by map_max_height only; without a crop the clamped rules stay.
+     * The layout is repeated so the rule beats the height caps of the templates.
+     */
+    inline-size: 100%;
+    aspect-ratio: var(--rc-frame-ratio);
+    max-block-size: var(--rc-map-max, none);
+  }
+
+  .view[data-layout] .map[data-frame="fill"],
+  .placeholder .skeleton.map-block[data-frame="fill"] {
+    /* Fill (fixed grid height): the frame takes the rest of its column, at least 120 px; no ratio, no cap. */
+    flex: 1 1 0;
+    min-block-size: 120px;
+    aspect-ratio: auto;
+    max-block-size: none;
+  }
+
+  ha-card:has(> .view[data-height="fixed"]) {
+    /* Fixed grid height (Z-6): ha-card is the only scroll area; .view and section never scroll. */
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    block-size: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scroll-padding-block: 16px;
+    scrollbar-width: thin;
+    scrollbar-gutter: auto;
+    scrollbar-color: color-mix(in srgb, var(--primary-text-color) 35%, transparent) transparent;
+  }
+
+  .view[data-height="fixed"] {
+    box-sizing: border-box;
+    min-block-size: 100%;
+    flex: 1 0 auto;
+  }
+
+  .view[data-height="fixed"][data-layout="standard"]:has(> .region-map [data-frame="fill"]),
+  .view[data-height="fixed"] .placeholder[data-layout="standard"]:has([data-frame="fill"]) {
+    /* The row of the map takes the rest of the height; all other rows keep their natural height. */
+    grid-template-rows: minmax(120px, 1fr);
+  }
+
+  .view[data-height="fixed"][data-layout="standard"]:has(> .placeholder [data-frame="fill"]),
+  .view[data-height="fixed"][data-layout="stack"]:has([data-frame="fill"]) {
+    grid-template-rows: 1fr;
+  }
+
+  .view[data-height="fixed"][data-layout="stack"] .region-map:has(> [data-frame="fill"]),
+  .view[data-height="fixed"][data-layout="split"] .region-map:has(> [data-frame="fill"]) {
+    grid-template-rows: minmax(120px, 1fr);
+  }
+
+  .view[data-height="fixed"][data-layout="split"] .layout-column:has([data-frame="fill"]) {
+    align-self: stretch;
+    grid-template-rows: 1fr;
+  }
+
+  ha-card[tabindex]:focus-visible {
+    outline: 3px solid var(--primary-color, #0a64c8);
+    outline-offset: -3px;
   }
 
   /* The empty state and config errors span all tracks of the split. */
@@ -1803,6 +1875,11 @@ export const statusViewStyles = css`
       max-block-size: 360px;
     }
 
+    .view[data-layout="standard"] .map[data-frame="follow"][data-crop] {
+      /* Follow (18f): no 360 px cap, only map_max_height. */
+      max-block-size: var(--rc-map-max, none);
+    }
+
     .view[data-layout="split"][data-side="left"][data-ratio="1-1"],
     .view[data-layout="split"][data-side="left"][data-ratio="auto"] {
       /* Map : rest with 320 px kept for the neighbour (ADR 0008 R-1 a); "auto" renders as 1 : 1 until increment 18g. */
@@ -1905,6 +1982,11 @@ export const statusViewStyles = css`
       min-block-size: 0;
       overflow-y: auto;
       overscroll-behavior: contain;
+    }
+
+    .view[data-height="fixed"][data-layout="standard"]:has(.region-map):has(> .region-map [data-frame="fill"]):has(.controls:not(:empty)):has(.job) {
+      /* The job area beside the map needs 240 px (contain: size); a smaller map row would let it spill into row 2. */
+      grid-template-rows: minmax(240px, 1fr);
     }
 
     .placeholder[data-layout="standard"] {

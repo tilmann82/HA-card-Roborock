@@ -1,6 +1,7 @@
 import { html, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { styleMap } from "lit/directives/style-map.js";
+import type { FrameModeName } from "../core/layout";
 import { type Crop, cropStyle } from "../core/map-crop";
 import type { MapViewModel } from "../core/map-view-model";
 import type { Translate } from "../i18n";
@@ -11,9 +12,16 @@ export interface MapHandlers {
   onError: () => void;
 }
 
-/** Display frame of the map: the clamped ratio and the crop, both only while they apply. */
+/** Display frame of the map: mode, ratios and crop, the ratios and the crop only while they apply. */
 export interface MapFrame {
+  /** Frame mode (ADR 0008 Z-5); default "clamped" (v0.4.1). */
+  mode?: FrameModeName;
+  /** Clamped ratio (clamped, reference, fill). */
   ratio: number | null;
+  /** Unclamped ratio (follow). */
+  raw?: number | null;
+  /** map_max_height in px; only used in follow. */
+  maxHeight?: number;
   crop: Crop | null;
 }
 
@@ -46,9 +54,19 @@ function content(
   }
 }
 
+/** Frame variables: follow uses `raw` and the maximum height only while a crop is shown (AC-285). */
+function ratioStyle({ mode, ratio, raw, maxHeight, crop }: MapFrame): Record<string, string> {
+  if (mode !== "follow") return ratio === null ? {} : { "--rc-frame-ratio": String(ratio) };
+  if (!crop || raw === null || raw === undefined) return {};
+  return {
+    "--rc-frame-ratio": String(raw),
+    ...(maxHeight === undefined ? {} : { "--rc-map-max": `${maxHeight}px` }),
+  };
+}
+
 function frameStyle(frame: MapFrame): Record<string, string> {
   return {
-    ...(frame.ratio === null ? {} : { "--rc-frame-ratio": String(frame.ratio) }),
+    ...ratioStyle(frame),
     ...(frame.crop ? cropStyle(frame.crop) : {}),
   };
 }
@@ -62,10 +80,12 @@ export const renderMap = (
   frame: MapFrame,
 ) => {
   const withImage = vm.kind === "loading" || vm.kind === "ready";
-  const shown: MapFrame = withImage ? frame : { ratio: null, crop: null };
+  const mode = frame.mode ?? "clamped";
+  const shown: MapFrame = withImage ? frame : { mode, ratio: null, crop: null };
   return html`<div
     class="map"
     data-state=${vm.kind}
+    data-frame=${mode}
     data-crop=${ifDefined(shown.crop ? "" : undefined)}
     style=${styleMap(frameStyle(shown))}
     aria-busy=${ifDefined(vm.kind === "loading" ? "true" : undefined)}
