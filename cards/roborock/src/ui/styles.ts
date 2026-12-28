@@ -228,6 +228,15 @@ export const statusViewStyles = css`
     color: color-mix(in srgb, var(--error-color, #c62828) 70%, var(--primary-text-color, #1c1c1e));
   }
 
+  /* Empty state (AC-268): a calm info notice instead of the error tint. */
+  .view > .notice.info {
+    background: color-mix(in srgb, var(--primary-text-color, #1c1c1e) 6%, transparent);
+  }
+
+  .view > .notice.info .icon {
+    color: var(--secondary-text-color, #5c5c60);
+  }
+
   .notice p {
     margin: 0;
     overflow-wrap: anywhere;
@@ -1811,23 +1820,23 @@ export const statusViewStyles = css`
       grid-template-columns: 1fr 1fr;
     }
 
-    .placeholder > .map-block {
+    .placeholder .map-block {
       grid-column: 1 / -1;
       grid-row: 1;
       max-block-size: 360px;
     }
 
-    .placeholder > .status-header {
+    .placeholder .status-header {
       grid-column: 1;
       grid-row: 2;
     }
 
-    .placeholder > .track {
+    .placeholder .track {
       grid-column: 1;
       grid-row: 3;
     }
 
-    .placeholder > .controls-block {
+    .placeholder .controls-block {
       grid-column: 2;
       grid-row: 2 / span 2;
       align-self: center;

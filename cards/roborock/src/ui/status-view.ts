@@ -1,10 +1,12 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
-import { AREAS, type LayoutPlan } from "../core/layout";
+import { AREAS, areaHasContent, bannerPlace, type LayoutPlan } from "../core/layout";
 import type { PercentValue, StatusViewModel } from "../core/view-model";
-import type { Translate } from "../i18n";
-import { alertIcon, unavailableIcon } from "./icons";
+import { fill, type TextKey, type Translate } from "../i18n";
+import type { Area, AreaVisibility } from "../types";
+import { alertIcon, infoIcon, unavailableIcon } from "./icons";
 import { type RegionAria, type RegionSlots, renderLayout } from "./layout-view";
+import { placeholder as jobSkeleton } from "./run-list-view";
 
 const metric = (label: string, value: PercentValue) =>
   html`<div class="metric"><dt>${label}</dt><dd>${value.text}</dd></div>`;
@@ -71,6 +73,8 @@ export interface StatusSlots {
   banner?: BannerContent | null;
   /** Visible areas and their order; default: all four areas in the "Standard" layout. */
   plan?: LayoutPlan;
+  /** Visible areas; decides where the banner sits (AC-265). Default: all four. */
+  areas?: AreaVisibility;
   /** Unique per card instance; the ids of the region headings derive from it. */
   idBase?: string;
 }
@@ -81,24 +85,43 @@ const ALL_AREAS_PLAN: LayoutPlan = {
   columns: [[...AREAS]],
 };
 
+const ALL_VISIBLE: AreaVisibility = { map: true, job: true, controls: true, dock: true };
+
+const visibleAreas = (plan: LayoutPlan | undefined): Area[] =>
+  (plan ?? ALL_AREAS_PLAN).columns.flat();
+
 /** Puts the parts into the regions of the plan: Karte, Auftrag, Bedienung, Dock. */
 function arrange(
   { controls, rooms, settings, dock, job, jobAria, plan, idBase }: StatusSlots,
   t: Translate,
   mapRegion: TemplateResult,
+  controlsLead: TemplateResult | typeof nothing = nothing,
 ) {
   const regions: RegionSlots = {
     map: mapRegion,
     job,
-    controls: html`${controlsSlot(controls)} ${rooms} ${settings}`,
+    controls: html`${controlsLead}${controlsSlot(controls)} ${rooms} ${settings}`,
     dock,
   };
   return renderLayout(plan ?? ALL_AREAS_PLAN, regions, t, idBase ?? "rc", { job: jobAria });
 }
 
+/** Where a banner-like part goes: the end of the region Karte or the start of the region Bedienung (AC-265). */
+function placed(
+  slots: StatusSlots,
+  part: TemplateResult | typeof nothing,
+): { afterMap: TemplateResult | typeof nothing; beforeControls: TemplateResult | typeof nothing } {
+  const place = bannerPlace(slots.areas ?? ALL_VISIBLE);
+  return {
+    afterMap: place === "after-map" ? part : nothing,
+    beforeControls: place === "before-controls" ? part : nothing,
+  };
+}
+
 function ready(vm: StatusViewModel, t: Translate, slots: StatusSlots) {
   const { map, mapBar, banner } = slots;
   const shown = banner === undefined ? { label: null, text: vm.error } : banner;
+  const { afterMap, beforeControls } = placed(slots, errorBanner(shown));
   return arrange(
     slots,
     t,
@@ -107,23 +130,29 @@ function ready(vm: StatusViewModel, t: Translate, slots: StatusSlots) {
         <h3 aria-live="polite">${vm.status}</h3>
         ${metrics(vm, t)} ${mapBar}
       </div>
-      ${progressBar(vm.progress, t)} ${errorBanner(shown)}`,
+      ${progressBar(vm.progress, t)} ${afterMap}`,
+    beforeControls,
   );
 }
 
 function unavailable(vm: StatusViewModel, t: Translate, slots: StatusSlots) {
   const { map, mapBar } = slots;
   const hasValues = [vm.battery, vm.progress].some((value) => value?.percent != null);
+  const hint = t(hasValues ? "unavailable_stale_hint" : "unavailable_hint");
+  // Without the region Karte the message becomes a notice in front of the controls (AC-265).
+  const notice = html`<div class="notice" role="status">${unavailableIcon()}<div><p class="notice-title">${t("unavailable")}</p><p>${hint}</p></div></div>`;
+  const { beforeControls } = placed(slots, notice);
   return arrange(
     slots,
     t,
     html`${map}
       <div class="status-header">
         <h3 aria-live="polite">${unavailableIcon()}${t("unavailable")}</h3>
-        <p class="hint">${t(hasValues ? "unavailable_stale_hint" : "unavailable_hint")}</p>
+        <p class="hint">${hint}</p>
         ${metrics(vm, t)} ${mapBar}
       </div>
       ${progressBar(vm.progress, t)}`,
+    beforeControls,
   );
 }
 
@@ -133,19 +162,37 @@ const skeletonMetric = () =>
     <div class="skeleton bar-value"></div>
   </div>`;
 
-const loading = (t: Translate, dock?: StatusSlots["dock"]) => html`
+/** Skeleton per visible area in the regions of the ready state (no layout jump, AC-269). */
+function loading(t: Translate, { plan, dock, idBase }: StatusSlots) {
+  const shown = visibleAreas(plan);
+  const skeleton: RegionSlots = {
+    map: html`<div class="skeleton map-block"></div>
+      <div class="status-header">
+        <div class="skeleton-title"><div class="skeleton bar-title"></div></div>
+        <div class="skeleton-metrics">${skeletonMetric()} ${skeletonMetric()}</div>
+      </div>
+      <div class="skeleton track"></div>`,
+    // With all four areas the skeleton stays the one of v0.4.1 (no job part).
+    job: AREAS.every((area) => shown.includes(area))
+      ? nothing
+      : html`<div class="job">${jobSkeleton()}</div>`,
+    controls: html`<div class="skeleton controls-block"></div>`,
+  };
+  // The dock sits behind the placeholder, as in v0.4.1.
+  const withoutDock: LayoutPlan = {
+    ...(plan ?? ALL_AREAS_PLAN),
+    columns: (plan ?? ALL_AREAS_PLAN).columns.map((column) =>
+      column.filter((area) => area !== "dock"),
+    ),
+  };
+  return html`
   <div class="placeholder" aria-busy="true">
     <div role="status" class="visually-hidden">${t("loading")}</div>
-    <div class="skeleton map-block"></div>
-    <div class="status-header">
-      <div class="skeleton-title"><div class="skeleton bar-title"></div></div>
-      <div class="skeleton-metrics">${skeletonMetric()} ${skeletonMetric()}</div>
-    </div>
-    <div class="skeleton track"></div>
-    <div class="skeleton controls-block"></div>
+    ${renderLayout(withoutDock, skeleton, t, idBase ?? "rc")}
   </div>
   ${dock}
 `;
+}
 
 const configError = (entityId: string, t: Translate) => html`
   <div class="notice">
@@ -158,16 +205,55 @@ const configError = (entityId: string, t: Translate) => html`
   </div>
 `;
 
+const EMPTY_HINT: Partial<Record<Area, TextKey>> = {
+  dock: "empty_hint_dock",
+  job: "empty_hint_job",
+};
+
+/** The single notice that replaces all areas when none of them has content (AC-268). */
+function emptyState(empty: Area[], t: Translate) {
+  const names = empty.map((area) => (area === "dock" ? t("dock_title") : t(`region_${area}`)));
+  const list =
+    names.length < 2
+      ? names.join("")
+      : `${names.slice(0, -1).join(", ")} ${t("empty_and")} ${names.at(-1)}`;
+  const only = empty.length === 1 ? empty[0] : undefined;
+  const hint = t((only && EMPTY_HINT[only]) || "empty_hint");
+  return html`<div class="notice info" role="status">${infoIcon()}<div><p class="notice-title">${fill(t("empty_title"), { names: list })}</p><p>${hint}</p></div></div>`;
+}
+
+/** The visible areas when none of them has content (known vacuum), else none. */
+function emptyAreas({ plan, dock, job }: StatusSlots): Area[] {
+  const content = {
+    vacuumKnown: true,
+    hasDock: dock !== undefined && dock !== nothing,
+    hasJob: job !== undefined && job !== nothing,
+  };
+  const shown = visibleAreas(plan);
+  return shown.some((area) => areaHasContent(area, content)) ? [] : shown;
+}
+
+/** The ready or unavailable view, or the empty state when no visible area has content. */
+function known(
+  view: (vm: StatusViewModel, t: Translate, slots: StatusSlots) => TemplateResult,
+  vm: StatusViewModel,
+  t: Translate,
+  slots: StatusSlots,
+) {
+  const empty = emptyAreas(slots);
+  return empty.length > 0 ? emptyState(empty, t) : view(vm, t, slots);
+}
+
 function body(vm: StatusViewModel, t: Translate, slots: StatusSlots): TemplateResult {
   switch (vm.kind) {
     case "loading":
-      return loading(t, slots.dock);
+      return loading(t, slots);
     case "unavailable":
-      return unavailable(vm, t, slots);
+      return known(unavailable, vm, t, slots);
     case "config_error":
       return configError(vm.config_error?.entity_id ?? "", t);
     case "ready":
-      return ready(vm, t, slots);
+      return known(ready, vm, t, slots);
   }
 }
 

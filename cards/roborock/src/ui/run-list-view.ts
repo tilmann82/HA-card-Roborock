@@ -112,7 +112,8 @@ function pills(state: RunListState, t: Translate) {
     ${state.stale ? pill("stale", clockIcon(), t("job_stale")) : nothing}`;
 }
 
-const placeholder = () => html`<div class="job-skeleton" aria-hidden="true">
+/** Static skeleton of the job area (also used by the card's loading state). */
+export const placeholder = () => html`<div class="job-skeleton" aria-hidden="true">
   <div class="skeleton job-skeleton-summary"></div>
   <div class="skeleton job-skeleton-row"></div>
   <div class="skeleton job-skeleton-row"></div>

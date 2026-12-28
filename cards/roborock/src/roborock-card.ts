@@ -1584,7 +1584,7 @@ export class RoborockCard extends LitElement {
           })
         : nothing;
     const plan = planLayout({ layout, areas, wide: false });
-    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, settings, dock, job, jobAria, banner, plan, idBase: this.idBase })}</ha-card>${dialog}`;
+    return html`<ha-card>${renderStatusView(this.viewModel, t, { controls, map, mapBar, rooms, settings, dock, job, jobAria, banner, plan, areas, idBase: this.idBase })}</ha-card>${dialog}`;
   }
 
   /** The end sensor role; an override without registry entry resolves to null (no line, no error). */
