@@ -1,6 +1,7 @@
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { ActionRunner, START_TIMEOUT_MS } from "./action-runner";
+import { AutoColumnController } from "./auto-column";
 import { validateConfig } from "./config";
 import { type ActionId, buildControls, type ControlsModel } from "./core/actions";
 import {
@@ -63,6 +64,7 @@ import {
 import { isRegistryLoaded, statusEntityIds, toStatusReadings } from "./ha/status-input";
 import { fill, type TextKey, type Translate, translator } from "./i18n";
 import { JobReadback } from "./job-readback";
+import { measureColumns } from "./layout-measure";
 import { LoadingTimeout } from "./loading-timeout";
 import { readAlpha } from "./map-pixels";
 import { ModeStartRunner, type StartSource } from "./mode-start-runner";
@@ -269,6 +271,10 @@ export class RoborockCard extends LitElement {
   private scrollActiveRow = false;
   /** Open state of the settings area; remembered per vacuum (AC-128 to AC-133). */
   private readonly settings = new SettingsDisclosure(this);
+  /** Column width and reference height of "Automatisch" (ADR 0008 Z-7, AC-282, AC-283). */
+  private readonly autoColumn = new AutoColumnController(this, {
+    measure: () => measureColumns(this.renderRoot),
+  });
   /** Sends the chosen fan speed one second after the last choice; a lost HA connection silently sends nothing (X-4). */
   private readonly fanSender = new StrengthSender(this, async (value) => {
     const { hass, _config: config } = this;
@@ -475,6 +481,13 @@ export class RoborockCard extends LitElement {
 
   protected override updated(): void {
     this.observeWidth();
+    this.autoColumn.sync({
+      active: this.autoColumnActive(),
+      target: this.shadowRoot?.querySelector("ha-card") ?? null,
+      imageKey: this.frame.imageKey,
+      raw: this.frame.raw,
+      fixed: this.fixedHeight(),
+    });
     this.syncStopDialog();
     if (this.scrollActiveRow) {
       this.scrollActiveRow = false;
@@ -1565,8 +1578,9 @@ export class RoborockCard extends LitElement {
       this._config.entity;
     const { areas, layout, column_ratio: ratio } = this._config;
     const plan = planLayout({ layout, areas, wide: this.wide });
-    // Fixed grid height: section view ("grid") and a numeric row count (ADR 0008 Z-6, AC-286, AC-287).
-    const fixed = this.layout === "grid" && this.gridRowsNumeric;
+    const fixed = this.fixedHeight();
+    // The result of a former "Automatisch" split is dropped in the same render (the controller clears it after).
+    const measured = this.autoColumnActive() ? this.autoColumn.result : null;
     const frame = frameMode({
       fixed,
       follow: this._config.map_height_follows_width,
@@ -1634,7 +1648,20 @@ export class RoborockCard extends LitElement {
       tabindex=${ifDefined(scrollRegion ? "0" : undefined)}
       role=${ifDefined(scrollRegion ? "region" : undefined)}
       aria-labelledby=${ifDefined(scrollRegion ? `${this.idBase}-region-map` : undefined)}
-    >${renderStatusView(this.viewModel, t, { mapAria: scrollRegion ? { plain: true } : undefined, controls, map, mapBar, rooms, settings, dock, job, jobAria, banner, plan, layout, ratio, areas, idBase: this.idBase, frame, height })}</ha-card>${dialog}`;
+    >${renderStatusView(this.viewModel, t, { mapAria: scrollRegion ? { plain: true } : undefined, controls, map, mapBar, rooms, settings, dock, job, jobAria, banner, plan, layout, ratio, areas, idBase: this.idBase, frame, height, measured })}</ha-card>${dialog}`;
+  }
+
+  /** Fixed grid height: section view ("grid") and a numeric row count (ADR 0008 Z-6, AC-286, AC-287). */
+  private fixedHeight(): boolean {
+    return this.layout === "grid" && this.gridRowsNumeric;
+  }
+
+  /** "Automatisch" measures only in the two-column split (ADR 0008 Z-7, AC-282). */
+  private autoColumnActive(): boolean {
+    const config = this._config;
+    if (!config || config.column_ratio !== "auto") return false;
+    const { layout, areas } = config;
+    return planLayout({ layout, areas, wide: this.wide }).kind === "split";
   }
 
   /** Card width from which the two-column templates apply (ADR 0008, Z-4). */

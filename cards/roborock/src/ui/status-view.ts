@@ -1,5 +1,6 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
+import type { AutoColumnResult } from "../auto-column";
 import {
   AREAS,
   areaHasContent,
@@ -93,7 +94,15 @@ export interface StatusSlots {
   frame?: FrameModeName;
   /** Fixed grid height of the section view (ADR 0008 Z-6). Default "auto". */
   height?: "fixed" | "auto";
+  /** Measured column of "Automatisch" (ADR 0008 Z-7); none before the first measurement. */
+  measured?: AutoColumnResult | null;
 }
+
+/** Column variables of "Automatisch"; no attribute before the first measurement (the CSS then keeps 1 : 1). */
+const measuredStyle = (measured: AutoColumnResult | null | undefined): string | undefined =>
+  measured
+    ? `--rc-map-col: ${measured.mapColumn}px; --rc-ref-h: ${measured.refHeight}px`
+    : undefined;
 
 const ALL_AREAS_PLAN: LayoutPlan = {
   kind: "standard",
@@ -290,5 +299,5 @@ function body(vm: StatusViewModel, t: Translate, slots: StatusSlots): TemplateRe
 /** The slots are shown in the ready and unavailable views (the map first). */
 export const renderStatusView = (vm: StatusViewModel, t: Translate, slots: StatusSlots = {}) => {
   const plan = slots.plan ?? ALL_AREAS_PLAN;
-  return html`<section class="view" data-kind=${vm.kind} data-layout=${plan.kind} data-side=${ifDefined(plan.side ?? undefined)} data-ratio=${slots.ratio ?? "1-1"} data-height=${slots.height ?? "auto"} ?data-stale=${vm.stale}>${body(vm, t, slots)}</section>`;
+  return html`<section class="view" data-kind=${vm.kind} data-layout=${plan.kind} data-side=${ifDefined(plan.side ?? undefined)} data-ratio=${slots.ratio ?? "1-1"} data-height=${slots.height ?? "auto"} ?data-stale=${vm.stale} ?data-measured=${Boolean(slots.measured)} style=${ifDefined(measuredStyle(slots.measured))}>${body(vm, t, slots)}</section>`;
 };

@@ -183,6 +183,17 @@ export const statusViewStyles = css`
     max-block-size: none;
   }
 
+  .view[data-measured] .map[data-frame="reference"],
+  .view[data-measured] .skeleton.map-block[data-frame="reference"] {
+    /*
+     * Reference frame (18g, ADR 0008 Z-7): as high as the measured reference height, no ratio, no cap; beats the
+     * height caps of the templates. Without a measurement the clamped frame stays.
+     */
+    block-size: var(--rc-ref-h);
+    aspect-ratio: auto;
+    max-block-size: none;
+  }
+
   ha-card:has(> .view[data-height="fixed"]) {
     /* Fixed grid height (Z-6): ha-card is the only scroll area; .view and section never scroll. */
     display: flex;
@@ -1882,8 +1893,17 @@ export const statusViewStyles = css`
 
     .view[data-layout="split"][data-side="left"][data-ratio="1-1"],
     .view[data-layout="split"][data-side="left"][data-ratio="auto"] {
-      /* Map : rest with 320 px kept for the neighbour (ADR 0008 R-1 a); "auto" renders as 1 : 1 until increment 18g. */
+      /* Map : rest with 320 px kept for the neighbour (ADR 0008 R-1 a); "auto" renders as 1 : 1 until it is measured. */
       grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr);
+    }
+
+    .view[data-layout="split"][data-side="left"][data-ratio="auto"][data-measured] {
+      /* "Automatisch" (18g, ADR 0008 Z-7): the measured map column in px, no fr track, never animated. */
+      grid-template-columns: var(--rc-map-col) minmax(320px, 1fr);
+    }
+
+    .view[data-layout="split"][data-side="right"][data-ratio="auto"][data-measured] {
+      grid-template-columns: minmax(320px, 1fr) var(--rc-map-col);
     }
 
     .view[data-layout="split"][data-side="left"][data-ratio="3-2"] {
