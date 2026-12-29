@@ -136,11 +136,17 @@ describe("AC-44: schedule and concurrency", () => {
   });
 
   test("AC-44: a top-level concurrency group contains github.ref", () => {
-    assert.match(read(), /^concurrency:\s*\n(\s+.*\n)*?\s+group:[^\n]*github\.ref/m);
+    assert.match(
+      read(),
+      /^concurrency:[ \t]*\n(?:[ \t]*\n|[ \t]+[^ \t\n][^\n]*\n)*?[ \t]+group:[^\n]*github\.ref/m,
+    );
   });
 
   test("AC-44: running duplicates are cancelled (cancel-in-progress: true)", () => {
-    assert.match(read(), /^concurrency:\s*\n(\s+.*\n)*?\s+cancel-in-progress:\s*true\s*$/m);
+    assert.match(
+      read(),
+      /^concurrency:[ \t]*\n(?:[ \t]*\n|[ \t]+[^ \t\n][^\n]*\n)*?[ \t]+cancel-in-progress:[ \t]*true[ \t]*$/m,
+    );
   });
 });
 

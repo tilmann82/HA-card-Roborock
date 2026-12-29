@@ -60,8 +60,16 @@ const itemOf = (host: ParentNode, name: string): Element | undefined =>
   items(host).find((li) => li.querySelector(".job-row-name")?.textContent?.trim() === name);
 const pillKinds = (host: ParentNode): string[] =>
   [...host.querySelectorAll(".job-pill")].map((p) => p.getAttribute("data-kind") ?? "");
-const iconOf = (li: Element | undefined): string =>
-  li?.querySelector(".job-row-icon")?.innerHTML.replace(/<!--.*?-->/g, "") ?? "";
+const iconOf = (li: Element | undefined): string => {
+  const icon = li?.querySelector(".job-row-icon");
+  if (!icon) return "";
+  const clone = icon.cloneNode(true) as Element;
+  const walker = document.createTreeWalker(clone, NodeFilter.SHOW_COMMENT);
+  const comments: Node[] = [];
+  while (walker.nextNode()) comments.push(walker.currentNode);
+  for (const comment of comments) comment.parentNode?.removeChild(comment);
+  return clone.innerHTML;
+};
 
 afterEach(() => {
   document.body.innerHTML = "";
