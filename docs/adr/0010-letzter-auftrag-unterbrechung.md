@@ -530,7 +530,7 @@ gehört in das Inkrement, das die Semantik ändert.
 | 21a | Planalter 600 s (AF-3), Grenzwerte, Migration der 120-s-Tests | AC-317, AC-318, AC-319, AC-320, AC-336 | – | nein | sonnet/sonnet/sonnet |
 | 21b | Reducer-Kern Unterbrechung: `suspended`, Fortsetzung, Ablauf über `nextDeadline`/`settle`, Bewertung, Räume ruhen, Vorwert ruht, neuer Start im Fenster beendet (E-5, `onLaunch`/`plan`); Migration der Reducer-Tests (Fensterablauf ergänzen) | AC-321, AC-322, AC-324, AC-325, AC-326, AC-330, AC-335, AC-337, AC-338, AC-339, AC-341 (Reducer) | 21a | nein | sonnet/sonnet/**opus** (Kern, hohe Regressionsgefahr) |
 | 21c | Reducer-Ergänzungen: `RunView.interruption` + `DOCK_NOTE_STATUSES`, `card_end`, F-8-Abgrenzung (AF-4); **Lauf-Ende über den Heimfahrt-Status, stehendes Ergebnis, Hinweis zur Nacharbeit (AF-8)** | AC-327 (Reducer), AC-329 (Zuordnung), AC-331 (nur `docked`), AC-340; AC-342, AC-343 (Zuordnung), AC-344, AC-345, AC-346, AC-347 (Reducer), AC-348 | 21b | nein | sonnet/sonnet/**opus** (AF-8: Reihenfolge- und Toleranzregeln) |
-| 21d | Controller und Karte: `endFromCard`/`ownEnd`, Aufrufe nach Stopp/„Zum Dock“, Fristschleife, `runMissing` „kürzlich angedockt“; Migration der Controller-Tests; Nutzerdaten-Replay; E-5 live, im Replay und auf zweitem Gerät | AC-327 (lokal), AC-332, AC-333, AC-334, AC-341 (Controller) | 21c | nein | sonnet/sonnet/sonnet (opus ab 250 Zeilen) |
+| 21d | Controller und Karte: `endFromCard`/`ownEnd`, Aufrufe nach Stopp/„Zum Dock“, Fristschleife, `runMissing` „kürzlich angedockt“; Migration der Controller-Tests (die Migration der Bestandstests wurde in 21b vorgezogen); Nutzerdaten-Replay; E-5 live, im Replay und auf zweitem Gerät; **offener Punkt aus dem Review 21b/21c:** Der Live-Timer schickt `clock` genau bei D+360 und beendet den Lauf dort, das Replay wertet ein `cleaning` mit Serverzeit ≤ D+360 noch als Fortsetzung. Live und Replay können dadurch abweichen (Latenz, Uhrabweichung). Der Controller feuert deshalb ein paar Sekunden nach dem Fensterende, mit Test; `card_end` und `ended_at` in der Karte | AC-327 (lokal), AC-332, AC-333, AC-334, AC-341 (Controller) | 21c | nein | sonnet/sonnet/sonnet (opus ab 250 Zeilen) |
 | 21e | UI: Zusatztext im Auftragskopf, i18n de/en, Barrierefreiheit, kein Höhensprung | AC-328, AC-329 (Text), AC-331 | 21c | **ja, Vorgabe vor Rot** | sonnet/sonnet/sonnet |
 | 21f | E2E, README (Grenzen: Fenster, A-5, Wäsche > 6 min, Recorder, Helfer überschrieben, Planalter), `docs/architecture.md` §8 (Phasendiagramm, Fristen, Plan-Zuordnung), Verweis in ADR 0006 Risiko 8, Spec in `roborock-card.md` einarbeiten | alle, Abnahme | 21a–21e, G-6 | nein | **Abnahme opus** |
 
@@ -773,7 +773,9 @@ weitere Läufe ohne Plan hinweg der ursprüngliche.
 6. **Gehaltenes Ergebnis:** wie Teilfrage 2, Option A. `held` wird auch gesetzt, wenn der beendete Lauf keinen Plan
    hatte (AC-344 gilt „mit oder ohne Plan“); die Ausblendung nach dem Neuladen folgt dann AC-334.
 7. **Hinweis zur Nacharbeit (AC-343, K-9):** `RunView.interruption` wird weiterverwendet, damit 21e eine Gestaltung
-   für beide Fälle hat. Im Ergebnis ist es gesetzt, wenn der **letzte** Lauf (`machine.run`, auch der ausgeblendete)
+   für beide Fälle hat. Im Ergebnis ist es gesetzt, wenn der **angezeigte** Lauf zugleich der letzte Lauf (`machine.run`)
+   ist, also kein stehendes Ergebnis (`held`) eines früheren Laufs gezeigt wird (ein ausgeblendeter späterer Lauf,
+   auch einer mit eigenem Heimfahrt-Ende, leiht dem stehenden Ergebnis keinen Hinweis; Review 21c Runde 2), und
    `home_end_at ≠ null` hat, das Vacuum `docked` meldet und `status_now` in `AFTER_RUN_NOTE_STATUSES =
    ["washing_the_mop", "emptying_the_bin"]` liegt; sonst `null` (kein Rohwert, kein `"docked"`-Rückfall im
    Ergebnis). Beide Listen stehen nebeneinander an einer Stelle; `AFTER_RUN_NOTE_STATUSES` ist Teilmenge von
