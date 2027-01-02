@@ -25,5 +25,10 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
     "typescript": "^7.1.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "ws": ">=8.23.4"
+    }
   }
 }
