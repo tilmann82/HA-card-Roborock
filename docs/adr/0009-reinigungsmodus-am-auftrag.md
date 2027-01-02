@@ -484,6 +484,19 @@ dem Helfer-Schreiben). Die Selects des Wisch-Modus blieben in beiden Läufen unv
 **Weiterhin offen:** (b) Ganz-Haus-Start, (c)/(d) Start aus der App, (a) erweitert: Lauf mit Zwischenwäsche **und**
 einem vom Lauf selbst gesetzten abweichenden Modus (zeigt, ob der Rücksprung auch bei Zwischenfahrten kommt).
 
+**Ergebnis (a) erweitert (Lauf 3, Nutzer, 2027-01-02, Start aus der Karte, Modus `mop` abweichend vom Ausgangswert
+`vac_and_mop`, 2 Räume, eine Zwischenwäsche):** Reinigungsmodus (`vac_and_mop` → `mop`) und Saugstärke (→ `off`)
+wechselten ≈ 25 ms **vor** dem Helfer-Schreiben (Abstand zum `cleaning`-Stempel ≈ 150 s, Vorwäsche ≈ 2 min); die
+Wischintensität hatte der Nutzer vorher selbst gesetzt und blieb. Bei der **Zwischenfahrt**
+(`going_to_wash_the_mop`) und beim **Lauf-Ende** (`returning_home`) gab es **keinen** Rücksprung. Der Rücksprung
+(`mop` → `vac_and_mop`, `off` → `balanced`, also auf die Werte vor dem Lauf) kam erst **≈ 4 min nach dem letzten
+`docked`**, ≈ 1 s vor dem Status `charging`, also am Ende der Nacharbeit der Station (Mopp-Wäsche). Bei Lauf 1
+(kein Wischen, keine Nacharbeit mit Wäsche) kam er dagegen gleichzeitig mit `returning_home`. **Folge:** Der
+Zeitpunkt des Rücksprungs ist nicht festgelegt; die Einfrierregel (letzter Wert mit Stempel ≤ `started_at`) ist
+davon unabhängig und liefert für alle drei Läufe das richtige Ergebnis (Lauf 3: „Nur Wischen“). Zwischenfahrten
+lösen keinen Rücksprung aus (positiv). Im Modus `mop` bleibt die Saugstärke `off` unberücksichtigt (Zeilenregel
+AC-206/AC-288: `mop` zeigt keine Saugstärke).
+
 **Entscheidung zu (b) (Nutzer, 2027-01-02):** Der Ganz-Haus-Test ist **kein Blocker** für die Entwicklung (20d, 20e);
 die Quelle sitzt hinter `RunView.mode`. Er wird vor der Abnahme 20f nachgeholt, sobald der Nutzer einen Ganz-Haus-Lauf
 hat. Fehlt er bis dahin, geht das Release mit der README-Grenze „Modus bei Start ohne Raumauswahl am Gerät noch nicht

@@ -1514,6 +1514,23 @@ export const statusViewStyles = css`
     overflow-wrap: break-word;
   }
 
+  .job-mode {
+    margin: 0;
+    margin-block-start: -4px;
+    min-inline-size: 0;
+    color: var(--rc-job-muted);
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+  }
+
+  @supports (text-wrap: pretty) {
+    .job-mode {
+      text-wrap: pretty;
+    }
+  }
+
   .job-note {
     display: flex;
     align-items: center;
@@ -1673,6 +1690,13 @@ export const statusViewStyles = css`
   .job-skeleton-note {
     block-size: 20px;
     inline-size: 40%;
+  }
+
+  .job-skeleton-mode {
+    block-size: 20px;
+    inline-size: 70%;
+    /* Same offset as .job-mode (pulled up only): the reserved height equals the real line. */
+    margin-block-start: -4px;
   }
 
   .job-skeleton-bar {
@@ -1846,6 +1870,11 @@ export const statusViewStyles = css`
     }
 
     .rooms {
+      display: none;
+    }
+
+    .job-mode,
+    .job-skeleton-mode {
       display: none;
     }
 
@@ -2726,6 +2755,7 @@ export const statusViewStyles = css`
 
     .job-hint,
     .job-end,
+    .job-mode,
     .job-note {
       color: CanvasText;
     }

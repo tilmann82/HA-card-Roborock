@@ -35,6 +35,7 @@ import {
   toggleRoom,
 } from "./core/room-selection";
 import { buildRoomList, type Room, type RoomListModel, selectedMap } from "./core/rooms";
+import { expectsModeLine, type ModeLine, runModeLine } from "./core/run-mode";
 import { isResultPhase } from "./core/run-reducer";
 import { buildStartButton, type StartButtonModel, type StartLabel } from "./core/start-button";
 import {
@@ -607,6 +608,30 @@ export class RoborockCard extends LitElement {
     return phase === "running" || (isResultPhase(phase) && this.vacuumState === "docked");
   }
 
+  /** The mode line of the run; null when the option is off or nothing can be determined (AC-288, AC-309). */
+  private modeLine(): ModeLine | null {
+    const { hass, _config: config } = this;
+    const { mode } = this.runController.view;
+    if (!hass || !config?.show_job_mode || mode === null) return null;
+    const select = this.modeSelectId === null ? undefined : hass.states[this.modeSelectId];
+    const label =
+      select && mode.mode !== null ? hass.formatEntityState?.(select, mode.mode) || null : null;
+    return runModeLine(mode, label, hass.language);
+  }
+
+  /** The skeleton reserves the mode line when the option is on and a mode source exists (AC-301). */
+  private reserveModeLine(): boolean {
+    const { hass, _config: config } = this;
+    if (!hass || !config?.show_job_mode) return false;
+    const { roles } = this.resolution(hass, config);
+    return expectsModeLine({
+      mode: roles.cleaning_mode !== null,
+      fan_speed: false,
+      mop_mode: roles.mop_mode !== null,
+      mop_intensity: roles.mop_intensity !== null,
+    });
+  }
+
   /** The start is under way (sign of life) while the run has not begun yet (Y-1, AC-224). */
   private get startExpected(): boolean {
     const { phase, start_alive } = this.runController.view;
@@ -723,6 +748,9 @@ export class RoborockCard extends LitElement {
       error: resolution.roles.error,
       selected_map: resolution.roles.selected_map,
       job_helper: config.job_helper ?? null,
+      cleaning_mode: resolution.roles.cleaning_mode,
+      mop_mode: resolution.roles.mop_mode,
+      mop_intensity: resolution.roles.mop_intensity,
       maps: roomsLoader.load.status === "loaded" ? (roomsLoader.load.maps ?? null) : null,
       maps_loading: roomsLoader.load.status === "loading",
     });
@@ -1636,6 +1664,7 @@ export class RoborockCard extends LitElement {
       this.dock && this._config.areas.dock
         ? renderDock({ model: this.dock, idBase: this.roomsIdBase }, t, this.onDockToggle)
         : nothing;
+    const reserveModeLine = this.reserveModeLine();
     const runList: RunListState = {
       view: this.runController.view,
       history: this.runController.history,
@@ -1644,6 +1673,8 @@ export class RoborockCard extends LitElement {
       announcement: this.runAnnouncement,
       end_text: this.endText(),
       reserve_note: this.reserveNote(),
+      mode_line: this.modeLine(),
+      reserve_mode_line: reserveModeLine,
     };
     const job = renderRunList(runList, t, true);
     const jobAria = { label: runListName(runList, t), busy: runListLoading(runList) };
@@ -1664,7 +1695,7 @@ export class RoborockCard extends LitElement {
       tabindex=${ifDefined(scrollRegion ? "0" : undefined)}
       role=${ifDefined(scrollRegion ? "region" : undefined)}
       aria-labelledby=${ifDefined(scrollRegion ? `${this.idBase}-region-map` : undefined)}
-    >${renderStatusView(this.viewModel, t, { mapAria: scrollRegion ? { plain: true } : undefined, controls, map, mapBar, rooms, settings, dock, job, jobAria, banner, plan, layout, ratio, areas, idBase: this.idBase, frame, height, measured })}</ha-card>${dialog}`;
+    >${renderStatusView(this.viewModel, t, { mapAria: scrollRegion ? { plain: true } : undefined, controls, map, mapBar, rooms, settings, dock, job, jobAria, banner, plan, layout, ratio, areas, idBase: this.idBase, frame, height, measured, reserve_mode_line: reserveModeLine })}</ha-card>${dialog}`;
   }
 
   /** Fixed grid height: section view ("grid") and a numeric row count (ADR 0008 Z-6, AC-286, AC-287). */

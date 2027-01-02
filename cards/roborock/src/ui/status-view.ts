@@ -96,6 +96,8 @@ export interface StatusSlots {
   height?: "fixed" | "auto";
   /** Measured column of "Automatisch" (ADR 0008 Z-7); none before the first measurement. */
   measured?: AutoColumnResult | null;
+  /** The job skeleton reserves the mode line (AC-301). */
+  reserve_mode_line?: boolean;
 }
 
 /** Column variables of "Automatisch"; no attribute before the first measurement (the CSS then keeps 1 : 1). */
@@ -200,7 +202,14 @@ const skeletonMetric = () =>
 /** Skeleton per visible area in the regions of the ready state (no layout jump, AC-269). */
 function loading(
   t: Translate,
-  { plan = ALL_AREAS_PLAN, layout, dock, idBase, frame = "clamped" }: StatusSlots,
+  {
+    plan = ALL_AREAS_PLAN,
+    layout,
+    dock,
+    idBase,
+    frame = "clamped",
+    reserve_mode_line = false,
+  }: StatusSlots,
 ) {
   const shown = visibleAreas(plan);
   // "Standard" is the v0.4.1 skeleton with the dock behind it; in the templates the dock sits in its column.
@@ -216,7 +225,7 @@ function loading(
     job:
       standard && AREAS.every((area) => shown.includes(area))
         ? nothing
-        : html`<div class="job">${jobSkeleton()}</div>`,
+        : html`<div class="job">${jobSkeleton(false, reserve_mode_line)}</div>`,
     controls: html`<div class="skeleton controls-block"></div>`,
     ...(standard ? {} : { dock }),
   };

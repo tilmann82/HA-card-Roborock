@@ -1,6 +1,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { repeat } from "lit/directives/repeat.js";
+import type { ModeLine } from "../core/run-mode";
 import {
   type DockNote,
   isResultPhase,
@@ -37,6 +38,10 @@ export interface RunListState {
   end_text: string | null;
   /** A dock note is expected (status sensor known, running; in the result only at `docked`): reserve its line (AC-243). */
   reserve_note?: boolean;
+  /** The mode line of the run (AC-288); null or missing: no line. */
+  mode_line?: ModeLine | null;
+  /** A mode source exists and the option is on: the placeholder reserves the line (AC-301). */
+  reserve_mode_line?: boolean;
 }
 
 const STATUS_TEXT: Record<RowStatus, TextKey> = {
@@ -147,8 +152,10 @@ function pills(state: RunListState, t: Translate) {
 /** Static skeleton of the job area (also used by the card's loading state). */
 export const placeholder = (
   reserveNote = false,
+  reserveModeLine = false,
 ) => html`<div class="job-skeleton" aria-hidden="true">
   <div class="skeleton job-skeleton-head"></div>
+  ${reserveModeLine ? html`<div class="skeleton job-skeleton-mode"></div>` : nothing}
   <div class="job-skeleton-summary">
     <div class="skeleton job-skeleton-line"></div>
     <div class="skeleton job-skeleton-line"></div>
@@ -162,9 +169,15 @@ export const placeholder = (
   </div>
 </div>`;
 
+function modeLine(line: ModeLine | null | undefined) {
+  return line
+    ? html`<p class="job-mode"><span aria-hidden="true">${line.text}</span><span class="visually-hidden">${line.spoken}</span></p>`
+    : nothing;
+}
+
 function content(state: RunListState, t: Translate) {
   const { view } = state;
-  return html`${summary(state, t)}
+  return html`${modeLine(state.mode_line)}${summary(state, t)}
     ${
       view.rows.length === 0
         ? nothing
@@ -207,7 +220,7 @@ export function renderRunList(state: RunListState, t: Translate, embedded = fals
     : { role: "region", label: name };
   return html`<section class="job" role=${ifDefined(landmark.role)} aria-label=${ifDefined(landmark.label)} aria-busy=${ifDefined(loading ? "true" : undefined)}>
     <div class="job-head"><h3 class="job-title">${title}</h3><div class="job-pills">${loading ? nothing : pills(state, t)}</div></div>
-    ${loading ? placeholder(state.reserve_note === true) : content(state, t)}
+    ${loading ? placeholder(state.reserve_note === true, state.reserve_mode_line === true) : content(state, t)}
     <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">${state.announcement}</p>
   </section>`;
 }
