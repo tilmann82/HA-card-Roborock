@@ -415,9 +415,9 @@ describe("RunController: fallback (AC-77 to AC-80)", () => {
     expect(controller.view.has_plan).toBe(false);
   });
 
-  it("AC-78: a plan written 200 s before the run start is not assigned", async () => {
+  it("AC-78: a plan written 700 s before the run start is not assigned (AC-318)", async () => {
     const { controller } = await runningScenario({
-      live: { ...LIVE_RUNNING, helper: [jobText({ started_at: T - 200 }), T - 200] },
+      live: { ...LIVE_RUNNING, helper: [jobText({ started_at: T - 700 }), T - 700] },
     });
 
     expect(controller.view.has_plan).toBe(false);
@@ -603,7 +603,7 @@ describe("RunController: plan from the helper (AC-67, AC-140, AC-141)", () => {
       live: { ...LIVE_RUNNING, helper: ["", T - 3000] },
     });
 
-    controller.sync(withLive(hass, { helper: [jobText({ started_at: T - 500 }), T + 205] }), src);
+    controller.sync(withLive(hass, { helper: [jobText({ started_at: T - 700 }), T + 205] }), src);
     await flush();
 
     expect(controller.view.has_plan).toBe(false);

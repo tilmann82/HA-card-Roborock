@@ -525,7 +525,7 @@ describe("fallback without a plan (AC-77, AC-78, AC-80, AC-141)", () => {
   });
 
   it("AC-78: a plan that does not belong to the run gives the `plan_unknown` fallback", () => {
-    const v = view([...begin({ started_at: T - 121 }), room(T + 10, "Kitchen")]);
+    const v = view([...begin({ started_at: T - 601 }), room(T + 10, "Kitchen")]);
 
     expect([v.has_plan, v.notice, v.current]).toEqual([false, "plan_unknown", "Kitchen"]);
   });
@@ -536,8 +536,8 @@ describe("fallback without a plan (AC-77, AC-78, AC-80, AC-141)", () => {
     expect([v.has_plan, v.notice]).toEqual([true, null]);
   });
 
-  it("AC-78: a plan written 120 s before the run start still belongs to the run", () => {
-    const v = view([...begin({ started_at: T - 120 }), room(T + 10, "Kitchen")]);
+  it("AC-78: a plan written 600 s before the run start still belongs to the run", () => {
+    const v = view([...begin({ started_at: T - 600 }), room(T + 10, "Kitchen")]);
 
     expect([v.has_plan, v.notice]).toEqual([true, null]);
   });

@@ -102,14 +102,14 @@ describe("run start and plan assignment (F-3, AC-78, AC-79)", () => {
     expect([v.phase, v.has_plan]).toEqual(["running", true]);
   });
 
-  it("AC-78: accepts a plan written exactly 120 s before the start", () => {
-    const v = view([vac(T - 200, "docked"), plan({ started_at: T - 120 }), vac(T, "cleaning")]);
+  it("AC-78: accepts a plan written exactly 600 s before the start (AC-317, AC-336)", () => {
+    const v = view([vac(T - 700, "docked"), plan({ started_at: T - 600 }), vac(T, "cleaning")]);
 
     expect(v.has_plan).toBe(true);
   });
 
-  it("AC-78: falls back when the plan is older than 120 s", () => {
-    const v = view([vac(T - 200, "docked"), plan({ started_at: T - 121 }), vac(T, "cleaning")]);
+  it("AC-78: falls back when the plan is older than 600 s (AC-318, AC-336)", () => {
+    const v = view([vac(T - 700, "docked"), plan({ started_at: T - 601 }), vac(T, "cleaning")]);
 
     expect([v.has_plan, v.notice]).toEqual([false, "plan_unknown"]);
   });

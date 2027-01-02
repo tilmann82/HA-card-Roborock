@@ -136,7 +136,7 @@ describe("status rule F-8 only for room plans (AC-78, AC-173)", () => {
     const stale: RunEvent = {
       type: "plan",
       at: T - 4,
-      job: { ...jobOf(ALL, true), started_at: T - 500 },
+      job: { ...jobOf(ALL, true), started_at: T - 601 },
       map_flag: 0,
       rooms: ROOMS,
     };

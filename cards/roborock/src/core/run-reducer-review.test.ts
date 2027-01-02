@@ -88,10 +88,10 @@ describe("plan window (AC-78, F-9)", () => {
     [-30, true],
     [-31, false],
     [0, true],
-    [120, true],
-    [121, false],
+    [600, true],
+    [601, false],
   ])("AC-78: run start minus started_at = %i s gives has_plan %s", (delta, accepted) => {
-    const v = view([vac(T - 300, "docked"), plan({ started_at: T - delta }), vac(T, "cleaning")]);
+    const v = view([vac(T - 700, "docked"), plan({ started_at: T - delta }), vac(T, "cleaning")]);
 
     expect(v.has_plan).toBe(accepted);
   });
@@ -426,7 +426,7 @@ describe("late plan (AC-141, F-9)", () => {
 
   it.each([
     ["written 31 s after the run start", { started_at: T + 31 }],
-    ["written 121 s before the run start", { started_at: T - 121 }],
+    ["written 601 s before the run start", { started_at: T - 601 }],
     ["for another map", { map_flag: 1 }],
   ])("AC-141: a late plan %s keeps the fallback", (_name, overrides) => {
     const v = view([...started, room(T + 10, "Kitchen"), plan(overrides, { at: T + 50 })]);

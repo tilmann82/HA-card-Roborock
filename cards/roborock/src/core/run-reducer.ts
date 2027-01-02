@@ -22,7 +22,7 @@
  *   pause, error and `returning` hold it) expires: then the prior counts, rated at the deadline by
  *   the next event of any type, also a `clock` event. Until then the run is `waiting` (AC-147).
  * - Plan: accepted when `job` is valid, `job.map_flag === map_flag`, every segment is in `rooms`,
- *   `-30 <= run start - job.started_at <= 120`, no other run began in
+ *   `-30 <= run start - job.started_at <= 600`, no other run began in
  *   `[job.started_at - 30, run start)`, and the status sensor did not report `cleaning` (whole
  *   cleaning, F-8; not for a whole home plan, W-2: `vacuum.start` causes that status). Otherwise
  *   fallback without plan (AC-78). `RunView.whole_home` marks a whole home plan (AC-173).
@@ -169,8 +169,8 @@ function launchDeadline(launch: Launch): number {
   return Math.min(cap, (launch.sign_end ?? launch.at) + START_GRACE_SECONDS);
 }
 
-/** Plan written at most this long before the run start. */
-const MAX_PLAN_AGE_SECONDS = 120;
+/** Plan written at most this long before the run start (inclusive; AF-3, AC-317 to AC-320). */
+const MAX_PLAN_AGE_SECONDS = 600;
 /** Plan written at most this long after the run start; also the guard for earlier run starts. */
 const MAX_PLAN_LEAD_SECONDS = 30;
 

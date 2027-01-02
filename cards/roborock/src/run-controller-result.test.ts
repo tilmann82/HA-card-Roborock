@@ -288,13 +288,15 @@ describe("RunController: result of a finished run after reloading (AC-155, AC-71
   });
 
   it("AC-155: more than 500 live events while the maps load give up the replay, the live view stays", async () => {
-    const { controller, hass, src } = await start({ now: NEXT_DAY, sources: LOADING });
+    // Plan older than 600 s at the live run start (AC-318): only the absence of replay rows is under test.
+    const live: Live = { ...LIVE_DONE, helper: [jobText({ started_at: T - 1000 }), T - 1000] };
+    const { controller, hass, src } = await start({ now: NEXT_DAY, live, sources: LOADING });
     const last = floodVacuum(controller, hass, src, 501);
-    const live = controller.view.phase;
+    const phase = controller.view.phase;
 
     controller.sync(last, { ...src, maps: MAPS, maps_loading: false });
 
-    expect([live, controller.view.phase, rowsOf(controller)]).toEqual(["running", "running", []]);
+    expect([phase, controller.view.phase, rowsOf(controller)]).toEqual(["running", "running", []]);
   });
 
   it("AC-155: an own launch while the maps load stays after the replay", async () => {
