@@ -483,3 +483,25 @@ Wischen, intensiv, ausgewogen). (d) gilt damit erneut: 0 s für eigene Starts (a
 dem Helfer-Schreiben). Die Selects des Wisch-Modus blieben in beiden Läufen unverändert (`standard`).
 **Weiterhin offen:** (b) Ganz-Haus-Start, (c)/(d) Start aus der App, (a) erweitert: Lauf mit Zwischenwäsche **und**
 einem vom Lauf selbst gesetzten abweichenden Modus (zeigt, ob der Rücksprung auch bei Zwischenfahrten kommt).
+
+**Entscheidung zu (b) (Nutzer, 2027-01-02):** Der Ganz-Haus-Test ist **kein Blocker** für die Entwicklung (20d, 20e);
+die Quelle sitzt hinter `RunView.mode`. Er wird vor der Abnahme 20f nachgeholt, sobald der Nutzer einen Ganz-Haus-Lauf
+hat. Fehlt er bis dahin, geht das Release mit der README-Grenze „Modus bei Start ohne Raumauswahl am Gerät noch nicht
+geprüft“ hinaus; fällt er negativ aus, gilt Option C (siehe „Rückfall je Ergebnis“).
+
+### Festlegungen aus Inkrement 20d (Review, 2027-01-02)
+
+1. **Rückfall ohne lesbaren Verlauf:** Mode-Werte zählen nur, wenn das Vacuum `cleaning` meldet (dann ist das
+   `last_changed` der Laufbeginn). In jedem anderen Zustand (`returning`, `paused`, `error`, `docked`) sind alle
+   Teilwerte „nicht ermittelbar“ (null). Grund: Ein Wert vor dem synthetischen Laufstart lässt sich nicht von einem
+   mitten im Lauf geänderten unterscheiden; null ist besser als eine falsche Anzeige (AC-291). Das verschärft
+   Folge 4 oben.
+2. **Fehlt `fan_speed` in einer Zeile** (oder ist das Vacuum `unavailable`), bleibt der ältere Wert stehen; es
+   entsteht kein Ereignis. Live und im Replay gleich. Das ist eine bewusste Regel und keine Ableitung von null.
+3. **Ohne jede Mode-Rolle** (Reinigungsmodus, Wisch-Modus, Wischintensität fehlen alle) gibt es keinen
+   Attributabruf und keine Live-Erfassung von `fan_speed`; der Modus bleibt null und es bleibt bei einem Abruf wie
+   bisher (AC-315).
+4. **Verdrahtung:** Die Karte (`roborock-card.ts`) übergibt die Mode-Rollen erst in 20e an den Controller.
+5. **Gleichstempel, Live:** Ein Mode-Ereignis, das live erst nach dem Vacuum-Ereignis desselben Stempels eintrifft,
+   zählt erst für den nächsten Lauf; im Replay sortiert `RANK` es davor. Für eigene Starts unkritisch (Wechsel ≈ 32 s
+   vor `cleaning`), für App-Starts hängt es an G-5 (c)/(d).

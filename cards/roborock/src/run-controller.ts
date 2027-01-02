@@ -1,6 +1,7 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { decodeJob, type Job } from "./core/job-codec";
 import { type Room, type RoomMap, selectedMap } from "./core/rooms";
+import type { RunMode } from "./core/run-mode";
 import {
   createRunState,
   nextDeadline,
@@ -14,7 +15,7 @@ import {
   selectRunView,
   type VacuumState,
 } from "./core/run-reducer";
-import { type HistoryRows, loadHistory } from "./ha/history";
+import { type FanRow, type HistoryRows, loadFanHistory, loadHistory } from "./ha/history";
 import type { Hass, HassEntity } from "./types";
 
 /**
@@ -30,6 +31,10 @@ export interface RunSources {
   selected_map: string | null;
   job_helper: string | null;
   maps: readonly RoomMap[] | null;
+  /** Mode roles (ADR 0009): select entity ids; absent or null = role not available. */
+  cleaning_mode?: string | null;
+  mop_mode?: string | null;
+  mop_intensity?: string | null;
   /** True while `maps` is still being loaded (not after an error or timeout). */
   maps_loading?: boolean;
 }
@@ -37,10 +42,32 @@ export interface RunSources {
 /** Most live events kept for a repeated replay while the maps load. */
 const MAX_WAIT_EVENTS = 500;
 
-type Role = "vacuum" | "room" | "status" | "error";
+/** The select roles `mode`, `mop_mode`, `mop_intensity` are the parts of the run mode (ADR 0009). */
+type ModeRole = "mode" | "mop_mode" | "mop_intensity";
+type Role = "vacuum" | "room" | "status" | "error" | ModeRole;
 type HistoryState = "loading" | "ready" | "unavailable";
 
-const ROLES: readonly Role[] = ["vacuum", "room", "status", "error"];
+const ROLES: readonly Role[] = [
+  "vacuum",
+  "room",
+  "status",
+  "error",
+  "mode",
+  "mop_mode",
+  "mop_intensity",
+];
+const isModeRole = (role: Role): role is ModeRole =>
+  role === "mode" || role === "mop_mode" || role === "mop_intensity";
+
+/** Everything one history request round brings: the states and the vacuum's `fan_speed` rows. */
+interface HistoryData {
+  rows: HistoryRows;
+  fan: readonly FanRow[];
+}
+
+/** The suction is asked (history and live) only when the card knows at least one mode role. */
+const hasModeRole = (sources: RunSources): boolean =>
+  Boolean(sources.cleaning_mode || sources.mop_mode || sources.mop_intensity);
 const VACUUM_STATES: ReadonlySet<string> = new Set([
   "docked",
   "idle",
@@ -96,7 +123,21 @@ function changedAt(entity: HassEntity): number {
   return Number.isNaN(seconds) ? nowSeconds() : seconds;
 }
 
+/** Second the entity was last updated (an attribute update does not change `last_changed`). */
+function updatedAt(entity: HassEntity): number {
+  const seconds = Date.parse(entity.last_updated ?? "") / 1000;
+  return Number.isNaN(seconds) ? changedAt(entity) : seconds;
+}
+
+/** One mode event per change of the suction value (the rows come oldest first). */
+function fanEvents(rows: readonly FanRow[]): RunEvent[] {
+  return rows
+    .filter((row, index) => row.fan !== rows[index - 1]?.fan)
+    .map((row) => ({ type: "mode", at: row.at, part: "fan", value: row.fan }));
+}
+
 function eventOf(role: Role, state: string, at: number): RunEvent | null {
+  if (isModeRole(role)) return { type: "mode", at, part: role, value: state };
   switch (role) {
     case "vacuum":
       return {
@@ -110,6 +151,8 @@ function eventOf(role: Role, state: string, at: number): RunEvent | null {
       return { type: "status", at, status: state };
     case "error":
       return UNREADABLE.has(state) ? null : { type: "error", at, error: state };
+    default:
+      return null;
   }
 }
 
@@ -126,6 +169,9 @@ function roleIds(sources: RunSources): Partial<Record<Role, string>> {
   if (sources.current_room) ids.room = sources.current_room;
   if (sources.status) ids.status = sources.status;
   if (sources.error) ids.error = sources.error;
+  if (sources.cleaning_mode) ids.mode = sources.cleaning_mode;
+  if (sources.mop_mode) ids.mop_mode = sources.mop_mode;
+  if (sources.mop_intensity) ids.mop_intensity = sources.mop_intensity;
   return ids;
 }
 
@@ -176,7 +222,9 @@ export class RunController implements ReactiveController {
    * History rows of a replay made while the maps were not loaded yet (get_maps is slower than the
    * history): without rooms the plan cannot be built, so the replay is repeated once the maps arrive.
    */
-  private rowsAwaitingMaps: HistoryRows | null = null;
+  private rowsAwaitingMaps: HistoryData | null = null;
+  /** Last `fan_speed` value given to the reducer (live); null until seen. */
+  private seenFan: string | null = null;
   private lastAt = Number.NEGATIVE_INFINITY;
   private planSignature: string | null = null;
   private helperText: string | null = null;
@@ -324,6 +372,7 @@ export class RunController implements ReactiveController {
     this.latest = null;
     this.historyState = "loading";
     this.seen = {};
+    this.seenFan = null;
     this.buffer = [];
     this.rowsAwaitingMaps = null;
     this.ownLaunch = null;
@@ -389,7 +438,23 @@ export class RunController implements ReactiveController {
       const event = eventOf(role, entity.state, at);
       if (event) events.push(event);
     }
+    const fan = this.fanEvent(hass, sources);
+    if (fan) events.push(fan);
     return sortEvents(events);
+  }
+
+  /**
+   * The suction is an attribute of the vacuum, so only its value counts as a change (stamp
+   * `last_updated`), and only when a mode role exists (AC-315).
+   */
+  private fanEvent(hass: Hass, sources: RunSources): RunEvent | null {
+    const entity = hass.states[sources.vacuum];
+    const fan = entity?.attributes.fan_speed;
+    if (!entity || !hasModeRole(sources) || typeof fan !== "string" || fan === this.seenFan) {
+      return null;
+    }
+    this.seenFan = fan;
+    return { type: "mode", at: updatedAt(entity), part: "fan", value: fan };
   }
 
   private follow(hass: Hass, sources: RunSources): void {
@@ -399,10 +464,10 @@ export class RunController implements ReactiveController {
     if (this.rowsAwaitingMaps) {
       if (sources.maps !== null) {
         // The maps arrived: rebuild from the history and every live event since (the reducer is reset).
-        const rows = this.rowsAwaitingMaps;
+        const data = this.rowsAwaitingMaps;
         this.rowsAwaitingMaps = null;
         this.buffer.push(...events);
-        this.replay(rows, sources);
+        this.replay(data, sources);
         this.buffer = [];
         return;
       }
@@ -464,32 +529,49 @@ export class RunController implements ReactiveController {
   private async load(generation: number, hass: Hass, sources: RunSources): Promise<void> {
     const ids = Object.values(roleIds(sources));
     let start = this.windowStart(hass, sources);
-    let lastRows: HistoryRows = {};
+    let last: HistoryData = { rows: {}, fan: [] };
     for (let widened = false; ; widened = true) {
-      let rows: HistoryRows;
+      let data: HistoryData;
       try {
-        rows = await loadHistory(hass, ids, start);
+        data = await this.ask(hass, ids, sources, start);
       } catch {
         if (generation === this.generation) this.fallBack();
         return;
       }
       if (generation !== this.generation) return;
-      if (!this.readable(rows, sources)) {
+      if (!this.readable(data.rows, sources)) {
         this.fallBack();
         return;
       }
-      lastRows = rows;
+      last = data;
       if (this.latest === null) return;
-      this.replay(rows, this.latest.sources);
-      if (widened || !this.runMissing(rows)) break;
+      this.replay(data, this.latest.sources);
+      if (widened || !this.runMissing(data.rows)) break;
       start -= WIDEN_SECONDS;
     }
     this.historyState = "ready";
     this.buffer = [];
     const current = this.latest?.sources;
     const waits = current?.job_helper != null && current.maps === null && current.maps_loading;
-    this.rowsAwaitingMaps = waits ? lastRows : null;
+    this.rowsAwaitingMaps = waits ? last : null;
     this.commit();
+  }
+
+  /**
+   * The state request and, in parallel, the attribute request for the suction (only with a mode role).
+   * A failing attribute request leaves just the suction out; a failing state request rejects.
+   */
+  private async ask(
+    hass: Hass,
+    ids: readonly string[],
+    sources: RunSources,
+    start: number,
+  ): Promise<HistoryData> {
+    const fan: Promise<readonly FanRow[]> = hasModeRole(sources)
+      ? loadFanHistory(hass, sources.vacuum, start).catch(() => [])
+      : Promise.resolve([]);
+    const [rows, fanRows] = await Promise.all([loadHistory(hass, ids, start), fan]);
+    return { rows, fan: fanRows };
   }
 
   /** 60 s before the plan time or the last vacuum change, whichever is earlier (AC-67, no upper limit). */
@@ -532,9 +614,9 @@ export class RunController implements ReactiveController {
   }
 
   /** Feeds history, plan and the live events buffered meanwhile to a fresh reducer state. */
-  private replay(rows: HistoryRows, sources: RunSources): void {
+  private replay({ rows, fan }: HistoryData, sources: RunSources): void {
     this.spendLaunch([]);
-    const events: RunEvent[] = [...this.buffer];
+    const events: RunEvent[] = [...this.buffer, ...fanEvents(fan)];
     for (const role of ROLES) {
       const id = roleIds(sources)[role];
       for (const row of id === undefined ? [] : (rows[id] ?? [])) {
@@ -558,12 +640,16 @@ export class RunController implements ReactiveController {
     if (this.hidesReplayedResult()) {
       // Only the hidden run goes: the last value of each role and the plan stay for the next run (AC-67).
       this.resetMachine();
-      for (const type of ["vacuum", "room", "status", "error", "plan"] as const) {
-        const last = sorted
-          .filter((event) => event.type === type && !isUnreadableVacuum(event))
-          .at(-1);
-        if (last) this.feed(last);
-      }
+      const parts: readonly (keyof RunMode)[] = ["mode", "fan", "mop_mode", "mop_intensity"];
+      const lastModes = parts.map((part) =>
+        sorted.filter((event) => event.type === "mode" && event.part === part).at(-1),
+      );
+      const lastOthers = (["vacuum", "room", "status", "error", "plan"] as const).map((type) =>
+        sorted.filter((event) => event.type === type && !isUnreadableVacuum(event)).at(-1),
+      );
+      // Fed together in order, so a later mode stamp does not re-date the other events.
+      const lasts = [...lastModes, ...lastOthers].filter((e): e is RunEvent => e !== undefined);
+      for (const event of sortEvents(lasts)) this.feed(event);
       this.refreshView();
     }
   }
@@ -588,10 +674,20 @@ export class RunController implements ReactiveController {
     if (latest) {
       const { hass, sources } = latest;
       this.seen = {};
-      // The run start comes first: the present values are reports made during the run (AC-149).
-      const events = sortEvents(this.changes(hass, sources).flatMap((e) => this.withRunStart(e)));
-      for (const event of events.filter((e) => e.type === "vacuum")) this.feed(event);
-      for (const event of events.filter((e) => e.type !== "vacuum")) this.feed(event);
+      this.seenFan = null;
+      // The run start comes first: the present values are reports made during the run (AC-149). Only
+      // mode values older than the run start go before it (they are the modes of the run, AC-291).
+      const all = sortEvents(this.changes(hass, sources).flatMap((e) => this.withRunStart(e)));
+      // Without history the mode values count only while cleaning: then last_changed is the run
+      // start; otherwise they are not determinable (AC-291, AC-292, ADR 0009 consequence 4).
+      const cleaning = hass.states[sources.vacuum]?.state === "cleaning";
+      const events = cleaning ? all : all.filter((e) => e.type !== "mode");
+      const vacuum = events.filter((e) => e.type === "vacuum");
+      const startAt = Math.min(...vacuum.map((e) => e.at));
+      const older = (e: RunEvent): boolean => e.type === "mode" && e.at <= startAt;
+      for (const event of events.filter(older)) this.feed(event);
+      for (const event of vacuum) this.feed(event);
+      for (const event of events.filter((e) => e.type !== "vacuum" && !older(e))) this.feed(event);
       if (this.ownLaunch) this.feed(this.ownLaunch);
       this.refreshView();
     }
