@@ -3,7 +3,8 @@
 - **Status:** Angenommen (Nutzer 2027-01-02: E-5 und Release-Schnitt entschieden). Zusatztext-Tabelle und
   Fensterlänge werden durch das Gerätetest-Gate G-6 bestätigt, nicht blockiert.
 - **Datum:** 2027-01-02
-- **Spec:** docs/specs/roborock-card-v0.4.x-letzter-auftrag-entwurf.md (AC-317 bis AC-341)
+- **Spec:** docs/specs/roborock-card-v0.4.x-letzter-auftrag-entwurf.md (AC-317 bis AC-348; AC-342 bis AC-348
+  über Entscheidung AF-8 am Ende dieses ADR)
 - **Bezug:** ADR 0006 (Entscheidung 3, Risiko 8, V-1 bis V-3, F-8, W-2/W-4, Y-1), ADR 0009 (Inkremente 20c/20d,
   AC-292, AC-297), `docs/architecture.md` §8 Lauf-Erkennung
 
@@ -414,7 +415,7 @@ Spec nicht (A-5 spricht von Fremdstarts).
 
 | Ort | Änderung |
 |---|---|
-| `src/core/run-reducer.ts` | `RESUME_WINDOW_SECONDS`, `MAX_PLAN_AGE_SECONDS = 600` (exportiert); `Run.suspended`, `Run.resumed`, `Run.end_requested`; `onVacuum` (Unterbrechung, Fortsetzung vor Laufbeginn-Prüfung); `settle` (Ablauf, Grenzwertregel); `nextDeadline` (Minimum dreier Fristen); `onRoom` (keine Meldung in Unterbrechung); `onStatus` (F-8 nur vor erster Unterbrechung); `onLaunch` und `plan` (E-5); Ereignis `card_end`; `RunView.interruption`, `DOCK_NOTE_STATUSES`; Vertragskommentar. |
+| `src/core/run-reducer.ts` | `RESUME_WINDOW_SECONDS`, `MAX_PLAN_AGE_SECONDS = 600` (exportiert); `Run.suspended`, `Run.resumed`, `Run.end_requested`; `onVacuum` (Unterbrechung, Fortsetzung vor Laufbeginn-Prüfung); `settle` (Ablauf, Grenzwertregel); `nextDeadline` (Minimum dreier Fristen); `onRoom` (keine Meldung in Unterbrechung); `onStatus` (F-8 nur vor erster Unterbrechung); `onLaunch` und `plan` (E-5); Ereignis `card_end`; `RunView.interruption`, `DOCK_NOTE_STATUSES`; Vertragskommentar. AF-8: `SAME_TIME_SECONDS`, `Machine.vacuum_since`/`home_at`/`home_left_at`/`held`, `Run.home_end_at`, `AFTER_RUN_NOTE_STATUSES`, `RunView.ended_at`. |
 | `src/run-controller.ts` | `endFromCard()`, `ownEnd` (Wiedereinspeisen im Replay und `fallBack`, Abräumen bei `reset`); `RANK` für `card_end` (nach `launch`, Reihenfolge ist für das Ergebnis gleichgültig); Fristschleife nach dem Replay; `runMissing` mit „kürzlich angedockt“; Klassenkommentar. |
 | `src/roborock-card.ts` | Nach erfolgreichem `stop`/`return_home` (`onAction`, `onStopDialogDock`) `runController.endFromCard()`; `interruption` an `RunListState` durchreichen. |
 | `src/ui/run-list-view.ts`, `src/ui/styles.ts` | Zusatztext im Auftragskopf, ohne Höhensprung (Vorgabe ui-designer). |
@@ -528,7 +529,7 @@ gehört in das Inkrement, das die Semantik ändert.
 | 21-G6 | Gerätetest G-6 (a) bis (g), Nachtrag hier | Gate für Abnahme 21f | – | nein | – |
 | 21a | Planalter 600 s (AF-3), Grenzwerte, Migration der 120-s-Tests | AC-317, AC-318, AC-319, AC-320, AC-336 | – | nein | sonnet/sonnet/sonnet |
 | 21b | Reducer-Kern Unterbrechung: `suspended`, Fortsetzung, Ablauf über `nextDeadline`/`settle`, Bewertung, Räume ruhen, Vorwert ruht, neuer Start im Fenster beendet (E-5, `onLaunch`/`plan`); Migration der Reducer-Tests (Fensterablauf ergänzen) | AC-321, AC-322, AC-324, AC-325, AC-326, AC-330, AC-335, AC-337, AC-338, AC-339, AC-341 (Reducer) | 21a | nein | sonnet/sonnet/**opus** (Kern, hohe Regressionsgefahr) |
-| 21c | Reducer-Ergänzungen: `RunView.interruption` + `DOCK_NOTE_STATUSES`, `card_end`, F-8-Abgrenzung (AF-4) | AC-327 (Reducer), AC-329 (Zuordnung), AC-331 (nur `docked`), AC-340 | 21b | nein | sonnet/sonnet/sonnet |
+| 21c | Reducer-Ergänzungen: `RunView.interruption` + `DOCK_NOTE_STATUSES`, `card_end`, F-8-Abgrenzung (AF-4); **Lauf-Ende über den Heimfahrt-Status, stehendes Ergebnis, Hinweis zur Nacharbeit (AF-8)** | AC-327 (Reducer), AC-329 (Zuordnung), AC-331 (nur `docked`), AC-340; AC-342, AC-343 (Zuordnung), AC-344, AC-345, AC-346, AC-347 (Reducer), AC-348 | 21b | nein | sonnet/sonnet/**opus** (AF-8: Reihenfolge- und Toleranzregeln) |
 | 21d | Controller und Karte: `endFromCard`/`ownEnd`, Aufrufe nach Stopp/„Zum Dock“, Fristschleife, `runMissing` „kürzlich angedockt“; Migration der Controller-Tests; Nutzerdaten-Replay; E-5 live, im Replay und auf zweitem Gerät | AC-327 (lokal), AC-332, AC-333, AC-334, AC-341 (Controller) | 21c | nein | sonnet/sonnet/sonnet (opus ab 250 Zeilen) |
 | 21e | UI: Zusatztext im Auftragskopf, i18n de/en, Barrierefreiheit, kein Höhensprung | AC-328, AC-329 (Text), AC-331 | 21c | **ja, Vorgabe vor Rot** | sonnet/sonnet/sonnet |
 | 21f | E2E, README (Grenzen: Fenster, A-5, Wäsche > 6 min, Recorder, Helfer überschrieben, Planalter), `docs/architecture.md` §8 (Phasendiagramm, Fristen, Plan-Zuordnung), Verweis in ADR 0006 Risiko 8, Spec in `roborock-card.md` einarbeiten | alle, Abnahme | 21a–21e, G-6 | nein | **Abnahme opus** |
@@ -545,4 +546,314 @@ Die Versionsanhebung und der Tag folgen nach 20f, nicht schon nach 21f.
 
 Keine offen. Release-Schnitt und E-5 sind am 2027-01-02 vom Nutzer entschieden. AF-7 ist eine technische
 Umsetzungsentscheidung innerhalb von E-5/AC-341 (Nachtrag 2027-01-02), keine Nutzerfrage. Im Spec-Entwurf kann
-AF-7 als geklärt markiert werden (Verweis auf diesen Abschnitt).
+AF-7 als geklärt markiert werden (Verweis auf diesen Abschnitt). Zu AF-8 siehe „Rückfragen AF-8“ am Ende.
+
+## Nachtrag Gerätetest (2027-01-02) – Teilergebnis G-6
+
+**Geltung:** Teilergebnis für **ein** Gerät und **eine** Firmware (Roborock S8 MaxV Ultra, Core-Integration
+Roborock), zwei vom Nutzer gelieferte, anonymisierte Läufe, Zeiten relativ. Andere Modelle, Firmwarestände und
+Stations-Einstellungen (Waschmodus, Waschintervall) sind nicht belegt. Der Text oben bleibt unverändert.
+
+**Daten (verdichtet), Vacuum / Status-Sensor:**
+
+- **Lauf 2** (Start aus der Karte, Helfer bei P = T0; 3 Räume, 2 Wiederholungen, Wischen mit Station):
+  T0 + 0:01 `docked` / `washing_the_mop` (Vorwäsche) → T0 + 2:32 `cleaning` / `segment_cleaning` →
+  10:47 `returning` / `going_to_wash_the_mop` → 11:29 `docked` / `washing_the_mop` → 15:17 `cleaning` /
+  `segment_cleaning` → 20:16 `returning` / `going_to_wash_the_mop` → 21:08 `docked` / `washing_the_mop` →
+  24:53 `cleaning` / `segment_cleaning` → **37:37 `returning` / `returning_home` (Lauf-Ende)** → 38:31 `docked` /
+  `washing_the_mop` → 42:34 `emptying_the_bin` → 42:58 `washing_the_mop` → 43:00 `charging`.
+- **Lauf 1** (Start aus der Karte, nur Saugen, keine Zwischenrückkehr): L1 + 0:32 `cleaning` / `segment_cleaning`
+  → **48:17 `returning` / `returning_home`** → 50:26 `docked` / `charging` → + 0:01 `emptying_the_bin` →
+  + 0:26 `charging`.
+- Status und Vacuum wechseln jeweils in derselben Sekunde. Kein `idle` zwischendurch.
+
+**Bewertung je Punkt:**
+
+| Punkt | Ergebnis | Befund |
+|---|---|---|
+| (a) | **positiv** | Folge `returning` → `docked` → `cleaning` wie erwartet. Stationsphasen (`docked` bis `cleaning`, maßgeblich für das Fenster): **228 s** und **225 s**, Reserve zu 360 s: 132 s (Faktor ≈ 1,6). Die Anfahrt (42 s bzw. 52 s `returning`) zählt nicht zum Fenster. |
+| (a') | **positiv** | Beim Weiterreinigen meldet der Status `segment_cleaning`, nie `cleaning`. F-8 hätte auf diesem Gerät nicht fälschlich verworfen. AF-4 Option A bleibt trotzdem richtig (modellunabhängiger Schutz, AC-340); kein zusätzlicher Vertragstest nötig. |
+| (a'') | **positiv** | An der Station (Vacuum `docked`) kommen nur `washing_the_mop`, `emptying_the_bin`, `charging` vor. `DOCK_NOTE_STATUSES` ist für dieses Gerät **vollständig**, keine Ergänzung. `going_to_wash_the_mop` und `returning_home` treten nur bei Vacuum `returning` auf; dort ist der Lauf noch nicht unterbrochen (Beginn erst bei `docked`, AF-2 Punkt 2), und AC-331 schließt den Zusatztext aus. Sie bleiben „läuft“ und gehören **nicht** in die Liste. Meldet der Status einmal verspätet, greift der Rückfall `"docked"` (AC-329). |
+| (b) | **positiv** | Vorwäsche: Laufbeginn **152 s** nach P. Bestätigt Ursache 1 (> 120 s) und liegt deutlich unter 600 s (AF-3). Deckt sich mit dem Prüfbeispiel von AC-317. |
+| (c), (d) | offen | Neuladen und zweites Gerät nicht geprüft. |
+| (e) | nicht beobachtet | Siehe „Nachladen“ unten. |
+| (f) | offen | Stopp / „Zum Dock“ aus der Karte nicht geprüft. |
+| (g) | offen | `last_clean_end` nicht im Auszug; AC-323 bleibt ungeprüft. |
+
+**Nacharbeit nach dem letzten Andocken (Lauf 2: 269 s, Lauf 1: 26 s):** Sie ist **keine** Reserve-Frage. Nach dem
+letzten `docked` folgt kein `cleaning`; das Fenster verzögert dort nur die Ergebnisanzeige (Risiko 1). Ein Ablauf
+während der Nacharbeit ist unschädlich, weil der Zusatztext nur die Unterbrechung beschreibt. Beim Lauf 2 erscheint
+das Ergebnis 6:54 nach dem Beginn der Rückfahrt.
+
+**Nachladen mitten im Lauf (e, unbelegt, Einschätzung):** Nachladen bis zur Fortsetzung dauert erfahrungsgemäß weit
+länger als 6 Minuten. Tritt es auf, zerfällt der Lauf trotz Fenster in zwei (Risiko 2); kein sinnvoller Fensterwert
+deckt das ab. Empfehlung: dokumentierte Grenze im README (21f), keine Vergrößerung des Fensters dafür.
+
+**Fenstergröße 360 s:** **beibehalten.** Die gemessenen Zwischenwäschen haben 37 % Reserve. Eine Vergrößerung
+verzögert **jedes** Ergebnis gleich stark (Risiko 1) und deckt das Nachladen trotzdem nicht ab. Nicht belegt ist,
+ob intensivere Wascheinstellungen der Station die Wäsche über etwa 300 s verlängern. Zeigt ein weiterer Lauf mit der
+stärksten Einstellung mehr als 300 s, wird die Konstante nach Rückfrage erhöht (Spec AC-335 nachziehen).
+
+**Bewertung: Lauf-Ende am Status `returning_home` sofort erkennen (nicht beschlossen).**
+
+Befund: Auf diesem Gerät unterscheidet der Status die letzte Rückfahrt (`returning_home`) von der Rückfahrt zur
+Zwischenwäsche (`going_to_wash_the_mop`) in beiden Läufen eindeutig und gleichzeitig mit `returning`. Idee: Meldet
+der Status während `returning` eines aktiven Laufs `returning_home`, beendet das folgende `docked` den Lauf sofort
+(ohne Fenster), Bewertung nach AC-322. Technisch passt das in den Mechanismus `end_requested` aus AF-6 (21c): ein
+Laufflag, das `onStatus` setzt und `cleaning` bzw. ein anderer Statuswert vor `docked` zurücksetzt; ohne
+Status-Sensor, bei `unavailable`/`unknown` oder verspäteter Meldung gilt das Fenster unverändert. Aufwand S
+(etwa 15 bis 25 Zeilen Produktivcode), Replay deterministisch, weil der Status im Verlauf steht und Minuten vor
+`docked` liegt.
+
+Risiken:
+
+1. **Modellabhängigkeit:** Ein Gerät, das auch für Zwischenwäsche, Absaugen oder Nachladen `returning_home`
+   meldet, beendet den Lauf zu früh; die Fortsetzung wird ein Lauf ohne Plan und verschwindet nach dem Neuladen,
+   also genau der Fehler, den dieses ADR behebt. Belegt ist nur ein Gerät.
+2. **Konflikt mit AC-326 (A-3):** „Zum Dock“ aus der App meldet vermutlich ebenfalls `returning_home`. Eine
+   Fortsetzung aus der App innerhalb von 6 Minuten wäre dann ein neuer Lauf statt einer Fortsetzung. Das ändert eine
+   verbindliche Nutzerentscheidung und braucht `/discover`.
+3. **Nachladen:** verschlechtert sich praktisch nicht, weil es das Fenster ohnehin überschreitet (siehe oben).
+4. **Status-Sensor optional:** Das Verhalten hinge davon ab, ob der Sensor erkannt ist, und Karten ohne Sensor
+   zeigten das Ergebnis später als solche mit Sensor.
+
+**Überholt durch Entscheidung AF-8 (Nutzer 2027-01-02, Spec AC-342 bis AC-348, Umsetzung in 21c).** Ursprünglich:
+**Empfehlung: später**, nicht in 21b oder 21c. Begründung: 21b läuft, die Fenster-Semantik ist frisch entschieden,
+der Beleg stammt von einem Gerät, und Risiko 2 ist eine Spec-Frage. Sinnvoller Zeitpunkt: nach v0.4.3 als eigene
+Spec-Ergänzung, sobald (f) und ein „Zum Dock“ aus der App beobachtet sind. Wünscht der Nutzer es doch jetzt, gehört
+es in **21c** (dort entsteht `end_requested`), nicht in 21b. Formulierungsvorschlag für die Spec (nicht übernommen):
+
+> **AC-3xx [Vorschlag]:** Given ein aktiver, nicht unterbrochener Lauf, der Status-Sensor ist konfiguriert bzw.
+> erkannt und meldete während der laufenden Rückfahrt (`returning`) zuletzt `returning_home`. When das Vacuum danach
+> `docked` meldet, Then endet der Lauf sofort ohne Wiederaufnahmefenster, bewertet als reguläres Ende (AC-322), und
+> ein folgendes `cleaning` ist ein neuer Laufbeginn. Fehlt der Sensor, meldet er `unavailable`/`unknown` oder einen
+> anderen Wert, gilt AC-322 unverändert. Ausnahme zu AC-326.
+
+**Auswirkung auf die Inkremente:**
+
+- **21b** (läuft): keine Änderung; Konstanten und Semantik bleiben.
+- **21c:** `DOCK_NOTE_STATUSES` unverändert (vier Werte). Ein Testfall sichert ab, dass `going_to_wash_the_mop` und
+  `returning_home` bei Vacuum `returning` keinen Zusatztext erzeugen (AC-331).
+- **21d:** Lauf 2 als Ereignisfolge des geplanten Nutzerdaten-Replays (zwei Fortsetzungen nach 228 s bzw. 225 s,
+  Ende bei `docked` + 360 s, Vorwäsche 152 s).
+- **21e:** Der Zusatztext wechselt am Ende binnen Sekunden (`charging` → `emptying_the_bin` → `charging`). Vorgabe
+  an den ui-designer: kein Einblenden je Wechsel, keine eigene Ansage je Wechsel (AC-331: Teil des Laufstatus, keine
+  Live-Ansage).
+- **21f:** README-Grenzen um „Nachladen mitten im Lauf teilt den Lauf“ ergänzen; G-6 (c), (d), (f), (g) vor der
+  Abnahme nachholen.
+- **20c** (ADR 0009): siehe dortigen Nachtrag (Rücksprung der Modus-Werte bei `returning` am Lauf-Ende).
+
+## Entscheidung AF-8: Lauf-Ende über den Heimfahrt-Status, stehendes Ergebnis, Hinweis zur Nacharbeit
+
+Nachtrag 2027-01-02 zum Spec-Entwurf (AC-342 bis AC-348, Inkrement 21c). Ersetzt die Empfehlung „später“ aus dem
+Nachtrag Gerätetest. Grundlage:
+
+- **Nutzerentscheidungen (verbindlich):** Ende beim `docked` nach `returning_home` (AC-342); Ergebnis sofort plus
+  kleiner Hinweis während Waschen/Leeren (AC-343); ein folgendes `cleaning` ist ein neuer Lauf ohne Plan, das
+  Ergebnis bleibt stehen (AC-344); AC-326/A-3 gilt dafür nicht (AC-345).
+- **Standards des Hauptgesprächs [Vorschlag]:** Rückfall auf das Fenster (AC-346), dieselbe Regel im Replay und auf
+  dem zweiten Gerät (AC-347), Meldungen derselben Sekunde (AC-348). **K-8:** Ein Lauf ohne Plan nach einem so
+  beendeten Lauf bleibt live ausgeblendet, das Ergebnis steht bis zum nächsten Lauf **mit** Plan bzw. bis zum
+  eigenen Start (AC-166). **K-9:** Hinweis nur bei `washing_the_mop` und `emptying_the_bin`, nicht bei `charging`.
+
+**Befund im Bestand (Stand 21b, `run-reducer.ts`):**
+
+- `feed` im Controller klemmt live jede Zeit auf `lastAt` (`run-controller.ts:545-548`); das Replay sortiert nach
+  `at`, bei Gleichstand nach `RANK` (vacuum 1 vor status 3, `:54-59`, `:110`). Zeiten sind **Sekunden mit
+  Bruchteil** aus `last_changed` (`changedAt`, `:82-85`). „Dieselbe Sekunde“ (AC-348) heißt deshalb nicht „gleicher
+  Wert“: Der Status kann einige Millisekunden **vor** oder **nach** dem Vacuum liegen. Live kommt er zudem je nach
+  Zustellung in einem eigenen `hass`-Update vor oder nach dem Vacuum; die Karte sieht dann eine andere Folge als das
+  Replay (dort nach `at` sortiert, live auf `lastAt` geklemmt).
+- Bei Lauf 2 des Nachtrags kommen `docked` und `washing_the_mop` in derselben Sekunde. Eine Regel „ein anderer
+  Statuswert vor `docked` hebt den Heimfahrt-Status auf“ (AC-346) würde bei Zustellung Status vor Vacuum das Ende
+  verhindern. Eine reine Flag-Logik ist also reihenfolgeabhängig.
+- `hidesReplayedResult` (`:508-512`) blendet nur einen **beendeten** Lauf ohne Zeilen aus. Nach AC-344 ist der
+  letzte Lauf des Verlaufs aber ein **aktiver** Lauf ohne Plan; der beendete Lauf davor ist heute nach
+  `startRun` nicht mehr im Zustand (`machine.run` wird ersetzt). Ohne Änderung zeigte das Replay den neuen Lauf ohne
+  Plan statt des Ergebnisses.
+- Die Endzeit kommt aus `last_clean_end` (AF-2 Punkt 7). Endet der ausgeblendete Lauf ohne Plan, schreibt das Gerät
+  dort dessen Ende; das stehende Ergebnis bekäme eine fremde Endzeit. AC-342 legt die Endzeit aber auf das `docked`
+  des Heimfahrt-Endes, AC-344 verlangt ein unverändertes Ergebnis.
+- Kein bestehender Test und keine Fixture enthält `returning_home` (geprüft im Kartenpaket).
+
+### Teilfrage 1: Wie erkennt der Reducer den Heimfahrt-Status?
+
+**Option A: Zeitmarken am Zustand, Auswertung beim `docked` mit 1 s Toleranz (empfohlen)**
+
+`Machine` bekommt `vacuum_since` (Zeit des letzten lesbaren Vacuum-Wechsels), `home_at` (Zeit der letzten Meldung
+`returning_home`, sonst `null`) und `home_left_at` (Zeit des ersten anderen Statuswerts nach `home_at`, auch
+`unavailable`/`unknown`, sonst `null`). Konstante `SAME_TIME_SECONDS = 1`. Eine Rückfahrt mit Beginn `R`
+(`vacuum_since` beim Wechsel nach `returning`) endet mit Heimfahrt-Status beim `docked` zur Zeit `D`, wenn
+`home_at ≥ R − 1` **und** (`home_left_at = null` **oder** `home_left_at ≥ D − 1`).
+
+- Vorteile: reihenfolgeunabhängig innerhalb der Toleranz (AC-348), live und Replay gleich, obwohl die Folgen sich
+  unterscheiden; eine „abgebrochene Rückfahrt“ (AC-346: `cleaning`, danach neue Rückfahrt) fällt ohne
+  Rücksetzregel heraus, weil `R` dann neuer ist als `home_at`. Keine Abhängigkeit von `RANK`. Rein und
+  deterministisch, drei Zahlen im serialisierbaren Zustand.
+- Nachteile: eine neue Zeitkonstante; die Regel ist erklärungsbedürftiger als ein Flag. Ein Gerät, das den Status
+  `returning_home` **vor** dem Vacuum-Wechsel nach `returning` um mehr als 1 s meldet, fällt auf das Fenster zurück
+  (sicherer Fehler, AC-346).
+- Aufwand: S–M (etwa 35 bis 50 Zeilen).
+
+**Option B: Laufflag `Run.returning_home`, gesetzt von `onStatus`, gelöscht von jedem anderen Status und jedem
+Vacuum außer `returning`/`docked`; auswerten beim `docked`**
+
+- Vorteile: naheliegend, kleinster Zustand, passt optisch zu `end_requested` (AF-6).
+- Nachteile: **reihenfolgeabhängig.** Status `washing_the_mop` in derselben Sekunde vor `docked` löscht das Flag;
+  `returning_home` vor dem Vacuum `returning` (Status einige Millisekunden früher) trifft noch auf `cleaning` und wird
+  verworfen. Live und Replay können verschieden enden (bricht AC-347/AC-348). Eine Vermischung mit `end_requested`
+  ist ausgeschlossen, weil ein Statuswechsel ein Beenden aus der Karte nicht aufheben darf; es braucht also ohnehin ein
+  eigenes Flag.
+- Aufwand: S (etwa 20 Zeilen) plus Sonderfälle, die am Ende auf Option A hinauslaufen.
+
+**Option C: Vorverarbeitung im Controller (synthetisches Ereignis `home_end`)**
+
+- Nachteile: zweiter Regelort, Live- und Replay-Pfad getrennt, derselbe Einwand wie AF-2 Option C. Verworfen.
+
+**Gewählt: Option A.** Nur sie erfüllt AC-348 unabhängig von Zustellreihenfolge und Bruchteilen der Sekunde.
+
+### Teilfrage 2: Wie bleibt das Ergebnis über einen folgenden Lauf ohne Plan stehen (AC-344, K-8)?
+
+**Option A: gehaltenes Ergebnis im Reducer (`Machine.held`), Ansicht wählt es (empfohlen)**
+
+`startRun` setzt `held`, wenn der neue Lauf **keinen** Plan bekommt: `held = machine.held ?? (vorheriger Lauf
+beendet mit Heimfahrt-Ende ? vorheriger Lauf : null)`; bekommt er einen Plan, `held = null`. `onLaunch` und
+`adoptLatePlan` (AC-141, Lauf bekommt nachträglich einen Plan) setzen `held = null`. `selectRunView` zeigt `held`,
+solange `held ≠ null` und der aktuelle Lauf keinen Plan hat (aktiv oder beendet). Der gehaltene Lauf bleibt über
+weitere Läufe ohne Plan hinweg der ursprüngliche.
+
+- Vorteile: Live und Replay identisch ohne neue Controller-Logik. `hidesReplayedResult` bleibt **unverändert**: Die
+  Ansicht nach dem Replay ist das gehaltene Ergebnis (beendet, mit Zeilen) und wird nicht ausgeblendet. Ein
+  gehaltenes Ergebnis **ohne** Plan wird im Replay wie jedes Ergebnis ohne Plan ausgeblendet (AC-334; live bleibt es
+  stehen, bekannte Grenze). Das Verlaufsfenster reicht, weil P des alten Auftrags vor dem Heimfahrt-Ende liegt
+  (AF-5). `runMissing` sieht eine Ergebnisphase und lädt nicht nach.
+- Nachteile: ein zweiter Lauf im Zustand; `selectRunView` bekommt eine Verzweigung. Das Verhalten unterscheidet sich
+  vom Ende über das Fenster (dort ersetzt ein Lauf ohne Plan das Ergebnis weiterhin nach AC-145, Spec-Randfall
+  „Lauf von außen beendet“).
+- Aufwand: S (etwa 20 bis 30 Zeilen).
+
+**Option B: Controller merkt sich die letzte Ergebnisansicht und unterdrückt Läufe ohne Plan**
+
+- Nachteile: Das Replay müsste das Ergebnis ebenfalls rekonstruieren; heute geht es mit `startRun` verloren, und
+  `hidesReplayedResult` setzt den Zustand zurück. Zwei Regelorte, Live/Replay-Abweichung. Verworfen.
+
+**Option C: nur `hidesReplayedResult` erweitern (aktiver Lauf ohne Plan wird ausgeblendet)**
+
+- Nachteile: erfüllt nur das Replay, nicht live (K-8), und liefert kein Ergebnis zum Anzeigen, nur „kein Lauf“.
+  Verworfen.
+
+**Gewählt: Option A.**
+
+### Festlegungen AF-8 (Reducer, `core/run-reducer.ts`)
+
+1. **Zustand:** `Machine.vacuum_since`, `Machine.home_at`, `Machine.home_left_at`, `Machine.held: Run | null`;
+   `Run.home_end_at: number | null` (Zeit des `docked` beim Heimfahrt-Ende, sonst `null`). Konstante
+   `SAME_TIME_SECONDS = 1` (exportiert, Kommentar mit Bezug auf AC-348 und Bruchteile aus `last_changed`).
+2. **`onStatus`:** `returning_home` → `home_at = at`, `home_left_at = null`; jeder andere Wert bei gesetztem
+   `home_at` und `home_left_at = null` → `home_left_at = at`. Das gilt unabhängig vom Lauf (wie `status_now`).
+   Zusätzlich (AC-348, `docked` vor Status in derselben Sekunde): `returning_home` bei unterbrochenem Lauf mit
+   `suspended.returned` und `at ≤ suspended.since + 1` beendet den Lauf sofort als Heimfahrt-Ende
+   (`finish(run, true)`, `home_end_at = suspended.since`). F-8 (AF-4) bleibt unberührt.
+3. **`onVacuum` `docked`** auf aktivem, nicht unterbrochenem Lauf: erst die Prüfung „Heimfahrt-Status“ (Regel aus
+   Option A, `previous === "returning"`, `R = vacuum_since` vor diesem Wechsel), dann wie bisher `end_requested`
+   (AF-6), sonst `suspend` (AF-2). Heimfahrt-Ende = `finish(run, true)` mit `home_end_at = at`; Bewertung wie
+   AC-322/AC-71/AC-177. Treffen `end_requested` und Heimfahrt-Status zusammen, gilt das Heimfahrt-Ende (gleiche
+   Bewertung, zusätzlich `home_end_at`). `vacuum_since` wird bei jedem lesbaren Vacuum-Wechsel nach der Auswertung
+   gesetzt.
+4. **Nach dem Heimfahrt-Ende** ist der Lauf inaktiv: kein `suspended`, keine Frist in `nextDeadline`, AF-7 und
+   `settle` greifen nicht. Das nächste `cleaning` nach `docked`/`idle` ist ein Laufbeginn über `startRun` mit
+   Planprüfung (AC-344, AC-345). Die Sperre „früherer Start“ verhindert die Zuordnung des alten Auftrags; ein neu
+   geschriebener Auftrag aus der Karte passt nach AC-317 bis AC-319. AC-326 bleibt für Unterbrechungen ohne
+   Heimfahrt-Status unverändert (21b-Tests bleiben gültig).
+5. **Rückfall (AC-346):** ohne Status-Sensor keine Statusereignisse, also `home_at = null` → Fenster. Letzter Wert
+   vor `docked` `unavailable`/`unknown`/anderer Wert mit mehr als 1 s Abstand → Fenster. Vacuum-Rückkehr zu
+   `cleaning` vor `docked` → die nächste Rückfahrt hat ein neueres `R`, der alte Heimfahrt-Status zählt nicht mehr.
+   Bleibt der Status beim Pausieren unverändert (`returning` → `paused` → `returning` ohne neue Statusmeldung), gilt
+   für die zweite Anfahrt das Fenster (sicherer Rückfall, hingenommen).
+6. **Gehaltenes Ergebnis:** wie Teilfrage 2, Option A. `held` wird auch gesetzt, wenn der beendete Lauf keinen Plan
+   hatte (AC-344 gilt „mit oder ohne Plan“); die Ausblendung nach dem Neuladen folgt dann AC-334.
+7. **Hinweis zur Nacharbeit (AC-343, K-9):** `RunView.interruption` wird weiterverwendet, damit 21e eine Gestaltung
+   für beide Fälle hat. Im Ergebnis ist es gesetzt, wenn der **letzte** Lauf (`machine.run`, auch der ausgeblendete)
+   `home_end_at ≠ null` hat, das Vacuum `docked` meldet und `status_now` in `AFTER_RUN_NOTE_STATUSES =
+   ["washing_the_mop", "emptying_the_bin"]` liegt; sonst `null` (kein Rohwert, kein `"docked"`-Rückfall im
+   Ergebnis). Beide Listen stehen nebeneinander an einer Stelle; `AFTER_RUN_NOTE_STATUSES` ist Teilmenge von
+   `DOCK_NOTE_STATUSES`. Während der Unterbrechung gilt AF-2 Punkt 8 unverändert (vier Werte inkl. `charging`).
+8. **Endzeit:** `RunView.ended_at` (neu) = `home_end_at` des angezeigten Laufs, sonst `null`. Die Karte nimmt
+   `ended_at`, wenn gesetzt, sonst wie bisher `last_clean_end` (AF-2 Punkt 7). Damit erfüllt das stehende Ergebnis
+   AC-342/AC-344 auch, wenn der ausgeblendete Lauf den Sensor überschreibt. Das löst den Erweiterungspunkt
+   „`RunView.ended_at` aus dem Reducer“ für diesen Fall ein; für das Ende über das Fenster bleibt der Sensor.
+9. **Controller:** keine neue Logik. `RANK` bleibt; die Toleranz macht die Reihenfolge gleichgültig. Die
+   Fristschleife (AF-5) und `hidesReplayedResult` bleiben unverändert. `fallBack` (kein Verlauf) kennt den
+   Heimfahrt-Status nur, wenn er live nach dem Laden gemeldet wird (AC-80 bleibt die Grenze).
+10. **Vertragskommentar** im Kopf von `run-reducer.ts`: Heimfahrt-Ende, Toleranz, gehaltenes Ergebnis, Endzeit.
+
+### Zusammenspiel mit 21b und AF-6/AF-7
+
+| Lage | Verhalten |
+|---|---|
+| `returning_home` → `docked` (Regelfall) | sofortiges Ende, kein `suspended`, kein Fenster (AC-342) |
+| `docked` und `returning_home` in derselben Sekunde, `docked` zuerst | `suspend` (21b), dann beendet `onStatus` nach Punkt 2 ohne sichtbaren Zwischenstand (beide Ereignisse im selben `sync` bzw. Replay-Durchlauf) |
+| `docked` und `washing_the_mop` in derselben Sekunde, Status zuerst | `home_left_at ≥ D − 1` → Heimfahrt-Ende gilt (AC-348) |
+| `going_to_wash_the_mop` → `docked` | Unterbrechung nach 21b, Fortsetzung bzw. Fenster (AC-321, AC-346) |
+| `card_end` aktiv, dann `returning_home` → `docked` | Heimfahrt-Ende (gleiche Bewertung wie `end_requested`) |
+| `launch`/neuer Helfer nach dem Heimfahrt-Ende | kein unterbrochener Lauf; `launch` leert `held`, neuer Lauf nach AC-317/AC-166 |
+| neuer Helfer aus der Karte, dann `cleaning` | Laufbeginn mit Plan, `held = null` (AC-145) |
+| Fremdstart nach dem Heimfahrt-Ende | Lauf ohne Plan, ausgeblendet, Ergebnis bleibt (AC-344, AC-345, K-8) |
+
+### Risiken AF-8
+
+1. **Nachladen oder „Zum Dock“ mit `returning_home` (Risiko 1/2 des Nachtrags, unbelegt):** Meldet das Gerät beim
+   Nachladen mitten im Lauf `returning_home`, endet der Lauf beim Andocken, meist „Abgebrochen“ mit offenen Räumen,
+   und die Fortsetzung läuft ausgeblendet als Lauf ohne Plan. Das ist nach Spec (Randfall „Nachladen“, AC-344)
+   eine hingenommene Grenze, praktisch kaum schlechter als heute, weil Nachladen das Fenster ohnehin überschreitet.
+   „Zum Dock“ aus der App mit `returning_home` ist nach AC-345 gewollt. README-Grenze in 21f. G-6 (h), (i) klären den
+   Wert.
+2. **Modellabhängigkeit:** Meldet ein anderes Modell auch zur Zwischenwäsche `returning_home`, zerfällt jeder Lauf
+   mit Wäsche; das Ergebnis des ersten Teils bliebe stehen, der Rest wäre unsichtbar. Belegt ist nur ein Gerät.
+   Gegenmittel: Beobachten, Meldungen von Nutzern; ein Schalter ist nicht vorgesehen (kein Feature auf Vorrat).
+3. **Toleranz 1 s:** Liegt die Statusmeldung am Referenzgerät doch mehr als 1 s neben dem Vacuum-Wechsel, fällt das
+   Ende auf das Fenster zurück (sicher, aber später). G-6 (j) misst die Bruchteile.
+4. **Gehaltenes Ergebnis ohne Plan:** live sichtbar, nach dem Neuladen ausgeblendet (AC-334). Hingenommen.
+5. **Uneinheitlichkeit:** Nach dem Fenster-Ende ersetzt ein Lauf ohne Plan das Ergebnis (AC-145), nach dem
+   Heimfahrt-Ende nicht (AC-344). So in der Spec festgelegt; README erklärt es in 21f.
+
+### Teststrategie AF-8
+
+| Schicht | Inhalt |
+|---|---|
+| Unit (Reducer, 21c) | Prüfbeispiel AC-342 wörtlich (Lauf 2 mit Status: zwei Unterbrechungen, Ende 38:31 ohne Fenster, `completed`, `ended_at` = 38:31, `nextDeadline` `null`); `returning_home` ohne `docked` beendet nicht; AC-346 je Rückfall (kein Status, `unavailable`, `unknown`, `going_to_wash_the_mop`, anderer Wert > 1 s vor `docked`, `cleaning` dazwischen, Pause ohne neue Meldung); AC-348 als Permutationstest über alle Reihenfolgen von `returning`/`returning_home` und `docked`/`washing_the_mop` mit Versätzen −0,9 s, 0, +0,9 s (gleiches Ergebnis) sowie ±1,1 s (Rückfall); AC-344/AC-345 (Fremdstart bei E + 120 s: keine Fortsetzung, Ansicht zeigt weiter das Ergebnis, zweiter Lauf ohne Plan endet und ändert nichts, Lauf mit Plan ersetzt, `launch` ersetzt, später Plan AC-141 ersetzt); gehaltenes Ergebnis ohne Plan; AC-343 Hinweis je Status (`washing_the_mop`, `emptying_the_bin` ja; `charging`, andere, Vacuum nicht `docked` nein; Ende über Fenster oder `card_end` nein); AC-347 (Reducer-Teil): dieselbe Folge nach `at` sortiert und live auf `lastAt` geklemmt ergibt dieselbe Ansicht. Alle 21b-Tests bleiben unverändert grün (kein `returning_home` darin). |
+| Unit (Controller, 21d) | Neuladen während der Nacharbeit und nach einem Lauf ohne Plan nach AC-344 (gleiche Ansicht wie live, kein Ausblenden, keine Erweiterung um 6 h); zweites Gerät live mit getrennten `hass`-Updates für Vacuum und Status in beiden Reihenfolgen; Verlauf ohne Status-Sensor → Fenster (AC-347 Grenze); Karte nutzt `ended_at` vor `last_clean_end`. |
+| Komponente (21e) | Hinweis im Ergebnis (de/en, kein Tippziel, Teil des Ergebnisses für Screenreader, keine Live-Ansage je Wechsel, keine Animation bei `prefers-reduced-motion`), kein Hinweis bei `charging`. |
+| Bewusst nicht | Verhalten anderer Modelle; Toleranzen über 1 s hinaus; Nachladen (nicht beobachtet). |
+
+### Inkrementzuordnung (Änderung)
+
+- **21c** wächst um AC-342, AC-343 (Zuordnung im Reducer), AC-344, AC-345, AC-346, AC-347 (Reducer-Teil), AC-348.
+  Geschätzt 80 bis 120 Zeilen Produktivcode zusätzlich zu den bisherigen 21c-Inhalten, gesamt unter 200. Der Schnitt
+  bleibt ein Inkrement; Review mit **opus** wegen der Reihenfolge- und Toleranzregeln. Reihenfolge innerhalb 21c:
+  erst `card_end`/`interruption` (bisheriger Inhalt, AF-6 liefert `end_requested`), dann AF-8.
+- **21d** ergänzt: AC-347 Controller-Teil, `ended_at` in `endText` der Karte (wenige Zeilen).
+- **21e** ergänzt: AC-343 Darstellung des Hinweises im Ergebnis (Vorgabe ui-designer, gleiche Gestaltung wie der
+  Zusatztext).
+- **21f** ergänzt: README-Grenzen (Nachladen mit `returning_home`, Modellabhängigkeit, Unterschied Fenster-Ende und
+  Heimfahrt-Ende), `docs/architecture.md` §8 (Heimfahrt-Ende, gehaltenes Ergebnis).
+- **21b** (läuft): keine Änderung, keine Testanpassung.
+
+Der Spec-Entwurf ordnet AC-342 bis AC-348 ganz 21c zu. Die Verteilung der Controller- und UI-Anteile auf 21d/21e
+folgt dem bestehenden Schnitt (Reducer / Controller / UI) und ändert keinen Umfang; soll alles in 21c, kommen die
+Controller- und Komponententests hinzu (ohne neuen Controller-Code) und das Inkrement braucht den ui-designer.
+
+### Gerätetest-Bedarf (Ergänzung G-6)
+
+| Punkt | Prüfung | Rückfall, wenn abweichend |
+|---|---|---|
+| (h) | Nachladen mitten im Lauf: Statuswert auf der Rückfahrt | `returning_home`: Grenze bestätigt (README). Anderer Wert: Fenster, wie bisher Risiko 2. |
+| (i) | „Zum Dock“ aus der Karte und aus der App: Statuswert auf der Rückfahrt | `returning_home` erwartet (AC-345). Anderer Wert: Ende über Fenster bzw. `card_end`; AC-345 greift praktisch nicht, Spec-Hinweis. |
+| (j) | Bruchteile der Sekunde zwischen Vacuum und Status bei `returning` und `docked` (aus `last_changed`), Neuladen und zweites Gerät in der Nacharbeit und nach einem Fremdstart | Abstand > 1 s: Konstante nach Rückfrage anpassen (AC-348). Abweichung Live/Replay: Fehler, zurück an `/tdd`. |
+| (g) | `last_clean_end` beim Heimfahrt-Ende | unkritisch, weil `ended_at` Vorrang hat; nur für das Fenster-Ende relevant. |
+
+### Rückfragen AF-8
+
+Keine blockierende. Zur Bestätigung bei der Abnahme: (1) K-8/K-9 wie oben umgesetzt; (2) Endzeit des stehenden
+Ergebnisses aus dem `docked` (`ended_at`) statt aus `last_clean_end`, folgt aus AC-342; (3) Aufteilung der
+Controller- und UI-Anteile auf 21d/21e.

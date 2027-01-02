@@ -397,3 +397,61 @@ negativ aus, halten 20c/20d an, und das Hauptgespräch klärt den Rückfall (Spe
 Keine blockierende. Nach G-5, nur wenn (d) eine Verzögerung zeigt: Darf eine Änderung innerhalb von
 `MODE_SETTLE_SECONDS` nach dem Laufbeginn noch als Startwert gelten (Präzisierung von AC-292), oder sollen Starts
 aus der App bei verspäteter Meldung lieber den älteren Wert zeigen?
+
+## Nachtrag Gerätetest (2027-01-02) – Teilergebnis G-5
+
+**Geltung:** Teilergebnis für **ein** Gerät und **eine** Firmware (Roborock S8 MaxV Ultra, Core-Integration
+Roborock). Grundlage sind zwei vom Nutzer gelieferte, anonymisierte Verlaufsauszüge; Zeiten relativ. Andere
+Modelle und Firmwarestände sind nicht belegt. Der Text oben bleibt unverändert; dieser Nachtrag ergänzt ihn.
+
+**Daten (verdichtet):**
+
+- **Lauf 1** (Start aus der Karte, Helfer geschrieben bei L1; 2 Räume, 3 Wiederholungen): Innerhalb von ≤ 30 ms
+  nach dem Helfer-Schreiben wechselt der Reinigungsmodus-Select `vac_and_mop` → `vacuum` und die Saugstärke
+  `turbo` → `balanced` (die Karte setzt den Standardmodus vor dem Start, AC-113). Vacuum `cleaning` bei L1 + 0:32.
+  Beim Lauf-Ende (L1 + 48:17, Vacuum `returning`, Status `returning_home`) springen im selben Moment Select und
+  Saugstärke auf die Werte vor dem Lauf zurück (`vac_and_mop`, `turbo`).
+- **Lauf 2** (Start aus der Karte, 3 Räume, 2 Wiederholungen, 14 min nach Ende von Lauf 1): Die Werte standen
+  schon vor dem Start auf dem Ausgangswert dieses Laufs (Saugstärke vom Nutzer 35 s vorher gesetzt, Select
+  unverändert). Keine Änderung im ganzen Lauf sichtbar, ein Rücksprung wäre hier also nicht erkennbar gewesen.
+
+**Bewertung je Punkt:**
+
+| Punkt | Ergebnis | Belegt | Nicht belegt |
+|---|---|---|---|
+| (a) | **positiv (Teil)** | Eigener Raumstart, Standardmodus `vacuum` (nicht `mop`): Während `cleaning` stehen die Werte des Laufs an, kein Rücksprung vor dem Laufende. Der Rücksprung kommt **gleichzeitig mit `returning` am Lauf-Ende**, also innerhalb des Laufs nach ADR 0010 (der Lauf endet erst nach dem Fenster). | Standardmodus `mop` bzw. `vac_and_mop` mit abweichenden Wisch-Werten; ob der Rücksprung auch bei Zwischen-Rückfahrten (`going_to_wash_the_mop`) auftritt (Lauf 2 konnte ihn nicht zeigen). |
+| (b) | offen | – | Ganz-Haus-Start. |
+| (c) | offen | – | Start aus der App (Lauf von außen, AC-295) mit abweichendem Modus und abweichender Stärke; ebenso Raum-individuelle Modi der App, die den Select mitten im Lauf wechseln könnten. |
+| (d) | **0 s für eigene Starts** | Der Wechsel liegt **vor** dem Laufbeginn (≈ 0 s nach dem Helfer-Schreiben, 32 s vor `cleaning`; mit Vorwäsche wäre der Abstand noch größer). | Verzögerung bei App-Starts (hängt an (c)). |
+| (e) | teilweise | Die Selects und die Saugstärke sind im Verlauf aufgezeichnet (die Auszüge stammen daraus). | Ob die Saugstärke aus dem Attribut `fan_speed` der Vacuum-Zeilen (`history_during_period` mit Attributen) stammt oder aus einer eigenen Entität, nennt der Auszug nicht. |
+| (f) | offen | – | `translation_key` des Wisch-Modus-Selects. |
+
+**Folgen für die Entscheidung:**
+
+1. **`MODE_SETTLE_SECONDS` bleibt 0.** Für eigene Starts ist das belegt. Ein Wert > 0 brächte keinen Gewinn und
+   würde bei späteren Änderungen Risiko 4 auslösen. Die Rückfrage „Rückfragen“ oben entfällt, solange (c)/(d) für
+   App-Starts keine Verzögerung zeigen.
+2. **Einfrierregel bestätigt und notwendig.** Der Rücksprung bei `returning` liegt **innerhalb** des Laufs
+   (ADR 0010: Ende erst `docked` + 360 s). Ohne Einfrieren zum Laufbeginn zeigte die Zeile am Ende den Wert
+   *nach* dem Lauf. Live und im Replay gilt deshalb ausschließlich „letzter Wert mit Stempel ≤ `started_at`“; das ist
+   bereits die Regel oben. Der Prüfpunkt „Ende und Rücksprung auf `vac_and_mop` im Dock (AC-293)“ der
+   Teststrategie wird konkretisiert: Rücksprung **gleichzeitig mit `returning`** (selber Zeitstempel wie der
+   Vacuum-Wechsel) und bei Zwischen-Rückfahrten (ADR 0010 Fortsetzung) ändert die Zeile nicht.
+3. **Keine Neubewertung bei Fortsetzung** (ADR 0010, Tabelle „Berührungspunkte“, `startRun`) ist durch den
+   Rücksprung zusätzlich begründet: Springt das Gerät bei einer Zwischenwäsche zurück, darf das den Laufmodus nicht
+   ändern.
+4. **Fallback-Pfad (Verlauf nicht lesbar):** Nach dem Lauf stehen live die zurückgesprungenen Werte mit einem
+   `last_changed` nach dem Laufbeginn an; nach der Regel oben sind sie „nicht ermittelbar“ (AC-291), nicht falsch.
+   Das ist gewollt und wird in 20d als Testfall mit genau dieser Folge geprüft.
+
+**Gate-Status für 20c:** G-5 ist **für eigene Raumstarts erfüllt**; 20c (Reducer, AC-292 bis AC-294, AC-299) darf
+beginnen, sobald 21a bis 21d stehen (ADR 0010). **AC-295 (Läufe von außen) bleibt ungeprüft**; 20d darf den Pfad
+bauen und testen, die Abnahme 20f braucht aber (c)/(d). Fehlende Prüffälle und Rückfall laut Tabelle oben:
+
+- (c)/(d) App-Start mit abweichenden Werten: negativ → AC-295 über `/discover` nachziehen; Verzögerung →
+  Konstante und Rückfrage zu AC-292.
+- (a) mit Standardmodus `mop`/`vac_and_mop` und Wisch-Werten, Lauf mit Zwischenwäsche **und** vom Ausgangswert
+  abweichenden Werten (zeigt, ob der Rücksprung auch bei Zwischen-Rückfahrten kommt); negativ → Option C.
+- (b) Ganz-Haus-Start; negativ → Option C.
+- (e) Quelle der Saugstärke im Verlauf; `fan_speed` fehlt → README-Grenze oder Option C.
+- (f) Registry-Schlüssel; abweichend → `RULES` ergänzen.
