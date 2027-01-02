@@ -47,6 +47,11 @@
  * - Note (AC-329, AC-331, AC-343): `RunView.interruption` is set in a suspension at vacuum `docked`
  *   (`DOCK_NOTE_STATUSES`, every other status value, no sensor: "docked") and in the result of a home
  *   end at vacuum `docked` (only `AFTER_RUN_NOTE_STATUSES`, else null); never the raw value.
+ * - Run mode (ADR 0009, AC-291 to AC-294): `mode` events only update the latest value per part; the run
+ *   takes a snapshot of them at its start (settle time 0) and keeps it, also in the result, until the next
+ *   run. The reducer is order-based and ignores `at` for mode events: a mode event counts for a run if it
+ *   is fed before the run-start vacuum event, otherwise for the next run. The controller orders equal
+ *   stamps mode before vacuum (RANK), also in the replay.
  * - F-8: the status `cleaning` drops a room plan only until the first interruption (AC-340).
  * - Prior value (AC-146, AC-164, AC-165): the room value at the run start is only a prior value. It
  *   counts as a real report when the sensor changes (the new value counts, the prior never) or when
@@ -79,6 +84,7 @@
  */
 import type { Job } from "./job-codec";
 import type { Room } from "./rooms";
+import type { RunMode } from "./run-mode";
 
 export type VacuumState =
   "docked" | "idle" | "cleaning" | "paused" | "returning" | "error" | "unavailable" | "unknown";
@@ -104,6 +110,8 @@ export type RunEvent =
   | { type: "status"; at: number; status: string }
   /** Stop or "to dock" from the card (AF-6): the run ends at once or with the next `docked`/`idle`. */
   | { type: "card_end"; at: number }
+  /** One part of the run mode (ADR 0009): `value` is the raw option; empty/unavailable/unknown = unknown. */
+  | { type: "mode"; at: number; part: keyof RunMode; value: string | null }
   /** Helper content: decoded job (null = empty or invalid), selected map flag, rooms of that map. */
   | {
       type: "plan";
@@ -167,6 +175,8 @@ export interface RunView {
   interruption: DockNote | null;
   /** End time from the `docked` of a home end (AC-342), else null: the card falls back to the sensor. */
   ended_at: number | null;
+  /** Run mode frozen at the run start (ADR 0009); null in `none`/`starting`. */
+  mode: RunMode | null;
 }
 
 /** Status values shown as additional text at the dock; every other value shows "docked" (AC-329). */
@@ -280,6 +290,8 @@ type Run = {
   end_requested: boolean;
   /** Time of the `docked` that ended the run over the home status, else null (AF-8). */
   home_end_at: number | null;
+  /** Run mode frozen at the run start (ADR 0009); later mode events never change it. */
+  mode: RunMode;
   ended: "completed" | "ended" | "aborted" | null;
   /** Planned rows; null in the fallback. */
   plan: readonly PlanRow[] | null;
@@ -325,6 +337,8 @@ type Machine = {
   home_left_at: number | null;
   /** Result of a home end that later runs without plan must not replace (AC-344, K-8). */
   held: Run | null;
+  /** Latest value of each mode part, independent of any run (the snapshot source of the next run). */
+  mode_now: RunMode;
 };
 
 /** RunState is opaque to callers; only this module creates it, so the narrowing is safe. */
@@ -332,8 +346,9 @@ const machineOf = (state: RunState): Machine => state as unknown as Machine;
 
 const isActive = (run: Run | null): run is Run => run !== null && run.ended === null;
 
-const normalizeRoom = (room: string | null): string | null =>
-  room === null || room === "" || room === "unknown" || room === "unavailable" ? null : room;
+/** A sensor value; null, "", "unknown" and "unavailable" mean unknown (room name or mode option). */
+const knownOrNull = (value: string | null): string | null =>
+  value === null || value === "" || value === "unknown" || value === "unavailable" ? null : value;
 
 /**
  * The row becomes running, the running row becomes done. No row may return to `open` here: the
@@ -447,6 +462,7 @@ function startRun(machine: Machine, at: number): Machine {
     resumed: false,
     end_requested: false,
     home_end_at: null,
+    mode: machine.mode_now,
     ended: null,
     plan,
     whole_home: isWholeHome(machine.helper, plan),
@@ -632,7 +648,7 @@ function onCardEnd(machine: Machine): Machine {
 
 /** A room value from the sensor: the prior value and "no room" are no reports (AC-146). */
 function onRoom(machine: Machine, at: number, room: string | null): Machine {
-  const name = normalizeRoom(room);
+  const name = knownOrNull(room);
   const tracked: Machine = { ...machine, room_now: name };
   const { run } = tracked;
   if (!isActive(run) || run.suspended) return tracked; // rooms rest at the station (AC-330)
@@ -696,6 +712,14 @@ function onStatus(tracked: Machine, at: number, status: string): Machine {
   return withRun(next, { ...run, plan: null });
 }
 
+/**
+ * One mode part: only the value for the next run start changes; a started run keeps its snapshot.
+ * Order-based, `at` is not evaluated: the event counts for a run only if fed before its start event.
+ */
+function onMode(machine: Machine, part: keyof RunMode, value: string | null): Machine {
+  return { ...machine, mode_now: { ...machine.mode_now, [part]: knownOrNull(value) } };
+}
+
 function onError(machine: Machine, error: string): Machine {
   const { run } = machine;
   if (!isActive(run) || error === "none") return machine;
@@ -737,6 +761,7 @@ export function createRunState(): RunState {
     home_at: null,
     home_left_at: null,
     held: null,
+    mode_now: { mode: null, fan: null, mop_mode: null, mop_intensity: null },
   };
   return machine;
 }
@@ -756,6 +781,8 @@ export function reduce(state: RunState, event: RunEvent): RunState {
       return onStatus(machine, event.at, event.status);
     case "card_end":
       return onCardEnd(machine);
+    case "mode":
+      return onMode(machine, event.part, event.value);
     case "clock":
       return machine; // settle above already rated an expired prior value
     case "plan":
@@ -787,6 +814,7 @@ const EMPTY_VIEW: RunView = {
   start_alive: false,
   interruption: null,
   ended_at: null,
+  mode: null,
 };
 
 const SORT_RANK: Readonly<Record<RowStatus, number>> = {
@@ -871,5 +899,6 @@ export function selectRunView(state: RunState): RunView {
     start_alive: false,
     interruption: interruptionOf(machine, run),
     ended_at: run.home_end_at,
+    mode: run.mode,
   };
 }

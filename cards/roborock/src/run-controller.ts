@@ -53,16 +53,17 @@ const VACUUM_STATES: ReadonlySet<string> = new Set([
 /** Vacuum states that belong to a run in progress. */
 const ACTIVE_VACUUM: ReadonlySet<string> = new Set(["cleaning", "paused", "returning", "error"]);
 const UNREADABLE: ReadonlySet<string> = new Set(["unavailable", "unknown"]);
-/** Order of events with the same time: plan, vacuum, room, status, error. */
+/** Order of events with the same time: plan, mode (before the vacuum: ADR 0009), vacuum, room, status, error. */
 const RANK: Record<RunEvent["type"], number> = {
   plan: 0,
-  vacuum: 1,
-  room: 2,
-  status: 3,
-  error: 4,
-  clock: 5,
-  launch: 6,
-  card_end: 7,
+  mode: 1,
+  vacuum: 2,
+  room: 3,
+  status: 4,
+  error: 5,
+  clock: 6,
+  launch: 7,
+  card_end: 8,
 };
 
 const WINDOW_LEAD_SECONDS = 60;

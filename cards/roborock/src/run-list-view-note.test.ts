@@ -39,6 +39,7 @@ const RUNNING: RunView = {
   start_alive: false,
   interruption: null,
   ended_at: null,
+  mode: null,
 };
 
 const ENDED: RunView = { ...RUNNING, phase: "ended", current: null, done_count: 3 };
