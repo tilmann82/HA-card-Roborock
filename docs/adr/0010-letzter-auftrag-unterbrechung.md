@@ -3,7 +3,7 @@
 - **Status:** Angenommen (Nutzer 2027-01-02: E-5 und Release-Schnitt entschieden). Zusatztext-Tabelle und
   Fensterlänge werden durch das Gerätetest-Gate G-6 bestätigt, nicht blockiert.
 - **Datum:** 2027-01-02
-- **Spec:** docs/specs/roborock-card-v0.4.x-letzter-auftrag-entwurf.md (AC-317 bis AC-340)
+- **Spec:** docs/specs/roborock-card-v0.4.x-letzter-auftrag-entwurf.md (AC-317 bis AC-341)
 - **Bezug:** ADR 0006 (Entscheidung 3, Risiko 8, V-1 bis V-3, F-8, W-2/W-4, Y-1), ADR 0009 (Inkremente 20c/20d,
   AC-292, AC-297), `docs/architecture.md` §8 Lauf-Erkennung
 
@@ -279,6 +279,137 @@ und beginnt einen neuen Lauf mit dem neuen Plan (Spec AC-341). Konsequenz: Der R
 `plan` bei gesetztem `suspended`) gehört zu 21b; der Controller-Teil (eigener `launch` und neuer Helfer im Replay
 bzw. auf dem zweiten Gerät ergeben dasselbe Ende und denselben neuen Lauf) wird in 21d geprüft.
 
+## Entscheidung AF-7: Neuer Start während einer Unterbrechung auf anderen Geräten und im Replay (AC-341)
+
+Nachtrag 2027-01-02 zum aktualisierten Spec-Entwurf (AC-341, E-5). Präzisiert den zweiten Punkt von E-5 oben.
+
+**Befund im Bestand:**
+
+- Der Reducer verarbeitet `plan` heute als „Helfer übernehmen, dann `adoptLatePlan`“ (`run-reducer.ts:529-533`,
+  `:483-498`). `adoptLatePlan` wirkt nur auf einen aktiven Lauf **ohne** Plan und nur mit einem Auftrag, den
+  `buildPlan` für diesen Lauf annimmt (`-30 ≤ started − started_at`, AC-141).
+- Ein `plan`-Ereignis entsteht nicht nur beim Schreiben des Helfers, sondern bei **jeder** Änderung der Signatur
+  aus Helfertext, gewählter Karte und Raumliste (`run-controller.ts:384-402`): Kartenwechsel, nachgeladene Karten
+  (`get_maps`) oder ein Neustart von HA (neues `last_changed` des Helfers) erzeugen ein `plan` mit **demselben**
+  Auftrag. Ein Neuschreiben mit identischem Text ändert den Zustand nicht und erzeugt kein Ereignis.
+- Im Replay gibt es genau **ein** `plan`-Ereignis, datiert auf `last_changed` des Helfers, mit dem aktuellen
+  Inhalt (`:483-484`, `:394`). Der „bisherige Helfer-Auftrag“ aus E-5 ist dort unbekannt (`machine.helper` ist vor
+  diesem Ereignis `null`). Ein Vergleich „ungleich dem bisherigen Auftrag“ allein trägt deshalb nicht.
+- Die Karte schreibt den Helfer **vor** dem Start-Aufruf (`roborock-card.ts` `shareJob` → `send`); `started_at`
+  ist die Browserzeit beim Tippen (P2).
+
+### Option A: Zeitkriterium am Auftrag im Ereignis `plan`, nur bei gesetztem `suspended`
+
+Ein `plan`-Ereignis beendet den unterbrochenen Lauf mit `finish(run, suspended.returned)` und übernimmt danach
+den Helfer, wenn **alle** Bedingungen gelten:
+
+1. `run.suspended !== null` (nur in der Unterbrechung; im aktiven, nicht unterbrochenen Lauf bleibt `plan`
+   unverändert),
+2. `event.job !== null`,
+3. `event.job.started_at ≥ suspended.since − MAX_PLAN_LEAD_SECONDS` (Auftrag während der Unterbrechung
+   geschrieben, 30 s Uhrtoleranz wie AC-78),
+4. `event.job.started_at > run.started + MAX_PLAN_LEAD_SECONDS` (Auftrag ist für diesen Lauf **kein** später Plan:
+   `buildPlan` würde ihn mit `age < −30` ablehnen).
+
+Sonst gilt der bisherige Pfad (Helfer übernehmen, `adoptLatePlan`). Die Karten-Übereinstimmung (`map_flag`) zählt
+für das Ende nicht: Auch ein Start auf einer anderen Karte ist ein neuer Start; ob der neue Lauf Zeilen bekommt,
+entscheidet wie bisher `buildPlan` beim Laufbeginn.
+
+- Vorteile: rein und deterministisch, kein neuer Zustand, kein neues Ereignis, kein Formatwechsel. Wirkt live
+  (zweites Gerät), im Replay (auch mit der AF-5-Erweiterung „kürzlich angedockt“) und auf der startenden Kopie
+  gleich, weil alle nur den Helfer-Zeitpunkt P2 sehen. Bedingung 4 macht die Regel **disjunkt** zu `adoptLatePlan`
+  (AC-141): Jeder Auftrag, den `buildPlan` dem laufenden Lauf noch zuordnen könnte, beendet ihn nicht. Bedingung 3
+  schließt alle Wiederholungen des alten Auftrags aus (Kartenwechsel, Raumliste, HA-Neustart), weil dessen
+  `started_at` vor dem Laufbeginn bzw. höchstens 30 s danach liegt. Bedingung 4 garantiert zugleich, dass die
+  Sperre „früherer Start“ (`before_start = run.started < P2 − 30`, `:271`) den neuen Plan beim folgenden Laufbeginn
+  nicht blockiert (AC-341, zweiter Punkt).
+- Nachteile: Ein Helfer, der während der Unterbrechung geschrieben wird, ohne dass ein Lauf folgt (Start aus der
+  Karte gescheitert, Helfer danach per `releaseJob` zurückgesetzt), beendet den unterbrochenen Lauf trotzdem, auch
+  auf der startenden Kopie (das `plan`-Ereignis kommt live vor der Fehlermeldung). Uhrversatz > 30 s zwischen
+  Browser (P2) und Server (`since`) verhindert das Ende auf anderen Geräten (Risiko 7).
+- Aufwand: S (eine Verzweigung in `reduce`/`plan`, eine Hilfsfunktion `endsBySuspendedPlan`).
+
+### Option B: Unterscheidung nur über die Unterbrechung (jedes `plan` mit Auftrag beendet)
+
+- Vorteile: trivial.
+- Nachteile: Kartenwechsel, nachgeladene Karten oder ein HA-Neustart während der Stationsphase beenden den Lauf
+  fälschlich; die folgende Fortsetzung wird ein neuer Lauf ohne Plan. Bricht AC-321 und AC-332. Verworfen.
+
+### Option C: Plan-Identität am Lauf (`Run.job_at` = `started_at` des zugeordneten Auftrags) und Vergleich
+
+Der Lauf merkt sich den Auftrag, mit dem er begann; ein `plan` mit anderem `started_at` beendet ihn.
+
+- Vorteile: explizit, unabhängig von Zeitvergleichen.
+- Nachteile: Ein Lauf **ohne** Plan (AC-341 „mit oder ohne Plan“) hat keine Identität, also beendet ihn jede
+  Wiederholung des alten Auftrags. Im Replay nach überschriebenem Helfer (AF-5 Grenze 2) hat auch der Lauf mit
+  Plan keine. Braucht zusätzlich die Zeitbedingungen aus A, also neuer Zustand ohne Gewinn. Verworfen.
+
+### Option D: eigenes Ereignis `card_start` bzw. Markierung im Helfer
+
+- Lokal ist `card_start` dasselbe wie `launch` (das E-5 bereits verwendet), für andere Geräte wirkungslos, weil
+  Sitzungsereignisse nicht im Verlauf stehen. Eine Markierung im Helfer wäre ein Formatwechsel (ADR 0009, Nicht-Ziel
+  der Spec). Verworfen, aus denselben Gründen wie AF-6 Option B.
+
+### Entscheidung AF-7
+
+**Gewählt: Option A.** Sie ist die einzige Variante ohne neuen Zustand, die geräteübergreifend wirkt und
+nachweisbar nicht mit AC-141 kollidiert. Festlegungen:
+
+1. Die Prüfung steht in `reduce` im Fall `plan` **vor** dem Übernehmen des Helfers und vor `adoptLatePlan`. Nach
+   dem Ende ist der Lauf inaktiv, `adoptLatePlan` bleibt wirkungslos; der Helfer wird übernommen und steht dem
+   nächsten `startRun` zur Verfügung.
+2. Das folgende `cleaning` ist ein Laufbeginn (`previous` ist `docked` bzw. `idle`; AF-2 Punkt 3 greift nicht, weil
+   kein aktiver Lauf mehr unterbrochen ist) mit Planprüfung nach AC-317.
+3. **Startende Kopie:** `onLaunch` beendet wie in E-5 festgelegt. Reihenfolge `plan` vor `launch` (üblich, weil der
+   Helfer vor dem Aufruf geschrieben wird) und `launch` vor `plan` ergeben dasselbe: Wer zuerst kommt, beendet;
+   das zweite Ereignis trifft keinen unterbrochenen Lauf mehr. Im Replay der startenden Kopie gilt dasselbe
+   (`ownLaunch` mit `RANK` 6 nach `plan`).
+4. **Ohne Helfer** (nicht konfiguriert oder Schreiben gescheitert) beendet nur `launch` auf der startenden Kopie;
+   andere Geräte und das Replay ohne `ownLaunch` zeigen eine Fortsetzung (dokumentierte Grenze AC-341, README 21f).
+5. **Ergebnis des alten Laufs auf anderen Geräten:** Live ist zwischen P2 und dem Laufbeginn das Ergebnis des
+   unterbrochenen Laufs sichtbar (AC-324 Ausnahme), im Replay ist es ausgeblendet, weil der Helfer überschrieben ist
+   und der Lauf keine Planzeilen hat (AF-5 Grenze 2, `hidesReplayedResult`). Ab dem Laufbeginn zeigen alle den neuen
+   Lauf (AC-341, dritter Punkt). Der Unterschied vor dem Laufbeginn liegt außerhalb von AC-341 und wird hingenommen.
+6. Replay-Fenster: Nach dem Laufbeginn liegt es ab `min(P2, last_changed) − 60 s`, der alte Lauf liegt meist
+   außerhalb und der neue Lauf entsteht ohne die Regel. Die Regel wirkt im Replay vor allem bei der
+   AF-5-Erweiterung „kürzlich angedockt“ (Öffnen während der Unterbrechung nach P2) und bei Läufen, deren
+   Unterbrechung weniger als 60 s vor P2 begann.
+
+**Abgleich AF-6:** AF-7 ändert `card_end` nicht. Ein Start aus der Karte nach einem Beenden aus der Karte trifft
+lokal keinen aktiven Lauf mehr (AC-327); auf anderen Geräten, die das Beenden nicht kennen (A-5), erkennt die Regel
+A den neuen Start am Helfer wie bei jeder anderen Unterbrechung. Die Grenze A-5 betrifft damit nur noch
+**Fremdstarts** (App, Taste, Automation) im Fenster, nicht Starts aus der Karte mit Helfer. Das widerspricht der
+Spec nicht (A-5 spricht von Fremdstarts).
+
+**Gültigkeit bestehender AC:**
+
+- **AC-141** (später Plan) bleibt unverändert gültig: Bedingung 4 schließt jeden Auftrag aus, den `adoptLatePlan`
+  übernehmen könnte; im aktiven, nicht unterbrochenen Lauf greift die Regel nie.
+- **AC-142** (`unavailable`/`unknown` ändert nichts) bleibt gültig; die Regel hängt nur am `plan`-Ereignis.
+- **AC-145** (Laufbeginn ersetzt das alte Ergebnis) bleibt gültig und ist der Mechanismus für den neuen Lauf; die
+  Änderung aus der Spec-Tabelle (Fortsetzung in der Unterbrechung, außer AC-341) wird genau durch AF-2 Punkt 3 plus
+  diese Regel umgesetzt.
+
+**Auswirkung auf die Inkremente:**
+
+- **21b** (Reducer, AC-341 Reducer-Teil): zusätzlich zur `onLaunch`-Änderung die Regel A. Tests (Unit, Reducer):
+  Prüfbeispiel AC-341 wörtlich (Plan A Räume 1, 2; `returning` → `docked` bei D; `plan` B bei D + 120; `cleaning`
+  bei D + 200 → neuer Lauf mit Raum 3 „offen“, keine Zeile aus A); `launch` in der Unterbrechung → `starting` mit den
+  Zeilen von B, danach `cleaning` → Lauf mit B; beide Reihenfolgen `plan`/`launch` ergeben dieselbe Ansicht;
+  `plan` mit **demselben** Auftrag in der Unterbrechung (Kartenwechsel, Raumliste) → keine Wirkung, `cleaning` ist
+  Fortsetzung (AC-321); `plan` mit altem Auftrag, datiert in der Unterbrechung (HA-Neustart) → Fortsetzung;
+  `plan` mit `job: null` → Fortsetzung; Grenzwerte Bedingung 3 (`since − 30` beendet, `since − 31` nicht) und
+  Bedingung 4 (kurzer Lauf: Auftrag mit `started_at = run.started + 30` beendet nicht, ein Lauf ohne Plan übernimmt
+  ihn als späten Plan nach AC-141); `plan` mit neuem Auftrag im aktiven, nicht unterbrochenen Lauf → unverändertes
+  Verhalten; Lauf **ohne** Plan in der Unterbrechung wird ebenso beendet. Bestehende Tests zu AC-141, AC-142 und
+  AC-145 bleiben ohne Änderung der Erwartungen grün (Reviewer prüft das).
+- **21d** (Controller, AC-341 Controller-Teil): zweites Gerät live (Helferwechsel in der Unterbrechung → Ende →
+  `cleaning` → Lauf B); Neuladen nach dem Laufbeginn → Lauf B; Neuladen in der Unterbrechung nach P2 (Erweiterung
+  „kürzlich angedockt“) → alter Lauf beendet und ausgeblendet, danach live Lauf B; startende Kopie nach Replay mit
+  `ownLaunch` → dieselbe Ansicht wie live; ohne Helfer: startende Kopie Lauf ohne Plan, zweites Gerät Fortsetzung
+  (Grenze). Keine neue Controller-Logik nötig; 21d prüft nur das Zusammenspiel.
+- Umfang 21b wächst um etwa 15 bis 25 Zeilen Produktivcode; der Schnitt bleibt.
+
 ## Modul- und Komponentenzuschnitt
 
 | Ort | Änderung |
@@ -371,6 +502,10 @@ Zwischenwäsche (Nicht-Ziel); ein Verlauf früherer Läufe.
    Fortsetzung.
 7. **E-5 über den Helfer:** Ein neuer Auftrag, dessen `started_at` wegen Uhrversatz mehr als 30 s vor dem
    Beginn der Unterbrechung liegt, beendet sie auf anderen Geräten nicht (dort Fortsetzung bis zum Fenster).
+8. **AF-7 bei gescheitertem Start:** Schreibt die Karte den Helfer während einer Unterbrechung und scheitert der
+   Start-Aufruf, ist der unterbrochene Lauf auf allen Geräten beendet (auch auf der startenden Kopie). Ein späteres
+   `cleaning` ist ein neuer Lauf, nach `releaseJob` ohne Plan. Selten (aktiver Nutzerwunsch nach einem neuen
+   Auftrag), hingenommen; README-Grenze in 21f zusammen mit AF-5 Grenze 2.
 
 ## Teststrategie
 
@@ -408,4 +543,6 @@ Die Versionsanhebung und der Tag folgen nach 20f, nicht schon nach 21f.
 
 ## Rückfragen
 
-Keine offen. Release-Schnitt und E-5 sind am 2027-01-02 vom Nutzer entschieden.
+Keine offen. Release-Schnitt und E-5 sind am 2027-01-02 vom Nutzer entschieden. AF-7 ist eine technische
+Umsetzungsentscheidung innerhalb von E-5/AC-341 (Nachtrag 2027-01-02), keine Nutzerfrage. Im Spec-Entwurf kann
+AF-7 als geklärt markiert werden (Verweis auf diesen Abschnitt).

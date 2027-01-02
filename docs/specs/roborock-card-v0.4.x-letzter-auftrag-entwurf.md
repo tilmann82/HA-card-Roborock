@@ -2,7 +2,7 @@
 
 - **Status:** Entwurf. F-1 bis F-5, A-4 und E-5 sind entschieden (Nutzer, 2027-01-02; F-5 als Standard gesetzt,
   vom Nutzer nicht widersprochen). Die mit [Vorschlag] gekennzeichneten Präzisierungen sind nicht bestätigt; der
-  Nutzer kann bei der Abnahme widersprechen. Offen sind die Architekturfragen AF-2 bis AF-7 (ADR 0010) und das
+  Nutzer kann bei der Abnahme widersprechen. Die Architekturfragen AF-2 bis AF-7 sind in ADR 0010 entschieden; offen ist das
   Gerätetest-Gate G-6. Nicht in `docs/specs/roborock-card.md` eingearbeitet.
 - **Art:** HA-Karte (Änderungs-Spec zu `docs/specs/roborock-card.md`, den Entwürfen v0.3.2, v0.3.3, v0.4.1 und
   `docs/specs/roborock-card-v0.4.3-laufmodus-entwurf.md`)
@@ -250,7 +250,7 @@ erfolgreich zurückgekehrter Start-Aufruf (Raum- oder Ganz-Haus-Start, AC-41) in
   - When die Oberfläche danach neu geladen oder die Karte auf einem anderen Gerät geöffnet wird bzw. ein
     anderes Gerät den Vorgang live verfolgt, Then zeigt sie ab dem Laufbeginn ebenfalls den neuen Lauf mit
     dem neuen Plan, nicht eine Fortsetzung des alten (AC-332). **[Festgelegt]** Erkennungsmerkmal auf anderen
-    Geräten ist der während der Unterbrechung neu geschriebene Plan; die Umsetzbarkeit klärt AF-7.
+    Geräten ist der während der Unterbrechung neu geschriebene Plan; die Umsetzbarkeit ist in ADR 0010 (AF-7) entschieden.
   - **[Grenze]** Schreibt der Start keinen Helfer (kein Helfer konfiguriert oder Schreiben fehlgeschlagen),
     kennen andere Geräte und das Replay den neuen Start nicht; sie zeigen ein `cleaning` innerhalb des Fensters
     als Fortsetzung des alten Laufs (AC-321), die startende Kopie den neuen Lauf ohne Plan (AC-166, AC-78).
@@ -353,7 +353,7 @@ Architekturfragen (für den architect, ADR 0010 bzw. Nachtrag):
   Verlauf). Zu klären: Reicht die Grenze A-5, oder braucht es ein geräteübergreifendes Signal (z. B. im
   Auftrags-Helfer; berührt das Helfer-Format und das Nicht-Ziel oben)? Ohne Signal muss AC-327 auf die
   beendende Kopie in der laufenden Sitzung beschränkt bleiben.
-- **AF-7 Neuer Start während einer Unterbrechung auf anderen Geräten und im Replay (AC-341):** Das startende
+- **AF-7 (entschieden in ADR 0010, Option A) Neuer Start während einer Unterbrechung auf anderen Geräten und im Replay (AC-341):** Das startende
   Gerät kennt seinen Start-Aufruf (`launch`, `onLaunch` `core/run-reducer.ts:345-366` ignoriert ihn heute
   während eines aktiven Laufs, `:346`). Andere Geräte und das Replay sehen nur einen neuen Plan im Helfer
   während der Unterbrechung. Zu klären: ob ein Plan mit Plan-Zeitpunkt nach dem Beginn der Unterbrechung den
