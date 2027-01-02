@@ -1514,6 +1514,23 @@ export const statusViewStyles = css`
     overflow-wrap: break-word;
   }
 
+  .job-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 20px;
+    min-inline-size: 0;
+    color: var(--rc-job-muted);
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+
+  .job-note .icon {
+    inline-size: 16px;
+    block-size: 16px;
+    flex: none;
+  }
+
   .job-pill[data-kind="ended"] .icon {
     color: var(--rc-job-muted);
   }
@@ -1651,6 +1668,11 @@ export const statusViewStyles = css`
 
   .job-skeleton-line + .job-skeleton-line {
     block-size: 18px;
+  }
+
+  .job-skeleton-note {
+    block-size: 20px;
+    inline-size: 40%;
   }
 
   .job-skeleton-bar {
@@ -2703,7 +2725,8 @@ export const statusViewStyles = css`
     }
 
     .job-hint,
-    .job-end {
+    .job-end,
+    .job-note {
       color: CanvasText;
     }
 

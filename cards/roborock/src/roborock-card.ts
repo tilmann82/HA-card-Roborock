@@ -35,6 +35,7 @@ import {
   toggleRoom,
 } from "./core/room-selection";
 import { buildRoomList, type Room, type RoomListModel, selectedMap } from "./core/rooms";
+import { isResultPhase } from "./core/run-reducer";
 import { buildStartButton, type StartButtonModel, type StartLabel } from "./core/start-button";
 import {
   buildFanSpeedChoice,
@@ -593,6 +594,17 @@ export class RoborockCard extends LitElement {
     if (!hass || !config) return null;
     const id = this.resolution(hass, config).roles.status;
     return id === null ? null : (hass.states[id]?.state ?? null);
+  }
+
+  /**
+   * The job area reserves the line of the dock note (AC-243, AC-269): the status sensor is known and the
+   * run is running; in the result only while the vacuum is still `docked`.
+   */
+  private reserveNote(): boolean {
+    const status = this.statusValue();
+    if (status === null || status === "unavailable" || status === "unknown") return false;
+    const { phase } = this.runController.view;
+    return phase === "running" || (isResultPhase(phase) && this.vacuumState === "docked");
   }
 
   /** The start is under way (sign of life) while the run has not begun yet (Y-1, AC-224). */
@@ -1631,6 +1643,7 @@ export class RoborockCard extends LitElement {
       active: ["cleaning", "paused", "returning", "error"].includes(this.vacuumState ?? ""),
       announcement: this.runAnnouncement,
       end_text: this.endText(),
+      reserve_note: this.reserveNote(),
     };
     const job = renderRunList(runList, t, true);
     const jobAria = { label: runListName(runList, t), busy: runListLoading(runList) };

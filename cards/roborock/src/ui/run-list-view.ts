@@ -1,7 +1,13 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { repeat } from "lit/directives/repeat.js";
-import type { RoomRow, RowStatus, RunView } from "../core/run-reducer";
+import {
+  type DockNote,
+  isResultPhase,
+  type RoomRow,
+  type RowStatus,
+  type RunView,
+} from "../core/run-reducer";
 import { fill, type TextKey, type Translate } from "../i18n";
 import {
   arrowIcon,
@@ -29,6 +35,8 @@ export interface RunListState {
   announcement: string;
   /** "Beendet am 15.01. um 08:05" for a finished run with a valid end time, else null (AC-158 to AC-160). */
   end_text: string | null;
+  /** A dock note is expected (status sensor known, running; in the result only at `docked`): reserve its line (AC-243). */
+  reserve_note?: boolean;
 }
 
 const STATUS_TEXT: Record<RowStatus, TextKey> = {
@@ -43,6 +51,13 @@ const STATUS_ICON: Record<RowStatus, () => TemplateResult> = {
   running: circleDotIcon,
   done: circleCheckIcon,
   unreported: circleMinusIcon,
+};
+
+const NOTE_TEXT: Record<DockNote, TextKey> = {
+  washing_the_mop: "job_note_washing_the_mop",
+  emptying_the_bin: "job_note_emptying_the_bin",
+  charging: "job_note_charging",
+  docked: "job_note_docked",
 };
 
 function row(item: RoomRow, t: Translate) {
@@ -76,6 +91,22 @@ function startingText(sign: RunView["start_sign"]): TextKey {
   }
 }
 
+/** The dock note of an interruption or after the run (AC-328, AC-329, AC-343); an empty line when only reserved. */
+function dockNote(state: RunListState, t: Translate) {
+  const { phase, interruption } = state.view;
+  const result = isResultPhase(phase);
+  if (phase !== "running" && !result) return nothing;
+  // In the result only work after the run counts (AC-343).
+  const shown =
+    result && interruption !== "washing_the_mop" && interruption !== "emptying_the_bin"
+      ? null
+      : interruption;
+  if (shown !== null) {
+    return html`<p class="job-note" data-note=${shown}>${clockIcon()}<span>${t(NOTE_TEXT[shown])}</span></p>`;
+  }
+  return state.reserve_note ? html`<p class="job-note"></p>` : nothing;
+}
+
 function summary(state: RunListState, t: Translate) {
   const { view } = state;
   // Nothing to summarise: no active room, no plan, no passing hint and no notice.
@@ -90,6 +121,7 @@ function summary(state: RunListState, t: Translate) {
     ${state.end_text === null ? nothing : html`<p class="job-end">${state.end_text}</p>`}
     ${view.waiting ? hint(clockIcon(), t(startingText(view.start_sign))) : nothing}
     ${view.current === null ? nothing : html`<p class="job-active">${circleDotIcon()}<span class="job-active-name">${view.current}</span></p>`}
+    ${dockNote(state, t)}
     ${
       view.has_plan
         ? html`<p class="job-progress">${fill(t("job_progress"), { done: view.done_count, total: view.total })}</p>
@@ -113,11 +145,14 @@ function pills(state: RunListState, t: Translate) {
 }
 
 /** Static skeleton of the job area (also used by the card's loading state). */
-export const placeholder = () => html`<div class="job-skeleton" aria-hidden="true">
+export const placeholder = (
+  reserveNote = false,
+) => html`<div class="job-skeleton" aria-hidden="true">
   <div class="skeleton job-skeleton-head"></div>
   <div class="job-skeleton-summary">
     <div class="skeleton job-skeleton-line"></div>
     <div class="skeleton job-skeleton-line"></div>
+    ${reserveNote ? html`<div class="skeleton job-skeleton-note"></div>` : nothing}
     <div class="skeleton job-skeleton-bar"></div>
   </div>
   <div class="job-skeleton-list">
@@ -172,7 +207,7 @@ export function renderRunList(state: RunListState, t: Translate, embedded = fals
     : { role: "region", label: name };
   return html`<section class="job" role=${ifDefined(landmark.role)} aria-label=${ifDefined(landmark.label)} aria-busy=${ifDefined(loading ? "true" : undefined)}>
     <div class="job-head"><h3 class="job-title">${title}</h3><div class="job-pills">${loading ? nothing : pills(state, t)}</div></div>
-    ${loading ? placeholder() : content(state, t)}
+    ${loading ? placeholder(state.reserve_note === true) : content(state, t)}
     <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">${state.announcement}</p>
   </section>`;
 }

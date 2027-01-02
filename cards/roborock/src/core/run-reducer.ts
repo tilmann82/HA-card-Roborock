@@ -118,6 +118,10 @@ export type RunState = Readonly<Record<string, unknown>>;
 
 export type RunPhase =
   "none" | "starting" | "running" | "paused" | "completed" | "aborted" | "ended";
+/** The result phases of a run: with a plan (`completed`, `aborted`) or without (`ended`). */
+export function isResultPhase(phase: RunPhase): boolean {
+  return phase === "completed" || phase === "aborted" || phase === "ended";
+}
 /** `unreported`: room of a whole home plan that never reported in a regularly ended run (AC-177). */
 export type RowStatus = "open" | "running" | "done" | "unreported";
 
