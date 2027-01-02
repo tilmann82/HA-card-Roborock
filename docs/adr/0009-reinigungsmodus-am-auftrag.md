@@ -455,3 +455,31 @@ bauen und testen, die Abnahme 20f braucht aber (c)/(d). Fehlende Prüffälle und
 - (b) Ganz-Haus-Start; negativ → Option C.
 - (e) Quelle der Saugstärke im Verlauf; `fan_speed` fehlt → README-Grenze oder Option C.
 - (f) Registry-Schlüssel; abweichend → `RULES` ergänzen.
+
+### Ergebnis G-5 (f) (Nutzer, 2027-01-02)
+
+**positiv.** Am Referenzgerät (S8 MaxV Ultra, Core-Integration Roborock) tragen die Selects dieser Rolle die
+`translation_key`-Werte `cleaning_mode` (Reinigungsmodus), `mop_mode` (Wisch-Modus) und `mop_intensity`
+(Wischintensität); dazu kommen `dust_collection_mode` und `selected_map`. Der erwartete Schlüssel `mop_mode`
+stimmt, `RULES` braucht keine Ergänzung. Die Entitäts-IDs gehören dem Gerät des Nutzers und stehen bewusst nicht
+im Repo.
+
+### Ergebnis G-5 (e) (Nutzer, 2027-01-02)
+
+**positiv.** `history/history_during_period` mit Attributen (`no_attributes: false`) liefert `fan_speed` in den
+Zeilen des Vacuum (Auszug über sechs Stunden, zwei Läufe, Zeiten hier weggelassen). Die Saugstärke kommt aus dem
+Attribut des Vacuum; ein eigener Sensor ist nicht nötig (der `…saugstarke`-Sensor im Export des Nutzers ist ein
+eigenes Template). Der Wert eines Laufs steht **in der `cleaning`-Zeile selbst**; vor dem Laufbeginn gab es keine
+eigene Zeile mit nur geänderter Saugstärke. Das stützt die Regel „letzter Wert mit Stempel ≤ `started_at`“, wenn die
+Zeile des Laufbeginns mitgezählt wird (Gleichstempel, vgl. Controller-`RANK`, 20d).
+**Auswertung Lauf 2** (Start aus der Karte, Nutzer-Auskunft; Verlauf aller Mode-Entitäten liegt vor): Der
+Saugstärke-Wert stand 35 s vor dem Helfer-Schreiben (vom Nutzer gesetzt), Reinigungsmodus und Wischintensität
+standen schon auf den Werten des Laufs (keine Änderung beim Helfer-Schreiben nötig). Während des Laufs inklusive
+zweier Zwischenwäschen (`going_to_wash_the_mop`) und beim Lauf-Ende (`returning_home`) änderte sich **keiner** der
+vier Werte. Das erklärt das „fehlende“ Zurückspringen: Zurück springen nur Werte, die der **Lauf** selbst gesetzt
+hatte (Lauf 1, gleichzeitig mit `returning_home`); vom Nutzer vorher gesetzte Werte bleiben. Die Einfrierregel
+liefert für beide Läufe das richtige Ergebnis (Lauf 1: Saugen, Wischintensität aus, ausgewogen; Lauf 2: Saugen und
+Wischen, intensiv, ausgewogen). (d) gilt damit erneut: 0 s für eigene Starts (alle Wechsel von Lauf 1 ≤ 30 ms nach
+dem Helfer-Schreiben). Die Selects des Wisch-Modus blieben in beiden Läufen unverändert (`standard`).
+**Weiterhin offen:** (b) Ganz-Haus-Start, (c)/(d) Start aus der App, (a) erweitert: Lauf mit Zwischenwäsche **und**
+einem vom Lauf selbst gesetzten abweichenden Modus (zeigt, ob der Rücksprung auch bei Zwischenfahrten kommt).
