@@ -48,9 +48,36 @@ const LABELS = {
   },
 } as const satisfies Record<string, Record<string, string>>;
 
-function labelOf(value: string, language: string | undefined): string {
+/** Labels of the mop mode options (ADR 0009). */
+export const MOP_MODE_LABELS = {
+  de: {
+    standard: "Standard",
+    deep: "Tief",
+    deep_plus: "Tief+",
+    fast: "Schnell",
+    smart_mode: "Smart",
+    custom: "Benutzerdefiniert",
+  },
+  en: {
+    standard: "Standard",
+    deep: "Deep",
+    deep_plus: "Deep+",
+    fast: "Fast",
+    smart_mode: "Smart",
+    custom: "Custom",
+  },
+} as const satisfies Record<string, Record<string, string>>;
+
+type LabelTable = Readonly<Record<"de" | "en", Readonly<Record<string, string>>>>;
+
+/** Label of an option value; unknown values appear as readable raw value. */
+export function labelOf(
+  value: string,
+  language: string | undefined,
+  table: LabelTable = LABELS,
+): string {
   const isGerman = language === undefined || language.toLowerCase().startsWith("de");
-  const known: Readonly<Record<string, string>> = isGerman ? LABELS.de : LABELS.en;
+  const known = isGerman ? table.de : table.en;
   const label = known[value];
   if (label !== undefined) return label;
   const words = value.replace(/_/g, " ");
