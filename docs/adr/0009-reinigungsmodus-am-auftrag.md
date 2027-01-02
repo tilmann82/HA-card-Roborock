@@ -497,6 +497,16 @@ davon unabhängig und liefert für alle drei Läufe das richtige Ergebnis (Lauf 
 lösen keinen Rücksprung aus (positiv). Im Modus `mop` bleibt die Saugstärke `off` unberücksichtigt (Zeilenregel
 AC-206/AC-288: `mop` zeigt keine Saugstärke).
 
+**Ergebnis (c)/(d) (Lauf 4, Nutzer, 2027-01-02, Start aus der App, nur Saugen, kein Helfer-Schreiben, also Lauf
+ohne Plan):** Reinigungsmodus (`vac_and_mop` → `vacuum`) und Wischintensität (`standard` → `off`) wechselten in
+derselben Millisekunde **≈ 14 s vor** dem `cleaning`-Stempel des Vacuum, also vor dem Laufbeginn. Beim Lauf-Ende
+sprangen beide ≈ 3 ms vor `returning` (Status `returning_home`) auf die Werte vor dem Lauf zurück; es folgte keine
+Mopp-Wäsche (wie Lauf 1). **(c) positiv** für Reinigungsmodus und Wischintensität: Die Selects zeigen bei einem
+App-Start die Werte des Laufs. **(d): 0 s** auch für App-Starts (Wechsel vor dem Laufbeginn), `MODE_SETTLE_SECONDS`
+bleibt 0. AC-295 (Läufe von außen) ist damit für diesen Fall belegt. **Nicht belegt:** eine in der App abweichend
+gewählte Saugstärke (sie blieb `balanced`), ein App-Start mit Wischen und Zwischenwäsche, Raum-individuelle Modi der
+App. Offen bleibt außerdem (b) Ganz-Haus-Start.
+
 **Entscheidung zu (b) (Nutzer, 2027-01-02):** Der Ganz-Haus-Test ist **kein Blocker** für die Entwicklung (20d, 20e);
 die Quelle sitzt hinter `RunView.mode`. Er wird vor der Abnahme 20f nachgeholt, sobald der Nutzer einen Ganz-Haus-Lauf
 hat. Fehlt er bis dahin, geht das Release mit der README-Grenze „Modus bei Start ohne Raumauswahl am Gerät noch nicht
