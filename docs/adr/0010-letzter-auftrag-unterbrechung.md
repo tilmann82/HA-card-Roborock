@@ -507,6 +507,12 @@ Zwischenwäsche (Nicht-Ziel); ein Verlauf früherer Läufe.
    Start-Aufruf, ist der unterbrochene Lauf auf allen Geräten beendet (auch auf der startenden Kopie). Ein späteres
    `cleaning` ist ein neuer Lauf, nach `releaseJob` ohne Plan. Selten (aktiver Nutzerwunsch nach einem neuen
    Auftrag), hingenommen; README-Grenze in 21f zusammen mit AF-5 Grenze 2.
+9. **Toleranz des Live-Timers (21d):** Die Wiederaufnahmefrist feuert live `RESUME_TOLERANCE_SECONDS = 5` nach dem
+   Fensterende (D+365; Replay gleich, `toleranceOf`, nur für die Wiederaufnahmefrist, nicht für `prior` und
+   `launch`). Ein `cleaning` mit Zeitstempel ≤ D+360, das erst nach D+365 eintrifft (Latenz, Uhrabweichung), gilt
+   live als neuer Lauf, im Replay als Fortsetzung. Bewusste Toleranzgrenze, hingenommen; README-Grenze in 21f.
+   Nebensächlich: Endet `endFromCard` während eines laufenden `load` mit anschließendem Fehlschlag, endet der Lauf
+   mit dem Fenster statt sofort (wie auf einem zweiten Gerät, A-5).
 
 ## Teststrategie
 
