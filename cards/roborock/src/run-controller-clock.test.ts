@@ -260,9 +260,22 @@ describe("RunController: the timer follows every event (AC-165)", () => {
     await pass(20);
     controller.sync(withLive(hass, { vacuum: ["docked", T + 50] }), src);
     await flush();
-    await pass(360);
+    await pass(366); // window (360 s) plus timer tolerance (5 s, AC-335)
 
     expect([vi.getTimerCount(), controller.view.phase]).toEqual([0, "aborted"]);
+  });
+
+  it("AC-165: the window timer is still pending 1 s before the window ends, the run is not over", async () => {
+    const { controller, hass, src } = await start({ now: T + 10 });
+    await pass(20);
+    controller.sync(withLive(hass, { vacuum: ["returning", T + 30] }), src);
+    await pass(20);
+    controller.sync(withLive(hass, { vacuum: ["docked", T + 50] }), src);
+    await flush();
+
+    await pass(358); // the clock stands at T + 409, the window ends at T + 410
+
+    expect([vi.getTimerCount(), controller.view.phase]).toEqual([1, "running"]);
   });
 
   it("AC-165: a sensor change before the deadline ends the waiting state and the timer", async () => {

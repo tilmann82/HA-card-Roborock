@@ -672,9 +672,26 @@ describe("RunController: live updates (AC-69 to AC-76, AC-83)", () => {
     next = withLive(next, { vacuum: ["docked", T + 330] });
     controller.sync(next, src);
     await flush();
-    await advanceTo(T + 330 + 360);
+    await advanceTo(T + 330 + 366); // window (360 s) plus timer tolerance (5 s, AC-335)
 
     expect(controller.view.phase).toBe("completed");
+  });
+
+  it("AC-76: a live return to the dock does not complete the run before the window ends", async () => {
+    const { controller, hass, src } = await runningScenario({
+      now: T + 300,
+      live: { ...LIVE_RUNNING, room: ["Dining room", T + 200] },
+    });
+
+    let next = withLive(hass, { vacuum: ["returning", T + 301] });
+    controller.sync(next, src);
+    await advanceTo(T + 330);
+    next = withLive(next, { vacuum: ["docked", T + 330] });
+    controller.sync(next, src);
+    await flush();
+    await advanceTo(T + 330 + 359);
+
+    expect(controller.view.phase).toBe("running");
   });
 
   it("AC-142: a live unavailable vacuum does not end the run", async () => {

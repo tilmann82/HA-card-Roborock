@@ -173,9 +173,9 @@ describe("job area: waiting state (AC-147, AC-85)", () => {
 });
 
 describe("job area: result pills (AC-153, AC-71, AC-76)", () => {
-  /** The resume window (360 s after `docked`, ADR 0010) expires: the result appears. */
+  /** The resume window (360 s after `docked`) expires: the timer fires 5 s later (AC-335), the result appears. */
   async function expireWindow(ctx: Ctx): Promise<void> {
-    await vi.advanceTimersByTimeAsync(360_000);
+    await vi.advanceTimersByTimeAsync(366_000);
     await flush(ctx.card);
   }
 

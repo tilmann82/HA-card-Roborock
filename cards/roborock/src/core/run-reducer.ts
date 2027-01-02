@@ -199,13 +199,17 @@ export const RESUME_WINDOW_SECONDS = 360;
 /** Next point in time at which `reduce` needs a `clock` event, or null (V-2): earliest of three deadlines. */
 export function nextDeadline(state: RunState): number | null {
   const { launch, run } = machineOf(state);
-  const deadlines = [
-    launch ? launchDeadline(launch) : null,
-    priorDeadline(run),
-    resumeDeadline(run),
-  ];
+  const deadlines = [launch ? launchDeadline(launch) : null, priorDeadline(run), windowEnd(run)];
   const pending = deadlines.filter((deadline): deadline is number => deadline !== null);
   return pending.length > 0 ? Math.min(...pending) : null;
+}
+
+/**
+ * End of the resume window of the suspended run (first `docked` + 360 s), or null without suspension
+ * (AC-335). The controller compares it with `nextDeadline` to give only this deadline its tolerance.
+ */
+export function resumeDeadline(state: RunState): number | null {
+  return windowEnd(machineOf(state).run);
 }
 
 type StartSign = "washing_the_mop" | "emptying_the_bin";
@@ -506,7 +510,7 @@ function priorDeadline(run: Run | null): number | null {
 }
 
 /** End of the resume window of a suspended run, or null (AF-2 point 5). */
-function resumeDeadline(run: Run | null): number | null {
+function windowEnd(run: Run | null): number | null {
   return isActive(run) && run.suspended ? run.suspended.since + RESUME_WINDOW_SECONDS : null;
 }
 
@@ -523,9 +527,9 @@ function settle(covered: Machine, event: RunEvent): Machine {
     covered.launch && expired(launchDeadline(covered.launch), "status")
       ? { ...covered, launch: null }
       : covered;
-  const windowEnd = resumeDeadline(uncovered.run);
+  const resumeEnd = windowEnd(uncovered.run);
   const machine =
-    windowEnd !== null && expired(windowEnd, "vacuum") ? endSuspension(uncovered) : uncovered;
+    resumeEnd !== null && expired(resumeEnd, "vacuum") ? endSuspension(uncovered) : uncovered;
   const { run } = machine;
   const deadline = priorDeadline(run);
   if (!isActive(run) || deadline === null || at < deadline) return machine;

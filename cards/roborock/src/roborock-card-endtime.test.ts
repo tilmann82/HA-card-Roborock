@@ -121,9 +121,13 @@ async function pushEnd(ctx: Ctx, state: string | null, at: number): Promise<void
   await flush(ctx.card);
 }
 
-/** The resume window (360 s after `docked`, ADR 0010) expires: the result appears at T + 690. */
+/**
+ * The resume window (360 s after `docked`, ADR 0010) expires: the live timer fires 5 s after the window
+ * end (AC-335), so the result appears at T + 695. The test clock stands at T + 331 (one second after
+ * `docked`); 366 s more is T + 697.
+ */
 async function expireWindow(ctx: Ctx): Promise<void> {
-  await vi.advanceTimersByTimeAsync(360_000);
+  await vi.advanceTimersByTimeAsync(366_000);
   await flush(ctx.card);
 }
 
@@ -196,6 +200,22 @@ describe("end time line: shown with the result (AC-158)", () => {
     await pushLive(ctx, { status: ["idle", T + 800] }, T + 800);
 
     expect(regionText(ctx.root)).toMatch(/Abgeschlossen.*Beendet am 15\.01\. um 08:05/);
+  });
+});
+
+describe("end time line: not before the window ends (AC-161, AC-335)", () => {
+  it("AC-161: shows no end time and no result 1 s before the resume window ends", async () => {
+    const ctx = await mountRun({ endState: VALID });
+    await pushLive(ctx, { vacuum: ["returning", T + 300] }, T + 300);
+    await pushLive(ctx, { vacuum: ["docked", T + 330] }, T + 330);
+
+    await vi.advanceTimersByTimeAsync(358_000); // the clock stands at T + 689
+    await flush(ctx.card);
+
+    expect([
+      regionText(ctx.root).includes("Beendet am"),
+      regionText(ctx.root).includes("Abgeschlossen"),
+    ]).toEqual([false, false]);
   });
 });
 

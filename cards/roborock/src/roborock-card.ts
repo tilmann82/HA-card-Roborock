@@ -1011,9 +1011,10 @@ export class RoborockCard extends LitElement {
     if (action !== "start" && this.actionsLocked) return;
     this.modeStart.clearError("controls");
     this.controlsHint = null;
-    this.actionRunner.trigger(action, this.vacuumState, () =>
-      callVacuumAction(hass, config.entity, action),
-    );
+    this.actionRunner.trigger(action, this.vacuumState, async () => {
+      await callVacuumAction(hass, config.entity, action);
+      if (action === "stop" || action === "return_home") this.runController.endFromCard();
+    });
   };
 
   /** The rooms the start button counts: none without a loaded room list (AC-191). */
@@ -1221,9 +1222,10 @@ export class RoborockCard extends LitElement {
     this.onStopDialogDismiss();
     this.controlsHint = null;
     if (!hass || !config || this.actionsLocked) return;
-    this.actionRunner.trigger("return_home", this.vacuumState, () =>
-      callVacuumAction(hass, config.entity, "return_home"),
-    );
+    this.actionRunner.trigger("return_home", this.vacuumState, async () => {
+      await callVacuumAction(hass, config.entity, "return_home");
+      this.runController.endFromCard();
+    });
   };
 
   private readonly onMapSelect = (option: string): void => {
@@ -1714,10 +1716,12 @@ export class RoborockCard extends LitElement {
   /** The end time line of a finished run, or null without a valid sensor value (AC-158 to AC-161). */
   private endText(): string | null {
     const { hass, _config: config } = this;
-    const { phase, started_at } = this.runController.view;
+    const { phase, started_at, ended_at } = this.runController.view;
     if (!hass || !config || !["completed", "aborted", "ended"].includes(phase)) return null;
+    // A home end carries its own end time (`docked`); otherwise the sensor value counts (AC-342).
     const sensor = this.endSensorId(hass, config);
-    const end = endTimeOf(sensor === null ? undefined : hass.states[sensor]?.state, started_at);
+    const end =
+      ended_at ?? endTimeOf(sensor === null ? undefined : hass.states[sensor]?.state, started_at);
     if (end === null || !hass.locale) return null;
     return formatEndTime(end, {
       locale: hass.locale,

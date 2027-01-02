@@ -4,10 +4,12 @@ import { type Room, type RoomMap, selectedMap } from "./core/rooms";
 import {
   createRunState,
   nextDeadline,
+  RESUME_WINDOW_SECONDS,
   type RunEvent,
   type RunState,
   type RunView,
   reduce,
+  resumeDeadline,
   START_MAX_SECONDS,
   selectRunView,
   type VacuumState,
@@ -76,6 +78,14 @@ const SKEW_AHEAD_SECONDS = 80;
 const MAX_SYNC_GAP_SECONDS = 30;
 /** After a gap, live values do not count for the clock offset for this long (browser clock). */
 const GAP_GRACE_SECONDS = 30;
+
+/**
+ * The end of the resume window takes effect this long after the deadline (AC-335), live (timer) and in
+ * the replay alike (AC-347): a `cleaning` dated just before the end may reach the browser a little later
+ * and must still count as a resume. The clock event itself stays dated at the deadline. Only the resume
+ * deadline gets it; the prior and the start deadline stay exact.
+ */
+const RESUME_TOLERANCE_SECONDS = 5;
 
 const nowSeconds = (): number => Date.now() / 1000;
 
@@ -185,6 +195,8 @@ export class RunController implements ReactiveController {
   private timerFiresAt: number | null = null;
   /** The own launch of this session (not part of the history); fed again after a replay. */
   private ownLaunch: Extract<RunEvent, { type: "launch" }> | null = null;
+  /** The own end (stop or "to dock" from this card); not part of the history, fed again after a replay. */
+  private ownEnd: Extract<RunEvent, { type: "card_end" }> | null = null;
 
   constructor(host: ReactiveControllerHost) {
     this.host = host;
@@ -249,6 +261,24 @@ export class RunController implements ReactiveController {
   }
 
   /**
+   * Stop or "to dock" from this card returned successfully (AC-327): a suspended run ends at once, an
+   * active one with its next `docked`, without the resume window. Without an active run nothing happens.
+   */
+  endFromCard(): void {
+    if (!this.connected || this.key === null) return;
+    const { phase } = this.runView;
+    if (phase !== "running" && phase !== "paused") return;
+    const event: Extract<RunEvent, { type: "card_end" }> = {
+      type: "card_end",
+      at: this.serverNow(),
+    };
+    this.ownEnd = event;
+    this.feed(event);
+    this.refreshView();
+    this.commit();
+  }
+
+  /**
    * Forgets the own launch once its job is done: a run began after it (`cleaning` seen live), the reducer
    * no longer holds the waiting state, or the upper limit is over. Otherwise a replay would bring the
    * waiting state back (AC-145, AC-166, AC-226).
@@ -263,6 +293,18 @@ export class RunController implements ReactiveController {
     // While the history loads the reducer sees no live events (they are buffered), so its phase says nothing.
     const over = this.historyState !== "loading" && this.runView.phase !== "starting";
     if (began || expired || over) this.ownLaunch = null;
+  }
+
+  /**
+   * Forgets the own end once the run it ended is over and a `cleaning` follows live: that begins a later
+   * run, which a remembered end must never reach (AC-327). Until then a replay needs it (same result).
+   */
+  private spendEnd(events: readonly RunEvent[]): void {
+    const { phase } = this.runView;
+    if (this.ownEnd === null || phase === "running" || phase === "paused") return;
+    if (events.some((event) => event.type === "vacuum" && event.state === "cleaning")) {
+      this.ownEnd = null;
+    }
   }
 
   hostConnected(): void {
@@ -284,6 +326,7 @@ export class RunController implements ReactiveController {
     this.buffer = [];
     this.rowsAwaitingMaps = null;
     this.ownLaunch = null;
+    this.ownEnd = null;
     this.planSignature = null;
     this.helperText = null;
     this.minAge = Number.POSITIVE_INFINITY;
@@ -351,6 +394,7 @@ export class RunController implements ReactiveController {
   private follow(hass: Hass, sources: RunSources): void {
     const events = this.changes(hass, sources);
     this.spendLaunch(events);
+    this.spendEnd(events);
     if (this.rowsAwaitingMaps) {
       if (sources.maps !== null) {
         // The maps arrived: rebuild from the history and every live event since (the reducer is reset).
@@ -436,7 +480,7 @@ export class RunController implements ReactiveController {
       lastRows = rows;
       if (this.latest === null) return;
       this.replay(rows, this.latest.sources);
-      if (widened || !this.runMissing()) break;
+      if (widened || !this.runMissing(rows)) break;
       start -= WIDEN_SECONDS;
     }
     this.historyState = "ready";
@@ -462,11 +506,28 @@ export class RunController implements ReactiveController {
     return needed.every((id) => (rows[id]?.length ?? 0) > 0);
   }
 
-  /** The vacuum runs now, but the history shows no run start (AC-141). */
-  private runMissing(): boolean {
+  /**
+   * The history shows no run start although there should be one: the vacuum runs now (AC-141), or it
+   * docked at most one resume window (plus its tolerance) ago while the history window opens in the middle of a run (its
+   * first vacuum row is active), so a run without plan may still be suspended (AC-332, AC-334).
+   */
+  private runMissing(rows: HistoryRows): boolean {
     const { latest } = this;
-    const state = latest ? latest.hass.states[latest.sources.vacuum]?.state : undefined;
-    return this.runView.phase === "none" && state !== undefined && ACTIVE_VACUUM.has(state);
+    const entity = latest?.hass.states[latest.sources.vacuum];
+    if (this.runView.phase !== "none" || entity === undefined) return false;
+    if (ACTIVE_VACUUM.has(entity.state)) return true;
+    const first = rows[latest?.sources.vacuum ?? ""]?.[0]?.state;
+    return (
+      entity.state === "docked" &&
+      first !== undefined &&
+      ACTIVE_VACUUM.has(first) &&
+      this.serverNow() - changedAt(entity) <= RESUME_WINDOW_SECONDS + RESUME_TOLERANCE_SECONDS
+    );
+  }
+
+  /** Seconds after `deadline` until it takes effect: the tolerance for the resume deadline, else 0. */
+  private toleranceOf(deadline: number): number {
+    return deadline === resumeDeadline(this.machine) ? RESUME_TOLERANCE_SECONDS : 0;
   }
 
   /** Feeds history, plan and the live events buffered meanwhile to a fresh reducer state. */
@@ -484,12 +545,13 @@ export class RunController implements ReactiveController {
     const plan = this.latest ? this.planEvent(this.latest.hass, sources, false) : null;
     if (plan) events.push(plan);
     if (this.ownLaunch) events.push(this.ownLaunch);
+    if (this.ownEnd) events.push(this.ownEnd);
     const sorted = sortEvents(events);
     this.resetMachine();
     for (const event of sorted) this.feed(event);
     const deadline = nextDeadline(this.machine);
     // An expired deadline counts on reload; the clock event is dated at the deadline itself.
-    if (deadline !== null && deadline <= this.serverNow())
+    if (deadline !== null && deadline + this.toleranceOf(deadline) <= this.serverNow())
       this.feed({ type: "clock", at: deadline });
     this.refreshView();
     if (this.hidesReplayedResult()) {
@@ -562,7 +624,7 @@ export class RunController implements ReactiveController {
   /** Sets the one timer on the next reducer deadline (server time to browser time), or none. */
   private schedule(): void {
     const deadline = nextDeadline(this.machine);
-    const firesAt = deadline === null ? null : deadline + this.skew;
+    const firesAt = deadline === null ? null : deadline + this.toleranceOf(deadline) + this.skew;
     // The same deadline keeps its timer: restarting it at the moment it is due would postpone it.
     if (this.timer !== null && firesAt === this.timerFiresAt && this.connected) return;
     this.clearTimer();
