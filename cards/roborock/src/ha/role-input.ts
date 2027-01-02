@@ -28,5 +28,11 @@ export function toRoleResolutionInput(
     config_entries: d.config_entries ?? [],
   }));
 
-  return { anchor: config.entity, entities, devices, overrides: { ...config.entities } };
+  return {
+    anchor: config.entity,
+    entities,
+    devices,
+    overrides: { ...config.entities },
+    state_ids: new Set(Object.keys(hass.states)),
+  };
 }

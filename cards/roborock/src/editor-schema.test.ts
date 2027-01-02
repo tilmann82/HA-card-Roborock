@@ -163,6 +163,7 @@ describe("editor schema: further options", () => {
             "column_ratio",
             "map_height_follows_width",
             "map_max_height",
+            "show_job_mode",
           ].includes(n),
       ),
     ).toEqual([]);

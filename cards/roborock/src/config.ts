@@ -1,4 +1,5 @@
 import { AREAS } from "./core/layout";
+import { isEnglish } from "./language";
 import {
   type Area,
   type AreaVisibility,
@@ -21,6 +22,7 @@ const KNOWN_OPTIONS = [
   "column_ratio",
   "map_height_follows_width",
   "map_max_height",
+  "show_job_mode",
 ];
 
 const isArea = (key: string): key is Area => (AREAS as readonly string[]).includes(key);
@@ -47,6 +49,7 @@ function requireDomain(option: string, value: unknown, domain: string): string {
 /** Roles whose override must belong to a fixed entity domain. */
 const ROLE_DOMAIN_CHECK: Partial<Record<Role, string>> = {
   mop_intensity: "select",
+  mop_mode: "select",
   dock_mop_drying: "switch",
   dock_mop_washing: "switch",
   dock_dust_emptying: "switch",
@@ -121,8 +124,23 @@ function validateMapMaxHeight(value: unknown): number {
   return value;
 }
 
-/** Prüft die YAML-/UI-Konfiguration und liefert verständliche Fehlermeldungen. */
-export function validateConfig(config: unknown): RoborockCardConfig {
+/** Off when missing or cleared; a non-boolean value is reported in the language of hass, the page or German. */
+function validateShowJobMode(value: unknown, language: string | undefined): boolean {
+  if (isCleared(value)) return false;
+  if (typeof value === "boolean") return value;
+  const shown = JSON.stringify(value);
+  throw new Error(
+    isEnglish(language ?? document.documentElement.lang)
+      ? `Invalid value for 'show_job_mode': ${shown}. Valid: true, false`
+      : `Ungültiger Wert für 'show_job_mode': ${shown}. Gültig: true, false`,
+  );
+}
+
+/**
+ * Prüft die YAML-/UI-Konfiguration und liefert verständliche Fehlermeldungen.
+ * `language` ist `hass.language`; Meldungen zu `show_job_mode` gibt es auch auf Englisch.
+ */
+export function validateConfig(config: unknown, language?: string): RoborockCardConfig {
   if (typeof config !== "object" || config === null) {
     throw new Error("Ungültige Konfiguration");
   }
@@ -157,6 +175,7 @@ export function validateConfig(config: unknown): RoborockCardConfig {
       ? "1-1"
       : validateChoice("column_ratio", options.column_ratio, COLUMN_RATIOS),
     map_height_follows_width: options.map_height_follows_width ?? false,
+    show_job_mode: validateShowJobMode(options.show_job_mode, language),
   };
   if (!isCleared(options.map_max_height)) {
     result.map_max_height = validateMapMaxHeight(options.map_max_height);

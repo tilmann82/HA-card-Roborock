@@ -1,3 +1,4 @@
+import { isEnglish } from "./language";
 import { type Area, ROLES, type RoborockCardConfig, type Role } from "./types";
 
 export const MAP_MAX_HEIGHT_MIN = 120;
@@ -61,7 +62,7 @@ const ROLE_LABEL: Record<Role, string> = {
   selected_map: "Gewählte Karte",
   map_image: "Kartenbild",
   cleaning_mode: "Reinigungsmodus",
-  mop_mode: "Wischmodus",
+  mop_mode: "Wisch-Modus",
   mop_intensity: "Wisch-Intensität",
   dock_error: "Station: Fehler",
   dnd: "Nicht stören",
@@ -90,6 +91,12 @@ const LABELS: Record<string, string> = {
   map_height_follows_width: "Höhe folgt Breite",
   map_max_height: "Höchsthöhe Kartenbild",
   ...ROLE_LABEL,
+};
+
+/** The one text with an English variant (ADR 0009); every other editor text stays German. */
+const SHOW_JOB_MODE_LABEL = {
+  de: "Reinigungsmodus am Auftrag anzeigen",
+  en: "Show cleaning mode on job",
 };
 
 const HELPERS: Record<string, string> = {
@@ -131,6 +138,9 @@ const lastVisibleArea = (data: Partial<RoborockCardConfig>): Area | undefined =>
   return visible.length === 1 ? visible[0] : undefined;
 };
 
+const isJobVisible = (data: Partial<RoborockCardConfig>): boolean =>
+  ({ ...ALL_AREAS_VISIBLE, ...data.areas }).job;
+
 const isTwoColumn = (data: Partial<RoborockCardConfig>): boolean =>
   data.layout === "map_left" || data.layout === "map_right";
 
@@ -146,6 +156,8 @@ const layoutSchema = (data: Partial<RoborockCardConfig>): FormField[] => {
         ...(area === locked ? { disabled: true } : {}),
       })),
     },
+    // Hidden with the job area; a stored value stays in the data (AC-314).
+    ...(isJobVisible(data) ? [{ name: "show_job_mode", type: "boolean" } satisfies FormField] : []),
     selectField("layout", [
       ["standard", "Standard"],
       ["stacked", "Gestapelt"],
@@ -203,7 +215,10 @@ export function editorSchema(data: Partial<RoborockCardConfig>): FormField[] {
   ];
 }
 
-export function computeLabel(field: { name: string }): string {
+export function computeLabel(field: { name: string }, language?: string): string {
+  if (field.name === "show_job_mode") {
+    return isEnglish(language) ? SHOW_JOB_MODE_LABEL.en : SHOW_JOB_MODE_LABEL.de;
+  }
   return LABELS[field.name] ?? field.name;
 }
 
@@ -216,10 +231,10 @@ export function computeHelper(
 }
 
 /** Schema plus texts for one data state, as handed to `ha-form`. */
-export function editorForm(data: Partial<RoborockCardConfig> = {}): ConfigForm {
+export function editorForm(data: Partial<RoborockCardConfig> = {}, language?: string): ConfigForm {
   return {
     schema: editorSchema(data),
-    computeLabel,
+    computeLabel: (field) => computeLabel(field, language),
     computeHelper: (field) => computeHelper(field, data),
   };
 }

@@ -26,7 +26,7 @@ import {
 import { chooseMapImage } from "./core/map-image";
 import { buildMapSelect, currentRoomLabel, type MapSelectModel } from "./core/map-select";
 import { buildMapViewModel, type MapLoad, type MapViewModel } from "./core/map-view-model";
-import { type RoleResolution, resolveRoles } from "./core/roles";
+import { OVERRIDE_WITHOUT_REGISTRY, type RoleResolution, resolveRoles } from "./core/roles";
 import {
   type RepeatCount,
   type RoomSelection,
@@ -105,11 +105,6 @@ interface StrengthInput {
   lock: "mode" | "run" | null;
 }
 
-/** The mop intensity select: the role, or the configured override even without a registry entry (AC-198). */
-function mopIntensityId(resolution: RoleResolution, config: RoborockCardConfig): string | null {
-  return resolution.roles.mop_intensity ?? config.entities?.mop_intensity ?? null;
-}
-
 /**
  * Only a sensor whose device_class is still unknown can later become the battery.
  * Coupled to the battery rule in core/roles.ts: when that rule changes, update this check too.
@@ -147,7 +142,7 @@ export class RoborockCard extends LitElement {
   setConfig(config: unknown): void {
     let next: RoborockCardConfig;
     try {
-      next = validateConfig(config);
+      next = validateConfig(config, this.hass?.language);
     } catch (error) {
       this.loadingTimeout.reset();
       throw error;
@@ -220,7 +215,7 @@ export class RoborockCard extends LitElement {
     const vacuum = Object.values(registry).find(
       (entry) => entry.entity_id.startsWith("vacuum.") && entry.platform === "roborock",
     );
-    return vacuum ? { entity: vacuum.entity_id } : {};
+    return vacuum ? { entity: vacuum.entity_id, show_job_mode: true } : { show_job_mode: true };
   }
 
   static getConfigElement(): HTMLElement {
@@ -381,7 +376,7 @@ export class RoborockCard extends LitElement {
       ...statusEntityIds(resolution, config.entity),
       ...mapEntityIds(resolution),
     ]);
-    const watched = Object.values(hass.entities ?? {})
+    const batteryCandidates = Object.values(hass.entities ?? {})
       .filter(
         (entry) =>
           deviceId &&
@@ -389,7 +384,12 @@ export class RoborockCard extends LitElement {
           !assigned.has(entry.entity_id) &&
           canBecomeBattery(entry.entity_id, hass.states[entry.entity_id]),
       )
-      .map((entry) => [entry.entity_id, hass.states[entry.entity_id]] as const);
+      .map((entry) => entry.entity_id);
+    // An override without registry entry counts once its state exists (OVERRIDE_WITHOUT_REGISTRY).
+    const unregisteredOverrides = OVERRIDE_WITHOUT_REGISTRY.map((role) => config.entities?.[role]);
+    const watched = [...batteryCandidates, ...unregisteredOverrides]
+      .filter((id): id is string => id !== undefined)
+      .map((id) => [id, hass.states[id]] as const);
     this.resolutionCache = {
       entities: hass.entities,
       devices: hass.devices,
@@ -423,7 +423,8 @@ export class RoborockCard extends LitElement {
     const resolution = this.resolution(next, config);
     const modeAndMopIds = [
       resolution.roles.cleaning_mode,
-      mopIntensityId(resolution, config),
+      resolution.roles.mop_intensity,
+      resolution.roles.mop_mode,
       config.cleaning_mode_helper ?? null,
     ];
     const ids = [
@@ -652,7 +653,7 @@ export class RoborockCard extends LitElement {
       device: typeof fanSpeed === "string" ? fanSpeed : null,
     });
 
-    const mopEntityId = mopIntensityId(resolution, config);
+    const mopEntityId = resolution.roles.mop_intensity;
     if (mopEntityId !== this.mopEntityId) {
       // A different mop entity (override or resolver): a pending value must not reach the new one.
       this.mopSender.reset();

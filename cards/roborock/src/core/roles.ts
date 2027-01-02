@@ -26,7 +26,15 @@ export interface RoleResolutionInput {
   devices: readonly RoleDevice[];
   /** Config `entities`: explicit override per role. */
   overrides: Partial<Record<Role, string>>;
+  /**
+   * entity_ids that have a state. When given, an override of a role in `OVERRIDE_WITHOUT_REGISTRY` needs
+   * a state instead of a registry entry; when omitted, such an override is always taken over.
+   */
+  state_ids?: ReadonlySet<string>;
 }
+
+/** Roles whose override counts without a registry entry (AC-198, AC-305); config.ts checked the domain. */
+export const OVERRIDE_WITHOUT_REGISTRY: readonly Role[] = ["mop_intensity", "mop_mode"];
 
 export interface RoleResolution {
   /** True when the anchor entity exists in `entities` (independent of overrides). */
@@ -134,7 +142,7 @@ const sortedIds = (candidates: readonly RoleEntity[]): string[] =>
   candidates.map((e) => e.entity_id).sort();
 
 export function resolveRoles(input: RoleResolutionInput): RoleResolution {
-  const { anchor, entities, devices, overrides } = input;
+  const { anchor, entities, devices, overrides, state_ids } = input;
   const anchorEntity = entities.find((e) => e.entity_id === anchor);
   const vacuumDeviceId = anchorEntity?.device_id ?? null;
   const vacuum = devices.find((d) => d.id === vacuumDeviceId);
@@ -152,7 +160,9 @@ export function resolveRoles(input: RoleResolutionInput): RoleResolution {
   for (const role of ROLES) {
     const override = overrides[role];
     if (override !== undefined) {
-      const valid = known.has(override);
+      const valid =
+        known.has(override) ||
+        (OVERRIDE_WITHOUT_REGISTRY.includes(role) && (state_ids?.has(override) ?? true));
       roles[role] = valid ? override : null;
       if (!valid) invalid_overrides.push(role);
       continue;

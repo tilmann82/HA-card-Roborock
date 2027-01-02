@@ -58,7 +58,7 @@ describe("roborock-card getStubConfig", () => {
 
   it("AC-4: does not suggest a vacuum when no Roborock vacuum exists", () => {
     const stub = RoborockCard.getStubConfig(hassWithoutRoborock());
-    expect(stub).toEqual({});
+    expect(stub).toEqual({ show_job_mode: true });
   });
 
   it("AC-4: does not throw without a Roborock vacuum", () => {

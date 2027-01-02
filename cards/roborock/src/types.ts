@@ -114,6 +114,8 @@ export interface RoborockCardConfig {
   map_height_follows_width: boolean;
   /** Integer 120 to 4000; only effective with map_height_follows_width. */
   map_max_height?: number;
+  /** Normalized by validateConfig: a missing option is off (ADR 0009, decision 2). */
+  show_job_mode: boolean;
 }
 
 declare global {

@@ -56,13 +56,14 @@ export class RoborockCardEditor extends LitElement {
   protected override render(): TemplateResult {
     const data = this._data;
     const showHint = data.layout !== "map_left" && data.layout !== "map_right";
+    const language = (this.hass as { language?: string } | undefined)?.language;
     return html`
       <ha-form
         .hass=${this.hass}
         .data=${this._formData(data)}
         .schema=${editorSchema(data)}
         .error=${this._errors}
-        .computeLabel=${computeLabel}
+        .computeLabel=${(field: { name: string }) => computeLabel(field, language)}
         .computeHelper=${(field: { name: string }) => computeHelper(field, data)}
         @value-changed=${this._onValueChanged}
       ></ha-form>
