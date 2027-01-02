@@ -60,9 +60,11 @@ Zusätzlich zu v0.4.2: **Reinigungsmodus am Auftrag** und **zuverlässigerer let
 - **Neue Rolle Wisch-Modus** (`entities.mop_mode`, `select.*`): Die Karte erkennt sie automatisch; im Editor
   heißt das Feld „Wisch-Modus“, und du kannst die Entität von Hand zuordnen.
 - **Fehlerbehebung „letzter Auftrag“:** Die Karte hält den letzten Auftrag auch dann, wenn der Roboter mitten im
-  Lauf andockt (Moppwäsche, Staubentleerung, Laden). Während der Unterbrechung zeigt die Auftragsliste eine
-  Hinweiszeile, z. B. „Wäscht Mopp“ oder „Leert Behälter“. Setzt der Roboter die Reinigung innerhalb von 6 Minuten
-  fort, läuft derselbe Auftrag weiter. Danach gilt der Lauf als beendet. Meldet der Roboter auf dem Rückweg den
+  Lauf andockt (Moppwäsche, Staubentleerung). Während der Unterbrechung zeigt die Auftragsliste eine
+  Hinweiszeile, z. B. „Wäscht Mopp“ oder „Leert Behälter“; meldet der Roboter kurz den Zustand „Lädt“, steht
+  auch das dort. Setzt der Roboter die Reinigung innerhalb von 6 Minuten
+  fort, läuft derselbe Auftrag weiter. Danach gilt der Lauf als beendet. Nachladen länger als 6 Minuten teilt
+  den Lauf; der zweite Teil läuft ohne Plan. Meldet der Roboter auf dem Rückweg den
   Status „Rückfahrt“ (`returning_home`), endet der Lauf sofort beim Andocken.
 
 ## Funktionsumfang v0.4.2
@@ -251,8 +253,18 @@ Grenzen ab v0.4.3:
 
 - Das Fortsetzungsfenster beträgt 6 Minuten ab dem ersten Andocken; danach gilt der Lauf als beendet.
 - Eine Mopp-Wäsche, die länger als 6 Minuten dauert, beendet den Lauf zu früh.
+- Das Ende über den Heimfahrt-Status `returning_home` ist am Referenzgerät (S8 MaxV Ultra) belegt; andere Modelle
+  können den Status anders melden, dann kann der Lauf zu früh oder erst nach dem Fenster enden (Annahme A-6).
+- Ohne Status-Sensor erscheint das Ergebnis erst nach bis zu 6 Minuten; Karten mit und ohne Sensor zeigen das Ende
+  unterschiedlich früh.
+- Endet ein Lauf über das Fenster und folgt danach ein Lauf ohne Plan, ersetzt dieser das Ergebnis; nach dem
+  Ende über den Heimfahrt-Status bleibt das Ergebnis dagegen stehen.
+- Am Gerät noch nicht geprüft (Gerätetest G-6): Neuladen mitten im Lauf, Öffnen auf einem zweiten Gerät
+  einschließlich Zeitversatz, Stopp bzw. „Zum Dock“ aus der App und der Vergleich der Endzeit mit „Letztes
+  Reinigungsende“.
 - „Stopp“ und „Zum Dock“ aus der Karte beenden den Lauf sofort; andere Geräte und nach dem Neuladen
-  geöffnete Seiten sehen das erst nach Ablauf des Fensters.
+  geöffnete Seiten kennen den Aufruf nicht. Sie sehen das Ende, sobald der Roboter einen Zustand meldet, der den
+  Lauf beendet (etwa den Heimfahrt-Status `returning_home`), sonst erst nach Ablauf des Fensters.
 - Startest du in der App, während eine Unterbrechung läuft, beendet das den alten Lauf erst, wenn der neue
   Auftrag erkannt wird.
 - Schließt du Entitäten vom Recorder aus, fehlt der Verlauf: Der Lauf fällt nach dem Neuladen auf den Rückfall
