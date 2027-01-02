@@ -448,7 +448,8 @@ Abnahme-Runde des Reviews).
    Select-Zustand; E2E und Abnahme prüfen den kurzen Abstand.
 8. **Mopp-Waschen mitten im Lauf** (`vac_and_mop`): Ob das Vacuum dabei kurz `docked` meldet und damit
    den Lauf scheinbar beendet, ist ungeprüft. Gegenmittel: in der Abnahme beobachten; falls ja, die
-   Laufgrenze zusätzlich am Status-Sensor festmachen (Nachtrag zu diesem ADR).
+   Laufgrenze zusätzlich am Status-Sensor festmachen (Nachtrag zu diesem ADR). Umsetzung und Gerätetest:
+   siehe ADR 0010 (Unterbrechung des Laufs, Fortsetzungsfenster 360 s, Ende über den Heimfahrt-Status).
 9. **Nicht-Admins dürfen den Standardmodus-Helfer nicht schreiben** (`input_select.select_option`,
    ungeprüft). Gegenmittel: Schreibfehler als Meldung, der Wert bleibt (AC-121); der Start mit dem
    bestehenden Standard funktioniert weiter. Prüfung in der Abnahme.

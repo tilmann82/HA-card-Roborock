@@ -229,7 +229,7 @@ describe("skeleton line of the list placeholder (AC-301)", () => {
     const bar = host.querySelector(".job-skeleton-mode");
 
     expect([
-      bar?.previousElementSibling?.classList.contains("job-skeleton-head"),
+      bar?.parentElement?.previousElementSibling?.classList.contains("job-head"),
       bar?.nextElementSibling?.classList.contains("job-skeleton-summary"),
     ]).toEqual([true, true]);
   });

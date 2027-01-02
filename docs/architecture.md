@@ -22,6 +22,7 @@ Beispiel-Entitäten in diesem Dokument (`vacuum.beispiel`, `input_text.beispiel_
 6. [Datenfluss und Aktualisierung](#6-datenfluss-und-aktualisierung)
 7. [Raumreinigung und Befehle](#7-raumreinigung-und-befehle)
 8. [Lauf-Erkennung](#8-lauf-erkennung)
+   - 8a. [Reinigungsmodus am Auftrag](#8a-reinigungsmodus-am-auftrag-adr-0009-v043)
 9. [Auftrags-Helfer](#9-auftrags-helfer)
 10. [Einstellungen und Dock](#10-einstellungen-und-dock)
 11. [Kartenbild und Zuschnitt](#11-kartenbild-und-zuschnitt)
@@ -723,8 +724,85 @@ Aus Code, ADR 0006 (Nachtrag v0.3.1, B-1 bis B-3) und README „Bekannte Grenzen
 - Fremdstarts und „Fortsetzen“ bleiben ohne Plan; Restrisiko: Raumstart in der App innerhalb von 120 s nach einem
   eigenen Ganz-Haus-Auftrag kann dem alten Plan zugeordnet werden.
 - Der Wartezustand geht beim Neuladen innerhalb der Startfrist verloren.
-- **[ungeprüft]** Ob Moppwäsche mitten im Lauf kurz `docked` meldet und den Lauf scheinbar beendet (ADR 0006,
-  Risiko 8).
+- Moppwäsche mitten im Lauf meldet `docked` (ADR 0006, Risiko 8); seit v0.4.3 fängt die Unterbrechung das ab
+  (siehe „Unterbrechung und Fenster“, ADR 0010). Eine Wäsche länger als 360 s beendet den Lauf zu früh.
+
+### Unterbrechung und Fenster (ADR 0010 AF-2, AF-6 bis AF-8)
+
+Ein `docked` auf einem aktiven Lauf beendet ihn nicht, sondern setzt `Run.suspended = { since, returned }`
+(`returned` = Vorgänger war `returning`). Zeilen, Plan und Laufbeginn bleiben stehen; Raummeldungen
+aktualisieren nur den Sensorwert (AC-330).
+
+```mermaid
+stateDiagram-v2
+  running --> suspended: docked (Fenster ab since)
+  suspended --> running: cleaning innerhalb 360 s (resumed)
+  suspended --> completed: Fenster abgelaufen, returning → docked, keine offenen Räume
+  suspended --> aborted: Fenster abgelaufen, sonst
+  suspended --> aborted: launch / neuer Plan (AF-7) oder card_end (Wertung des ersten docked, ggf. completed)
+  running --> completed: returning + Status returning_home → docked (sofort, kein Fenster)
+```
+
+- **Fenster:** `resumeDeadline` = `since + RESUME_WINDOW_SECONDS`; `nextDeadline` meldet es, das Ende wird vor
+  dem nächsten Ereignis gewertet (Vacuum-Ereignis strikt nach dem Ende, jedes andere ab dem Ende).
+  Die Wertung ist die des ersten `docked` (`returned`).
+- **Heimfahrt-Ende (AF-8):** Meldet der Status während `returning` den Wert `returning_home` (`home_at ≥ R − 1`,
+  danach kein anderer Statuswert vor `D − 1`), endet der Lauf mit dem folgenden `docked` (`D`) sofort; kommt das
+  `docked` zuerst, beendet ein `returning_home` innerhalb von `SAME_TIME_SECONDS` die eben begonnene
+  Unterbrechung. `RunView.ended_at` = `D`. Ein solches Ende ersetzt das Ergebnis nicht, wenn der Folgelauf keinen
+  Plan erhält (`Machine.held`).
+- **Toleranz:** Der Controller prüft live, ob `docked` höchstens `RESUME_WINDOW_SECONDS + 5 s` zurückliegt
+  (`RESUME_TOLERANCE_SECONDS`), und legt den Frist-Tick um 5 s nach, damit ein spät eintreffendes `cleaning`
+  noch fortsetzt.
+- **Ende aus der Karte (AF-6):** Nach erfolgreichem „Stopp“/„Zum Dock“ speist der Controller `card_end` ein:
+  eine Unterbrechung endet sofort, ein aktiver Lauf mit dem nächsten `docked`/`idle`. Andere Geräte kennen das
+  Ereignis nicht und sehen das Ende erst nach dem Fenster.
+- **Neuer Start in der Unterbrechung (AC-341):** Eigener `launch` beendet die Unterbrechung sofort (E-5); ein
+  `plan`-Ereignis tut es nur für einen neuen Auftrag (AF-7, siehe Plan-Zuordnung).
+- **Hinweis (AC-329, AC-343):** `RunView.interruption` zeigt bei `docked` einen Text aus `DOCK_NOTE_STATUSES`
+  bzw. `AFTER_RUN_NOTE_STATUSES` (de „Wäscht Mopp“, „Leert Behälter“, „Lädt“, „An der Station“), nie den Rohwert.
+
+| Konstante | Wert | Wirkung |
+|---|---|---|
+| `MAX_PLAN_AGE_SECONDS` | 600 | Höchstalter des Auftrags zum Laufbeginn (Planalter) |
+| `MAX_PLAN_LEAD_SECONDS` | 30 | Vorlauf: Auftrag darf bis 30 s nach dem Laufbeginn angelegt sein |
+| `RESUME_WINDOW_SECONDS` | 360 | Fortsetzungsfenster ab dem ersten `docked` |
+| `RESUME_TOLERANCE_SECONDS` | 5 | Toleranz des Live-Timers (Controller) |
+| `SAME_TIME_SECONDS` | 1 | gleiche Sekunde bei Vacuum/Status |
+| `MODE_SETTLE_SECONDS` | 0 | Einfrierzeit des Reinigungsmodus beim Laufbeginn |
+
+### Plan-Zuordnung in der Unterbrechung (AF-7)
+
+Ein `plan`-Ereignis mit Auftrag beendet eine Unterbrechung nur, wenn alle vier Bedingungen gelten: (1) ein Lauf
+ist aktiv, (2) er ist unterbrochen, (3) `job.started_at ≥ suspended.since − 30 s`, (4)
+`job.started_at > Laufbeginn + 30 s`. Sonst ist es eine Wiederholung des alten Auftrags oder ein später Plan
+(AC-141). Live und im Replay entscheidet dieselbe Funktion.
+
+## 8a. Reinigungsmodus am Auftrag (ADR 0009, v0.4.3)
+
+- **Rollen:** Reinigungsmodus (`cleaning_mode`), Wisch-Modus (`mop_mode`, `translation_key` `mop_mode`),
+  Wisch-Intensität (`mop_intensity`) als `select`, dazu das Attribut `fan_speed` der Vacuum-Entität. Overrides
+  für `mop_intensity` und `mop_mode` gelten auch ohne Registry-Eintrag (`OVERRIDE_WITHOUT_REGISTRY`).
+- **Ereignis `mode`** (`part`, `value`): aktualisiert den letzten Wert je Teil (`modeNow`). Der Reducer ignoriert
+  `at` bei `mode` und arbeitet reihenfolgebasiert.
+- **Schnappschuss und Einfrierregel:** Beim Laufbeginn (Einfrierzeit `MODE_SETTLE_SECONDS = 0`) übernimmt der Lauf
+  die Werte, behält sie bis zum nächsten Lauf (auch im Ergebnis), und spätere Meldungen ändern sie nicht.
+  `unavailable`/`unknown` zum Zeitpunkt zählt als „nicht ermittelbar“ (null). `starting` und `none` haben keinen
+  Modus. Der Reducer verfolgt den Modus unabhängig von `show_job_mode`.
+- **Verlauf:** Die drei Selects laufen in der bestehenden Verlaufsabfrage mit; `fan_speed` kommt aus einem
+  parallelen Abruf (`loadAttributeHistory`, nur Vacuum, mit Attributen). Scheitert er, fehlt nur die Saugstärke.
+  Live entsteht ein `fan_speed`-Ereignis nur bei Wertänderung (Stempel `last_updated`); fehlt das Attribut,
+  bleibt der ältere Wert.
+- **Rückfall ohne lesbaren Verlauf:** Werte zählen nur, wenn das Vacuum `cleaning` meldet; sonst sind alle Teile
+  null. Ohne jede Modus-Rolle gibt es weder Attributabruf noch `fan_speed`-Erfassung.
+- **Rang:** `RANK` sortiert bei gleichem Stempel `mode` vor `vacuum` (auch im Replay). Live zählt ein später
+  eintreffendes Ereignis gleichen Stempels erst für den nächsten Lauf.
+- **Darstellung:** `runModeLine` (`core/run-mode.ts`) erzeugt `{ text, spoken }` (`ui/run-list-view.ts`):
+  `<p class="job-mode">` direkt hinter `.job-head`, sichtbarer Text `aria-hidden`, Vorlesetext
+  `.visually-hidden`, außerhalb der Live-Region, umbrechend, ohne Animation. Unter 320 px Containerbreite
+  ausgeblendet. Die Option `show_job_mode` wirkt nur auf das Rendern. Bei Option an und erwarteter Zeile
+  (`expectsModeLine`) reserviert das Skelett `job-skeleton-mode` die Höhe. `<p class="job-note">` trägt die
+  Hinweiszeile der Unterbrechung bzw. die Reserve im Ergebnis (leer, solange der Roboter andockt).
 
 ---
 

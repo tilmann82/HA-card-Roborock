@@ -24,7 +24,7 @@ entities: # optional: Rollen von Hand zuordnen
 - `entity` (Pflicht): die `vacuum.*`-Entität des Roborock-Geräts.
 - `name`: optionaler Titel.
 - `entities`: optionale Überschreibungen je Rolle (`status`, `battery`, `error`, `progress`, `current_room`,
-  `selected_map`, `map_image`, `cleaning_mode`, `mop_mode`, `mop_intensity`, `dock_error`, `dnd`, `last_clean_end`, `dock_mop_drying`, `dock_mop_washing`, `dock_dust_emptying`, `dock_child_lock`). Ohne Angabe
+  `selected_map`, `map_image`, `cleaning_mode`, `mop_mode` (Wisch-Modus), `mop_intensity`, `dock_error`, `dnd`, `last_clean_end`, `dock_mop_drying`, `dock_mop_washing`, `dock_dust_emptying`, `dock_child_lock`). Ohne Angabe
   ordnet die Karte die Entitäten des Geräts automatisch zu (Hilfetext „automatisch“ im Editor).
 - `cleaning_mode_helper`: optionale `input_select.*`-Entität mit dem Standard-Reinigungsmodus (siehe v0.3).
 - `job_helper`: optionale `input_text.*`-Entität als Auftrags-Speicher (siehe v0.3).
@@ -35,9 +35,35 @@ entities: # optional: Rollen von Hand zuordnen
 - `column_ratio`: `1-1`, `3-2`, `2-1` oder `auto` (Karte : Rest, nur in den Zwei-Spalten-Vorlagen).
 - `map_height_follows_width`: `true` lässt die Kartenhöhe der verfügbaren Breite folgen (Standard `false`).
 - `map_max_height`: Höchsthöhe des Kartenbilds in px (120 bis 4000).
+- `show_job_mode`: `true` zeigt im Auftragskopf eine Zeile mit dem Reinigungsmodus des Laufs (siehe v0.4.3).
+  Fehlt die Option, ist die Zeile aus; neu angelegte Karten erhalten `true`.
 
 Der visuelle Editor bietet dieselben Felder; die Überschreibungen liegen im Aufklapper „Entitäten überschreiben“,
-das Layout im Aufklapper „Layout“.
+das Layout im Aufklapper „Layout“ (dort auch der Schalter „Reinigungsmodus am Auftrag anzeigen“, solange der
+Bereich „Auftrag“ sichtbar ist).
+
+## Funktionsumfang v0.4.3
+
+Zusätzlich zu v0.4.2: **Reinigungsmodus am Auftrag** und **zuverlässigerer letzter Auftrag**.
+
+- **Modus-Zeile:** Unter Titel und Statusanzeige des Auftrags steht eine Zeile mit dem Modus des Laufs, z. B.
+  de `Saugen und Wischen · Saugstärke Turbo · Wischen Standard, Mittel`, en
+  `Vacuum and mop · Suction Turbo · Mop Standard, Medium`. Die Zeile zeigt, was der Roboter beim Laufbeginn
+  eingestellt hatte, und ändert sich danach nicht mehr, auch nicht, wenn du im Lauf andere Werte einstellst.
+  Sie bleibt im Ergebnis stehen, bis der nächste Lauf beginnt, und erscheint auch nach dem Neuladen (mit Verlauf).
+  Teile, die der Modus nicht braucht oder die sich nicht ermitteln lassen, fehlen.
+- **Option `show_job_mode`:** Fehlt sie, ist die Zeile aus; neu angelegte Karten haben sie an. Im Editor gibt es
+  den Schalter im Aufklapper „Layout“, solange der Bereich „Auftrag“ sichtbar ist. Unter 320 px Containerbreite
+  zeigt die Karte keine Zeile.
+- **Hinweis für Bestandsnutzer:** Bei bestehenden Karten ist die Zeile nach dem Update aus, bis du
+  `show_job_mode: true` setzt oder den Schalter im Editor einschaltest.
+- **Neue Rolle Wisch-Modus** (`entities.mop_mode`, `select.*`): Die Karte erkennt sie automatisch; im Editor
+  heißt das Feld „Wisch-Modus“, und du kannst die Entität von Hand zuordnen.
+- **Fehlerbehebung „letzter Auftrag“:** Die Karte hält den letzten Auftrag auch dann, wenn der Roboter mitten im
+  Lauf andockt (Moppwäsche, Staubentleerung, Laden). Während der Unterbrechung zeigt die Auftragsliste eine
+  Hinweiszeile, z. B. „Wäscht Mopp“ oder „Leert Behälter“. Setzt der Roboter die Reinigung innerhalb von 6 Minuten
+  fort, läuft derselbe Auftrag weiter. Danach gilt der Lauf als beendet. Meldet der Roboter auf dem Rückweg den
+  Status „Rückfahrt“ (`returning_home`), endet der Lauf sofort beim Andocken.
 
 ## Funktionsumfang v0.4.2
 
@@ -220,6 +246,27 @@ Grenzen ab v0.3.3:
 - Seit v0.3.4: Die Taste „Start“ wartet 90 s auf die Zustandsänderung des Roboters (vorher 20 s).
 - Restrisiko: Startet jemand innerhalb von 120 s nach einem eigenen Ganz-Haus-Auftrag in der App eine
   Raumreinigung, kann sie dem alten Plan zugeordnet werden.
+
+Grenzen ab v0.4.3:
+
+- Das Fortsetzungsfenster beträgt 6 Minuten ab dem ersten Andocken; danach gilt der Lauf als beendet.
+- Eine Mopp-Wäsche, die länger als 6 Minuten dauert, beendet den Lauf zu früh.
+- „Stopp“ und „Zum Dock“ aus der Karte beenden den Lauf sofort; andere Geräte und nach dem Neuladen
+  geöffnete Seiten sehen das erst nach Ablauf des Fensters.
+- Startest du in der App, während eine Unterbrechung läuft, beendet das den alten Lauf erst, wenn der neue
+  Auftrag erkannt wird.
+- Schließt du Entitäten vom Recorder aus, fehlt der Verlauf: Der Lauf fällt nach dem Neuladen auf den Rückfall
+  ohne Plan zurück.
+- Überschreibt eine andere Automation oder Integration den Auftrags-Helfer, geht der Plan verloren.
+- Ein Plan wird nur angenommen, wenn er höchstens 10 Minuten vor dem Laufbeginn angelegt wurde.
+- Der Live-Timer der Karte darf um bis zu 5 Sekunden vom Gerät abweichen.
+- Die Modus-Zeile erscheint nur, wenn mindestens eine Modus-Entität (Reinigungsmodus, Wisch-Modus,
+  Wischintensität) vorhanden ist. Geräte mit nur dem Attribut der Saugstärke bekommen keine Zeile.
+- Die Modus-Zeile ist am Gerät geprüft für den Raumstart aus der Karte und für den Start aus der App
+  (Reinigungsmodus, Wischintensität). Nicht geprüft sind: Start ohne Raumauswahl (Ganzes Haus), eine in der
+  App abweichend gewählte Saugstärke, App-Start mit Wischen und Zwischenwäsche sowie raumindividuelle Modi.
+- Ohne Verlauf (Recorder) zeigt die Karte einen laufenden Lauf nach dem Neuladen ohne Modus.
+- Die Reserve für die Modus-Zeile im Ergebnis, solange der Roboter andockt, lässt eine leere Zeile stehen.
 
 Grenzen ab v0.4.1:
 

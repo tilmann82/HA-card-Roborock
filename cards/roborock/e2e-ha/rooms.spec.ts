@@ -1,4 +1,5 @@
 import { expect, test } from "@factory/ha-e2e";
+import { installClock, letResumeWindowPass } from "./job-e2e";
 
 // Room cleaning, settings area and job list (v0.3) against the real HA test instance. The instance has
 // no Roborock integration: the custom integration `roborock_mock` (dev/homeassistant/config/custom_components)
@@ -449,8 +450,12 @@ test("AC-71 completion: the robot docking after the last room shows the run as c
     "Wohnzimmer",
   );
 
+  // v0.4.3 (AC-321): `docked` ends the run only after the resume window of 360 s, so the browser clock
+  // jumps over it. The mock has no status sensor, so the fast end via `returning_home` (AC-342) is out.
+  await installClock(card);
   await call(ha, "roborock_mock/set_state", { state: "returning" });
   await call(ha, "roborock_mock/set_state", { state: "docked" });
+  await letResumeWindowPass(card, card.locator('.job-pill[data-kind="done"]'));
 
   await expect(card.locator('.job-pill[data-kind="done"]')).toBeVisible();
   await expect(card.locator('.job-row[data-status="done"]')).toHaveCount(2);

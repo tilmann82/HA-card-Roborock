@@ -1,4 +1,5 @@
 import { expect, test } from "@factory/ha-e2e";
+import { installClock, letResumeWindowPass } from "./job-e2e";
 
 // Run display of v0.3.2 (waiting state, sorting, end time, reload, run without plan) against the real
 // HA test instance. Same setup as rooms.spec.ts: the mock vacuum `vacuum.ruby` of the custom integration
@@ -219,8 +220,11 @@ async function finishPlanRun(ha: Ha, card: Card): Promise<void> {
   await runPlan(ha, "16,17", "Küche");
   await selectOption(ha, ROOM_SOURCE, "Wohnzimmer");
   await expect(rowOfStatus(card, "running")).toHaveText("Wohnzimmer");
+  // v0.4.3 (AC-321): `docked` ends the run only after the resume window of 360 s, so the browser clock
+  // jumps over it. The mock has no status sensor, so the fast end via `returning_home` (AC-342) is out.
+  await installClock(card);
   await dock(ha);
-  await expect(card.locator('.job-pill[data-kind="done"]')).toBeVisible();
+  await letResumeWindowPass(card, card.locator('.job-pill[data-kind="done"]'));
 }
 
 /** The history must hold the end of the run before the page is reloaded (card reads it once). */
@@ -330,7 +334,10 @@ test("AC-153 run without plan: returning and docking show 'Lauf beendet' with th
   const card = await open(haPage, openView, cardConfig.element);
 
   await call(ha, "roborock_mock/set_state", { state: "cleaning" });
+  // v0.4.3 (AC-321): the end follows the resume window of 360 s after `docked`; the browser clock jumps over it.
+  await installClock(card);
   await dock(ha);
+  await letResumeWindowPass(card, card.locator('.job-pill[data-kind="ended"]'));
 
   await expect(card.locator('.job-pill[data-kind="ended"]')).toContainText("Lauf beendet");
   await expect(card.locator(".job-hint", { hasText: "Auftrag nicht bekannt" })).toBeVisible();
@@ -461,6 +468,9 @@ test("AC-155 reload: after a later foreign run the plan no longer belongs to the
   await finishPlanRun(ha, card);
   await call(ha, "roborock_mock/set_state", { state: "cleaning" });
   await dock(ha);
+  // v0.4.3 (AC-321): the second run is over only after its resume window; the clock of the page already
+  // runs ahead, so the replay after the reload sees the window of both runs as passed.
+  await letResumeWindowPass(card, card.locator('.job-pill[data-kind="ended"]'));
   await waitForRecordedRun(ha, 2);
 
   const reloaded = await reload(haPage, cardConfig.element);

@@ -153,8 +153,9 @@ function pills(state: RunListState, t: Translate) {
 export const placeholder = (
   reserveNote = false,
   reserveModeLine = false,
+  withHead = true,
 ) => html`<div class="job-skeleton" aria-hidden="true">
-  <div class="skeleton job-skeleton-head"></div>
+  ${withHead ? html`<div class="skeleton job-skeleton-head"></div>` : nothing}
   ${reserveModeLine ? html`<div class="skeleton job-skeleton-mode"></div>` : nothing}
   <div class="job-skeleton-summary">
     <div class="skeleton job-skeleton-line"></div>
@@ -220,7 +221,7 @@ export function renderRunList(state: RunListState, t: Translate, embedded = fals
     : { role: "region", label: name };
   return html`<section class="job" role=${ifDefined(landmark.role)} aria-label=${ifDefined(landmark.label)} aria-busy=${ifDefined(loading ? "true" : undefined)}>
     <div class="job-head"><h3 class="job-title">${title}</h3><div class="job-pills">${loading ? nothing : pills(state, t)}</div></div>
-    ${loading ? placeholder(state.reserve_note === true, state.reserve_mode_line === true) : content(state, t)}
+    ${loading ? placeholder(state.reserve_note === true, state.reserve_mode_line === true, false) : content(state, t)}
     <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">${state.announcement}</p>
   </section>`;
 }

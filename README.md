@@ -89,6 +89,13 @@ gesendet), außerdem ist die Reihenfolge Modus, Saugstärke, Wisch-Intensität, 
 braucht eine `select`-Entität (wird automatisch erkannt oder im Editor zugeordnet). Bekannte Grenzen: siehe
 „Bekannte Grenzen“ in der Kartendokumentation (`cards/roborock/README.md`).
 
+### Änderungen in v0.4.3
+
+Der Auftrag zeigt auf Wunsch eine Zeile mit dem Reinigungsmodus des Laufs (Option `show_job_mode`; bei
+bestehenden Karten aus, bei neu angelegten an; Schalter im Editor-Aufklapper „Layout“). Neue Rolle „Wisch-Modus“.
+Der letzte Auftrag bleibt bei Unterbrechungen durch Moppwäsche oder Staubentleerung erhalten (Fenster 6 Minuten).
+Bekannte Grenzen: siehe „Bekannte Grenzen“ in der Kartendokumentation (`cards/roborock/README.md`).
+
 ### Änderungen in v0.4.2
 
 Anpassbares Layout: Bereiche (Karte, Auftrag, Bedienung, Dock) einzeln ausblendbar, Vorlagen „Gestapelt“,

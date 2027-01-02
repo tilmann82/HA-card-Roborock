@@ -1,5 +1,8 @@
 # Spec (Änderung, Fehlerbehebung): Roborock-Karte v0.4.3 – Letzter Auftrag zuverlässig anzeigen
 
+> **Vermerk (2027-01-02):** in `docs/specs/roborock-card.md` eingearbeitet (v0.4.3), Abschnitt „Änderungen v0.4.3“,
+> Teil B. Maßgeblich ist ab jetzt die Haupt-Spec; diese Datei bleibt als Entscheidungsverlauf erhalten.
+
 - **Status:** Entwurf. F-1 bis F-5, A-4, E-5 und die Lauf-Ende-Erkennung über den Status-Sensor (S-1, S-2) sind
   entschieden (Nutzer, 2027-01-02; F-5 als Standard gesetzt, vom Nutzer nicht widersprochen). A-3 ist für den
   Fall „Rückfahrt mit `returning_home`“ aufgehoben (AC-345). Die mit [Vorschlag] gekennzeichneten Präzisierungen

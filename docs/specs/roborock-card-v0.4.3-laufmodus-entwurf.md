@@ -1,5 +1,8 @@
 # Spec (Änderung): Roborock-Karte v0.4.3 – Reinigungsmodus am Auftrag
 
+> **Vermerk (2027-01-02):** in `docs/specs/roborock-card.md` eingearbeitet (v0.4.3), Abschnitt „Änderungen v0.4.3“,
+> Teil A. Maßgeblich ist ab jetzt die Haupt-Spec; diese Datei bleibt als Entscheidungsverlauf erhalten.
+
 - **Status:** Entwurf. OP-1 bis OP-6 sind entschieden (Nutzer, 2027-01-02). Die Architekturfrage (AF-1) ist in
   ADR 0009 entschieden; offen ist das Gerätetest-Gate (G-5). Nicht in
   `docs/specs/roborock-card.md` eingearbeitet.
