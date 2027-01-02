@@ -28,6 +28,26 @@
  *   once; a `plan` event does so when its job is new: `job.started_at >= since - 30` and
  *   `job.started_at > run start + 30` (else it is a repeat of the old job or a late plan, AC-141). The
  *   next `cleaning` then begins a new run.
+ * - Stop / "to dock" from the card (`card_end`, AF-6, AC-327): ends a suspended run at once with the rating
+ *   of its first `docked`; an active run ends with the next `docked` or `idle`, without a window. No
+ *   effect without an active run.
+ * - End over the home status (AF-8, AC-342 to AC-348): a drive home (vacuum `returning`, beginning `R`
+ *   = `vacuum_since`) that reported the status `returning_home` ends the run at once with the following
+ *   `docked` (time `D`): no suspension, no window, `RunView.ended_at` = `D`, rating as for the window end
+ *   (`returning` -> `docked`). The status counts when `home_at >= R - 1` and no other status value came
+ *   after it before `D - 1`. The tolerance `SAME_TIME_SECONDS` makes the order of vacuum and status of
+ *   the same second irrelevant (times carry fractions of seconds). If the `docked` came first, a
+ *   `returning_home` within 1 s of it ends the just begun suspension. Without such a status (no sensor,
+ *   other value, aborted drive, pause) the window rules apply (AC-346). Live and replay get the same
+ *   result from the same events (AC-347).
+ * - Standing result (AC-344, AC-345, K-8): a run that follows a home end without getting a plan does not
+ *   replace the result (`Machine.held`); a run with a plan, an own `launch` or a late plan (AC-141)
+ *   does. A window end does not hold (AC-145). `selectRunView` shows the held result while the current
+ *   run has no plan. A cleaning after a home end is never a resume (AC-326 applies to interruptions).
+ * - Note (AC-329, AC-331, AC-343): `RunView.interruption` is set in a suspension at vacuum `docked`
+ *   (`DOCK_NOTE_STATUSES`, every other status value, no sensor: "docked") and in the result of a home
+ *   end at vacuum `docked` (only `AFTER_RUN_NOTE_STATUSES`, else null); never the raw value.
+ * - F-8: the status `cleaning` drops a room plan only until the first interruption (AC-340).
  * - Prior value (AC-146, AC-164, AC-165): the room value at the run start is only a prior value. It
  *   counts as a real report when the sensor changes (the new value counts, the prior never) or when
  *   the grace period `PRIOR_GRACE_SECONDS` (85 s of vacuum state `cleaning` since the run start;
@@ -82,6 +102,8 @@ export type RunEvent =
     }
   /** Status sensor, e.g. "segment_cleaning", "cleaning", "washing_the_mop". */
   | { type: "status"; at: number; status: string }
+  /** Stop or "to dock" from the card (AF-6): the run ends at once or with the next `docked`/`idle`. */
+  | { type: "card_end"; at: number }
   /** Helper content: decoded job (null = empty or invalid), selected map flag, rooms of that map. */
   | {
       type: "plan";
@@ -133,7 +155,34 @@ export interface RunView {
    */
   start_sign: "washing_the_mop" | "emptying_the_bin" | null;
   start_alive: boolean;
+  /**
+   * Additional text at the dock (AF-2 point 8, AF-8 point 7): in a suspension at vacuum `docked` one of
+   * `DOCK_NOTE_STATUSES` ("docked" for every other value); in the result of a home end at vacuum
+   * `docked` only `washing_the_mop` or `emptying_the_bin`; else null. Never the raw status value.
+   */
+  interruption: DockNote | null;
+  /** End time from the `docked` of a home end (AC-342), else null: the card falls back to the sensor. */
+  ended_at: number | null;
 }
+
+/** Status values shown as additional text at the dock; every other value shows "docked" (AC-329). */
+export const DOCK_NOTE_STATUSES = [
+  "washing_the_mop",
+  "emptying_the_bin",
+  "charging",
+  "docked",
+] as const;
+
+/** Status values that give a note in the result of a home end (AF-8, K-9): work after the run. */
+export const AFTER_RUN_NOTE_STATUSES = ["washing_the_mop", "emptying_the_bin"] as const;
+
+export type DockNote = (typeof DOCK_NOTE_STATUSES)[number];
+
+/** Status value that reports the drive home of a finished job (AF-8). */
+const HOME_STATUS = "returning_home";
+
+/** Times of status and vacuum within this many seconds count as the same moment (AC-348). */
+export const SAME_TIME_SECONDS = 1;
 
 /** Seconds of vacuum state `cleaning` after the run start until the prior room value counts. */
 export const PRIOR_GRACE_SECONDS = 85;
@@ -217,6 +266,12 @@ type Run = {
   paused: boolean;
   /** Set from the first `docked` until the resume or the end of the window (AF-2); null otherwise. */
   suspended: Suspension | null;
+  /** The run was resumed after a suspension; from then on the status `cleaning` keeps the plan (F-8). */
+  resumed: boolean;
+  /** Stop from the card: the next `docked` or `idle` ends the run without a window (AF-6). */
+  end_requested: boolean;
+  /** Time of the `docked` that ended the run over the home status, else null (AF-8). */
+  home_end_at: number | null;
   ended: "completed" | "ended" | "aborted" | null;
   /** Planned rows; null in the fallback. */
   plan: readonly PlanRow[] | null;
@@ -254,6 +309,14 @@ type Machine = {
   launch: Launch | null;
   /** Latest status sensor value (Y-1); null = none seen. */
   status_now: string | null;
+  /** Time of the last readable change of the vacuum state: the beginning of a drive home (AF-8). */
+  vacuum_since: number | null;
+  /** Time of the last `returning_home` report, null = none. */
+  home_at: number | null;
+  /** Time of the first other status value after `home_at`, null = none yet. */
+  home_left_at: number | null;
+  /** Result of a home end that later runs without plan must not replace (AC-344, K-8). */
+  held: Run | null;
 };
 
 /** RunState is opaque to callers; only this module creates it, so the narrowing is safe. */
@@ -322,8 +385,9 @@ const withRun = (machine: Machine, run: Run): Machine => ({ ...machine, run });
  * Ends the run (W-4, the only place for the end result). `returned` = regular end (`returning` ->
  * `docked`). A completed run closes the running room as done, an aborted one reopens it. A regular end
  * of a whole home plan with rooms never reported is `ended`: visited rooms done, the others `unreported`.
+ * `homeEndAt` is the time of the `docked` of an end over the home status (AF-8), else null.
  */
-function finish(run: Run, returned: boolean): Run {
+function finish(run: Run, returned: boolean, homeEndAt: number | null = null): Run {
   const { plan } = run;
   const completes = returned && !hasOtherOpenRoom(run);
   const rowEnded = returned && run.whole_home && !completes;
@@ -339,6 +403,7 @@ function finish(run: Run, returned: boolean): Run {
     reported: null,
     error: null,
     suspended: null,
+    home_end_at: homeEndAt,
     ended,
   };
 }
@@ -371,6 +436,9 @@ function startRun(machine: Machine, at: number): Machine {
     log: [],
     paused: false,
     suspended: null,
+    resumed: false,
+    end_requested: false,
+    home_end_at: null,
     ended: null,
     plan,
     whole_home: isWholeHome(machine.helper, plan),
@@ -382,7 +450,17 @@ function startRun(machine: Machine, at: number): Machine {
     cleaning_since: at,
     cleaning_spent: 0,
   };
-  return { ...machine, last_start: at, run, launch: null };
+  return { ...machine, last_start: at, run, launch: null, held: heldAfterStart(machine, plan) };
+}
+
+/**
+ * The result a new run must not replace (AC-344): a run with a plan replaces it, an own start covers
+ * it (AC-166), otherwise the held result stays or the run that ended over the home status is taken.
+ */
+function heldAfterStart(machine: Machine, plan: readonly PlanRow[] | null): Run | null {
+  if (plan !== null || machine.launch !== null) return null;
+  const { run } = machine;
+  return machine.held ?? (run !== null && run.home_end_at !== null ? run : null);
 }
 
 /** Own start call: ends a suspended run (E-5), covers the old result and shows `starting`; a running run stays. */
@@ -399,6 +477,7 @@ function onLaunch(covered: Machine, event: Extract<RunEvent, { type: "launch" }>
       : null;
   return {
     ...machine,
+    held: null,
     launch: {
       at: event.at,
       plan,
@@ -487,24 +566,60 @@ function suspend(run: Run, at: number, previous: VacuumState | null): Run {
   };
 }
 
+/**
+ * The `docked` at `at` ends the drive home over the home status (AF-8, AC-342, AC-346, AC-348): the
+ * drive began at `vacuum_since`, `returning_home` was reported from one second before it on, and no other
+ * status value followed it more than one second before the `docked`.
+ */
+function endsAtHome(machine: Machine, at: number, previous: VacuumState | null): boolean {
+  const { vacuum_since, home_at, home_left_at } = machine;
+  if (previous !== "returning" || vacuum_since === null || home_at === null) return false;
+  return (
+    home_at >= vacuum_since - SAME_TIME_SECONDS &&
+    (home_left_at === null || home_left_at >= at - SAME_TIME_SECONDS)
+  );
+}
+
+/** `docked` on an active run that is not suspended: home end, requested end or suspension. */
+function dock(machine: Machine, run: Run, at: number, previous: VacuumState | null): Run {
+  if (endsAtHome(machine, at, previous)) return finish(run, true, at);
+  if (run.end_requested) return finish(run, previous === "returning");
+  return suspend(run, at, previous);
+}
+
 function onVacuum(machine: Machine, at: number, state: VacuumState): Machine {
   if (state === "unavailable" || state === "unknown") return machine;
   const previous = machine.vacuum;
-  const next: Machine = { ...machine, vacuum: state };
+  const next: Machine = {
+    ...machine,
+    vacuum: state,
+    vacuum_since: state === previous ? machine.vacuum_since : at,
+  };
   const { run } = next;
   if (isActive(run) && run.suspended) {
     // Within the window only `cleaning` matters; a further `docked` or `idle` changes nothing (AC-338).
     if (state === "docked" || state === "idle") return next;
     const followed = followVacuum(run, at, state, previous);
-    return withRun(next, state === "cleaning" ? { ...followed, suspended: null } : followed);
+    return withRun(
+      next,
+      state === "cleaning" ? { ...followed, suspended: null, resumed: true } : followed,
+    );
   }
   if (state === "cleaning" && (previous === "docked" || previous === "idle")) {
     return startRun(next, at);
   }
   if (!isActive(run)) return next;
-  if (state === "docked") return withRun(next, suspend(run, at, previous));
+  if (state === "docked") return withRun(next, dock(machine, run, at, previous));
   if (state === "idle") return withRun(next, finish(run, false));
   return withRun(next, followVacuum(run, at, state, previous));
+}
+
+/** Stop or "to dock" from the card (AF-6): a suspended run ends now, an active one at the next dock. */
+function onCardEnd(machine: Machine): Machine {
+  const { run } = machine;
+  if (!isActive(run)) return machine;
+  if (run.suspended) return withRun(machine, finish(run, run.suspended.returned));
+  return withRun(machine, { ...run, end_requested: true });
 }
 
 /** A room value from the sensor: the prior value and "no room" are no reports (AC-146). */
@@ -536,16 +651,40 @@ function report(tracked: Machine, at: number, name: string | null): Machine {
   });
 }
 
+/** Remembers `returning_home` and the first other value after it, independent of any run (AF-8). */
+function trackHome(machine: Machine, at: number, status: string): Machine {
+  if (status === HOME_STATUS) return { ...machine, home_at: at, home_left_at: null };
+  if (machine.home_at === null || machine.home_left_at !== null) return machine;
+  return { ...machine, home_left_at: at };
+}
+
+/**
+ * `returning_home` after the `docked` of the same moment (AC-348): a run suspended at the end of a drive
+ * home ends at once; the end time stays the `docked`.
+ */
+function endsSuspensionAtHome(machine: Machine, at: number): Machine {
+  const { run } = machine;
+  if (!isActive(run) || !run.suspended?.returned) return machine;
+  const { since } = run.suspended;
+  return at > since + SAME_TIME_SECONDS ? machine : withRun(machine, finish(run, true, since));
+}
+
 function onStatus(tracked: Machine, at: number, status: string): Machine {
-  const machine: Machine = {
-    ...tracked,
-    status_now: status,
-    launch: tracked.launch && trackSign(tracked.launch, at, status, tracked.status_now),
-  };
+  const machine: Machine = trackHome(
+    {
+      ...tracked,
+      status_now: status,
+      launch: tracked.launch && trackSign(tracked.launch, at, status, tracked.status_now),
+    },
+    at,
+    status,
+  );
+  if (status === HOME_STATUS) return endsSuspensionAtHome(machine, at);
   if (status !== "cleaning") return machine;
   const next: Machine = { ...machine, cleaning_status_at: at };
   const { run } = next;
-  if (!isActive(run) || !run.plan || run.whole_home) return next;
+  // F-8: the status drops a room plan only until the first interruption (AF-4, AC-340).
+  if (!isActive(run) || !run.plan || run.whole_home || run.suspended || run.resumed) return next;
   return withRun(next, { ...run, plan: null });
 }
 
@@ -561,12 +700,15 @@ function adoptLatePlan(machine: Machine): Machine {
   if (!isActive(run) || run.plan) return machine;
   const plan = buildPlan(machine.helper, run.started, run.before_start, machine.cleaning_status_at);
   if (!plan) return machine;
-  let next = withRun(machine, {
-    ...run,
-    plan,
-    whole_home: isWholeHome(machine.helper, plan),
-    reported: null,
-  });
+  let next = withRun(
+    { ...machine, held: null },
+    {
+      ...run,
+      plan,
+      whole_home: isWholeHome(machine.helper, plan),
+      reported: null,
+    },
+  );
   for (const entry of run.log) {
     next = report(next, entry.at, entry.room);
   }
@@ -583,6 +725,10 @@ export function createRunState(): RunState {
     run: null,
     launch: null,
     status_now: null,
+    vacuum_since: null,
+    home_at: null,
+    home_left_at: null,
+    held: null,
   };
   return machine;
 }
@@ -600,6 +746,8 @@ export function reduce(state: RunState, event: RunEvent): RunState {
       return onLaunch(machine, event);
     case "status":
       return onStatus(machine, event.at, event.status);
+    case "card_end":
+      return onCardEnd(machine);
     case "clock":
       return machine; // settle above already rated an expired prior value
     case "plan":
@@ -607,6 +755,10 @@ export function reduce(state: RunState, event: RunEvent): RunState {
         ...(startsNewRun(machine.run, event.job) ? endSuspension(machine) : machine),
         helper: { job: event.job, map_flag: event.map_flag, rooms: event.rooms },
       });
+    default: {
+      const unhandled: never = event; // the compiler demands every new event type here
+      return unhandled;
+    }
   }
 }
 
@@ -625,6 +777,8 @@ const EMPTY_VIEW: RunView = {
   whole_home: false,
   start_sign: null,
   start_alive: false,
+  interruption: null,
+  ended_at: null,
 };
 
 const SORT_RANK: Readonly<Record<RowStatus, number>> = {
@@ -667,10 +821,27 @@ const startingView = (launch: Launch): RunView => {
   };
 };
 
+/** The dock note (AF-2 point 8, AF-8 point 7): only at vacuum `docked`, see `RunView.interruption`. */
+function interruptionOf(machine: Machine, shown: Run): DockNote | null {
+  const { run, vacuum, status_now } = machine;
+  // A held result never takes the note of the hidden later run (AF-8 point 7).
+  if (run !== shown || vacuum !== "docked") return null;
+  if (run.ended === null) {
+    return run.suspended
+      ? (DOCK_NOTE_STATUSES.find((note) => note === status_now) ?? "docked")
+      : null;
+  }
+  if (run.home_end_at === null) return null;
+  return AFTER_RUN_NOTE_STATUSES.find((note) => note === status_now) ?? null;
+}
+
 export function selectRunView(state: RunState): RunView {
-  const { run, vacuum, launch } = machineOf(state);
+  const machine = machineOf(state);
+  const { vacuum, launch, held } = machine;
   if (launch) return startingView(launch);
-  if (run === null) return EMPTY_VIEW;
+  if (machine.run === null) return EMPTY_VIEW;
+  // A held result stays on show while the current run has no plan (AC-344).
+  const run = held !== null && machine.run.plan === null ? held : machine.run;
   const rows = rowsOf(run);
   const active = run.ended === null;
   const running = rows.find((row) => row.status === "running");
@@ -690,5 +861,7 @@ export function selectRunView(state: RunState): RunView {
     whole_home: run.whole_home,
     start_sign: null,
     start_alive: false,
+    interruption: interruptionOf(machine, run),
+    ended_at: run.home_end_at,
   };
 }

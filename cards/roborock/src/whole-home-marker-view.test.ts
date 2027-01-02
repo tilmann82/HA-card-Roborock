@@ -61,6 +61,8 @@ const BASE_VIEW: RunView = {
   whole_home: false,
   start_sign: null,
   start_alive: false,
+  interruption: null,
+  ended_at: null,
 };
 
 const listState = (view: Partial<RunView>, rest: Partial<RunListState> = {}): RunListState => ({

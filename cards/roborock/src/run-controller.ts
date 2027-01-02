@@ -60,6 +60,7 @@ const RANK: Record<RunEvent["type"], number> = {
   error: 4,
   clock: 5,
   launch: 6,
+  card_end: 7,
 };
 
 const WINDOW_LEAD_SECONDS = 60;
