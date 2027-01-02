@@ -183,7 +183,7 @@ describe("RunController: visited rooms and the end of a run (AC-71, AC-76)", () 
   it("AC-71: a room that was reported for 35 s counts as visited, the run is completed (device test 1)", async () => {
     // Kitchen, Dining room for 35 s, Hallway, then back to the dock; plan Kitchen, Hallway, Dining room.
     const { controller } = await start({
-      now: T + 340,
+      now: T + 330 + 360 + 10, // the resume window (360 s after `docked`, ADR 0010) has expired
       live: ENDED_LIVE,
       history: ENDED_HISTORY([
         ["unknown", W],
@@ -199,7 +199,7 @@ describe("RunController: visited rooms and the end of a run (AC-71, AC-76)", () 
 
   it("AC-76: a planned room that was never reported keeps the run aborted", async () => {
     const { controller } = await start({
-      now: T + 340,
+      now: T + 330 + 360 + 10, // the resume window (360 s after `docked`, ADR 0010) has expired
       live: ENDED_LIVE,
       history: ENDED_HISTORY([
         ["unknown", W],

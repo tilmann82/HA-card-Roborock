@@ -13,8 +13,8 @@ import { byRole, deepText, mountCard, queryAllDeep, settle, startButton } from "
  * area then shows the started rooms, all "offen", instead of the old result (no pill "Abgeschlossen",
  * no old rows). A rejected start call changes nothing. After 90 s without run start the old result
  * is back. Hooks as in run-list-view.test.ts (region "Reinigungsauftrag", items "<Raum>, <Status>").
- * Scenario: the old run (Kitchen, Hallway, Dining room) ended at T + 330; the user starts the
- * Kitchen at T + 400. The end time line (AC-161) does not exist yet (increment 14m).
+ * Scenario: the old run (Kitchen, Hallway, Dining room) docked at T + 330 and ended when the resume
+ * window expired (T + 690); the user starts the Kitchen at AFTER_RUN. The end time line (AC-161) does not exist yet (increment 14m).
  */
 
 beforeEach(() => {
@@ -63,7 +63,8 @@ async function mountDone(
     await mounted.update(current);
     await flush(mounted.card);
   }
-  setNow(AFTER_RUN);
+  // The resume window (360 s after `docked`, ADR 0010) passes; the result appears at T + 690.
+  await advance(mounted.card, AFTER_RUN - (T + 331));
   return { ...mounted, hass: current };
 }
 type Ctx = Awaited<ReturnType<typeof mountDone>>;

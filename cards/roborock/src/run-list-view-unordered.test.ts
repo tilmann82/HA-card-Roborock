@@ -117,6 +117,8 @@ describe("job list names no order in any state (AC-144)", () => {
         const ctx = await mountRun({ language });
         await pushLive(ctx, { vacuum: ["returning", T + 300] }, T + 300);
         await pushLive(ctx, { vacuum: ["docked", T + 330] }, T + 330);
+        await vi.advanceTimersByTimeAsync(360_000); // the resume window (360 s, ADR 0010) expires
+        await flush(ctx.card);
         return ctx;
       },
     ],

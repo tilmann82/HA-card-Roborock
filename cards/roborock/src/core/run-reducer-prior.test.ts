@@ -57,6 +57,11 @@ const beginWithoutPlan = (prior: string | null): RunEvent[] => [
 const play = (events: readonly RunEvent[], from: RunState = createRunState()): RunState =>
   events.reduce((state, event) => reduce(state, event), from);
 const view = (events: readonly RunEvent[]): RunView => selectRunView(play(events));
+/** A docked run ends 360 s after its first `docked` (ADR 0010, AC-322): lets the resume window expire. */
+const afterWindow = (events: readonly RunEvent[]): RunEvent[] => [
+  ...events,
+  clock((events.at(-1)?.at ?? 0) + 360),
+];
 const statusOf = (v: RunView, name: string): string | undefined =>
   v.rows.find((row) => row.name === name)?.status;
 
@@ -75,7 +80,9 @@ describe("the prior value does not count at the run start (AC-69, AC-74, AC-146)
   });
 
   it("AC-69: a planned prior room is not visited before the deadline, so the run aborts when it ends", () => {
-    const v = view([...begin("Kitchen", [22]), vac(T + 40, "returning"), vac(T + 60, "docked")]);
+    const v = view(
+      afterWindow([...begin("Kitchen", [22]), vac(T + 40, "returning"), vac(T + 60, "docked")]),
+    );
 
     expect(v.phase).toBe("aborted");
     expect(statusOf(v, "Kitchen")).toBe("open");
@@ -241,14 +248,16 @@ describe("the prior grace period expires (AC-164, AC-69, AC-74, AC-77)", () => {
   });
 
   it("AC-164: dock room first, then a change and a normal end completes the run", () => {
-    const state = play([
-      ...begin("Bathroom", [17, 22]),
-      clock(T + 84),
-      clock(T + 85),
-      room(T + 360, "Kitchen"),
-      vac(T + 600, "returning"),
-      vac(T + 700, "docked"),
-    ]);
+    const state = play(
+      afterWindow([
+        ...begin("Bathroom", [17, 22]),
+        clock(T + 84),
+        clock(T + 85),
+        room(T + 360, "Kitchen"),
+        vac(T + 600, "returning"),
+        vac(T + 700, "docked"),
+      ]),
+    );
     const v = selectRunView(state);
 
     expect(v.phase).toBe("completed");
@@ -263,7 +272,9 @@ describe("the prior grace period expires (AC-164, AC-69, AC-74, AC-77)", () => {
   });
 
   it("AC-164: a short run ends before the deadline with all plan rooms open", () => {
-    const v = view([...begin("Kitchen"), vac(T + 30, "returning"), vac(T + 43, "docked")]);
+    const v = view(
+      afterWindow([...begin("Kitchen"), vac(T + 30, "returning"), vac(T + 43, "docked")]),
+    );
 
     expect(v.phase).toBe("aborted");
     expect(v.rows.map((row) => row.status)).toEqual(["open", "open"]);
@@ -274,7 +285,8 @@ describe("the prior grace period expires (AC-164, AC-69, AC-74, AC-77)", () => {
       ...begin("Kitchen"),
       vac(T + 30, "returning"),
       vac(T + 43, "docked"),
-      clock(T + 500),
+      clock(T + 43 + 360),
+      clock(T + 900),
     ]);
 
     expect(v.rows.map((row) => row.status)).toEqual(["open", "open"]);
@@ -283,30 +295,36 @@ describe("the prior grace period expires (AC-164, AC-69, AC-74, AC-77)", () => {
 
 describe("the prior value is visited after expiry (AC-76)", () => {
   it("AC-76: a prior room rated at the deadline counts as visited, the run completes", () => {
-    const v = view([
-      ...begin("Kitchen", [22]),
-      clock(T + PRIOR_GRACE_SECONDS),
-      vac(T + 200, "returning"),
-      vac(T + 260, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...begin("Kitchen", [22]),
+        clock(T + PRIOR_GRACE_SECONDS),
+        vac(T + 200, "returning"),
+        vac(T + 260, "docked"),
+      ]),
+    );
 
     expect(v.phase).toBe("completed");
     expect(statusOf(v, "Kitchen")).toBe("done");
   });
 
   it("AC-76: a prior room whose period did not expire does not count as visited", () => {
-    const v = view([...begin("Kitchen", [22]), vac(T + 40, "returning"), vac(T + 60, "docked")]);
+    const v = view(
+      afterWindow([...begin("Kitchen", [22]), vac(T + 40, "returning"), vac(T + 60, "docked")]),
+    );
 
     expect(v.phase).toBe("aborted");
   });
 
   it("AC-76: an unrated prior room stays unvisited, so the run aborts although another room was visited", () => {
-    const v = view([
-      ...begin("Kitchen"),
-      room(T + 30, "Hallway"),
-      vac(T + 100, "returning"),
-      vac(T + 160, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...begin("Kitchen"),
+        room(T + 30, "Hallway"),
+        vac(T + 100, "returning"),
+        vac(T + 160, "docked"),
+      ]),
+    );
 
     expect(v.phase).toBe("aborted");
     expect(statusOf(v, "Kitchen")).toBe("open");
@@ -339,7 +357,9 @@ describe("nextDeadline names the end of the prior grace period (AC-164, AC-165)"
   });
 
   it("AC-164: is null after the run ended", () => {
-    const state = play([...begin("Kitchen"), vac(T + 30, "returning"), vac(T + 43, "docked")]);
+    const state = play(
+      afterWindow([...begin("Kitchen"), vac(T + 30, "returning"), vac(T + 43, "docked")]),
+    );
 
     expect(nextDeadline(state)).toBeNull();
   });
@@ -407,7 +427,7 @@ describe("pause and error hold the grace period (AC-165)", () => {
       ...begin("Kitchen", [22]),
       vac(T + 60, "returning"),
       vac(T + 400, "docked"),
-      clock(T + 500),
+      clock(T + 400 + 360),
     ]);
 
     expect(statusOf(v, "Kitchen")).toBe("open");
@@ -529,7 +549,9 @@ describe("waiting flag (AC-147)", () => {
   });
 
   it("AC-147: is false after the run ended", () => {
-    const v = view([...begin("Kitchen"), vac(T + 30, "returning"), vac(T + 43, "docked")]);
+    const v = view(
+      afterWindow([...begin("Kitchen"), vac(T + 30, "returning"), vac(T + 43, "docked")]),
+    );
 
     expect(v.waiting).toBe(false);
   });

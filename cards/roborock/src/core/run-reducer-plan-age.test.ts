@@ -90,10 +90,23 @@ describe("another run between plan and run start (AC-319)", () => {
       plan(T),
       vac(T + 10, "cleaning"),
       vac(T + 100, "docked"),
-      vac(T + 300, "cleaning"),
+      clock(T + 100 + 360),
+      vac(T + 500, "cleaning"),
     ]);
 
     expect(v.has_plan).toBe(false);
+  });
+
+  it("AC-319: a resume within the window is no other run, the run keeps its plan", () => {
+    const v = view([
+      vac(T - 100, "docked"),
+      plan(T),
+      vac(T + 10, "cleaning"),
+      vac(T + 100, "docked"),
+      vac(T + 300, "cleaning"),
+    ]);
+
+    expect([v.has_plan, v.rows.length, v.started_at]).toEqual([true, 3, T + 10]);
   });
 
   it("AC-319: the first run after the plan still gets it when the later run is excluded", () => {

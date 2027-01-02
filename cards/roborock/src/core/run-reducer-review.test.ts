@@ -78,6 +78,11 @@ const beginDuplicates = (
 const play = (events: readonly RunEvent[], from: RunState = createRunState()): RunState =>
   events.reduce((state, event) => reduce(state, event), from);
 const view = (events: readonly RunEvent[]): RunView => selectRunView(play(events));
+/** A docked run ends 360 s after its first `docked` (ADR 0010, AC-322): lets the resume window expire. */
+const afterWindow = (events: readonly RunEvent[]): RunEvent[] => [
+  ...events,
+  clock((events.at(-1)?.at ?? 0) + 360),
+];
 const statuses = (v: RunView): RowStatus[] => v.rows.map((row) => row.status);
 /** Segment id and status per row in view order (AC-150): checks which room has which status. */
 const pairs = (v: RunView): [number | null, RowStatus][] =>
@@ -155,24 +160,28 @@ describe("abort keeps the running room open (AC-76, F-9)", () => {
   });
 
   it("AC-76: returning and docking with open rooms keeps the running room open", () => {
-    const v = view([
-      ...threeRooms,
-      room(T + 10, "Kitchen"),
-      vac(T + 100, "returning"),
-      vac(T + 160, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...threeRooms,
+        room(T + 10, "Kitchen"),
+        vac(T + 100, "returning"),
+        vac(T + 160, "docked"),
+      ]),
+    );
 
     expect([v.phase, statuses(v)]).toEqual(["aborted", ["open", "open", "open"]]);
   });
 
   it("AC-76: returning and docking with another room still open aborts the second room too", () => {
-    const v = view([
-      ...threeRooms,
-      room(T + 10, "Kitchen"),
-      room(T + 400, "Hallway"),
-      vac(T + 500, "returning"),
-      vac(T + 560, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...threeRooms,
+        room(T + 10, "Kitchen"),
+        room(T + 400, "Hallway"),
+        vac(T + 500, "returning"),
+        vac(T + 560, "docked"),
+      ]),
+    );
 
     expect([v.phase, pairs(v)]).toEqual([
       "aborted",
@@ -185,24 +194,28 @@ describe("abort keeps the running room open (AC-76, F-9)", () => {
   });
 
   it("AC-76: returning and docking without further open rooms completes and finishes the room", () => {
-    const v = view([
-      ...begin(),
-      room(T + 10, "Kitchen"),
-      room(T + 400, "Hallway"),
-      vac(T + 800, "returning"),
-      vac(T + 860, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...begin(),
+        room(T + 10, "Kitchen"),
+        room(T + 400, "Hallway"),
+        vac(T + 800, "returning"),
+        vac(T + 860, "docked"),
+      ]),
+    );
 
     expect([v.phase, statuses(v)]).toEqual(["completed", ["done", "done"]]);
   });
 
   it("AC-76: paused followed by docked aborts and keeps the room open", () => {
-    const v = view([
-      ...begin({ segments: [22] }),
-      room(T + 10, "Kitchen"),
-      vac(T + 100, "paused"),
-      vac(T + 200, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...begin({ segments: [22] }),
+        room(T + 10, "Kitchen"),
+        vac(T + 100, "paused"),
+        vac(T + 200, "docked"),
+      ]),
+    );
 
     expect([v.phase, statuses(v)]).toEqual(["aborted", ["open"]]);
   });
@@ -219,29 +232,33 @@ describe("abort keeps the running room open (AC-76, F-9)", () => {
   });
 
   it("AC-76: an error that ends the run without returning aborts and keeps the room open", () => {
-    const v = view([
-      ...begin({ segments: [22] }),
-      room(T + 10, "Kitchen"),
-      vac(T + 100, "error"),
-      err(T + 100, "wheels_suspended"),
-      vac(T + 160, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...begin({ segments: [22] }),
+        room(T + 10, "Kitchen"),
+        vac(T + 100, "error"),
+        err(T + 100, "wheels_suspended"),
+        vac(T + 160, "docked"),
+      ]),
+    );
 
     expect([v.phase, statuses(v)]).toEqual(["aborted", ["open"]]);
   });
 
   it("AC-76: an error that is resumed and ends regularly still completes", () => {
-    const v = view([
-      ...begin(),
-      room(T + 10, "Kitchen"),
-      room(T + 400, "Hallway"),
-      vac(T + 500, "error"),
-      err(T + 500, "wheels_suspended"),
-      vac(T + 501, "paused"),
-      vac(T + 600, "cleaning"),
-      vac(T + 900, "returning"),
-      vac(T + 960, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...begin(),
+        room(T + 10, "Kitchen"),
+        room(T + 400, "Hallway"),
+        vac(T + 500, "error"),
+        err(T + 500, "wheels_suspended"),
+        vac(T + 501, "paused"),
+        vac(T + 600, "cleaning"),
+        vac(T + 900, "returning"),
+        vac(T + 960, "docked"),
+      ]),
+    );
 
     expect([v.phase, statuses(v)]).toEqual(["completed", ["done", "done"]]);
   });
@@ -308,14 +325,16 @@ describe("error text visibility (AC-120, F-9)", () => {
   });
 
   it("AC-120: shows no error text after a completed run that continued past the error", () => {
-    const v = view([
-      ...errored,
-      vac(T + 101, "paused"),
-      vac(T + 200, "cleaning"),
-      room(T + 400, "Hallway"),
-      vac(T + 800, "returning"),
-      vac(T + 860, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...errored,
+        vac(T + 101, "paused"),
+        vac(T + 200, "cleaning"),
+        room(T + 400, "Hallway"),
+        vac(T + 800, "returning"),
+        vac(T + 860, "docked"),
+      ]),
+    );
 
     expect([v.phase, v.error]).toEqual(["completed", null]);
   });
@@ -522,26 +541,30 @@ describe("unavailable and unknown vacuum states (AC-142, F-9)", () => {
   });
 
   it("AC-142: returning, unavailable, docked completes the run like returning, docked", () => {
-    const v = view([
-      ...begin(),
-      room(T + 10, "Kitchen"),
-      room(T + 400, "Hallway"),
-      vac(T + 800, "returning"),
-      vac(T + 820, "unavailable"),
-      vac(T + 860, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...begin(),
+        room(T + 10, "Kitchen"),
+        room(T + 400, "Hallway"),
+        vac(T + 800, "returning"),
+        vac(T + 820, "unavailable"),
+        vac(T + 860, "docked"),
+      ]),
+    );
 
     expect([v.phase, statuses(v)]).toEqual(["completed", ["done", "done"]]);
   });
 
   it("AC-142: returning, unknown, docked with open rooms aborts", () => {
-    const v = view([
-      ...begin(),
-      room(T + 10, "Kitchen"),
-      vac(T + 100, "returning"),
-      vac(T + 120, "unknown"),
-      vac(T + 160, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...begin(),
+        room(T + 10, "Kitchen"),
+        vac(T + 100, "returning"),
+        vac(T + 120, "unknown"),
+        vac(T + 160, "docked"),
+      ]),
+    );
 
     expect([v.phase, statuses(v)]).toEqual(["aborted", ["open", "open"]]);
   });
@@ -718,13 +741,15 @@ describe("reducer properties, extended (AC-67, F-9)", () => {
     });
 
     it("AC-71: replay of a dock in the first planned room completes the run after returning", () => {
-      const v = view([
-        ...dockedIn("Kitchen"),
-        ...start(),
-        room(T + 300, "Hallway"),
-        vac(T + 600, "returning"),
-        vac(T + 700, "docked"),
-      ]);
+      const v = view(
+        afterWindow([
+          ...dockedIn("Kitchen"),
+          ...start(),
+          room(T + 300, "Hallway"),
+          vac(T + 600, "returning"),
+          vac(T + 700, "docked"),
+        ]),
+      );
 
       expect([v.phase, statuses(v)]).toEqual(["completed", ["done", "done"]]);
     });

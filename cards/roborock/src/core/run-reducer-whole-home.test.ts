@@ -165,6 +165,7 @@ describe("RunView.whole_home (AC-173, AC-176)", () => {
       room(T + 40, "D"),
       vac(T + 60, "returning"),
       vac(T + 70, "docked"),
+      { type: "clock", at: T + 70 + 360 },
     ]);
 
     expect([v.phase, v.whole_home]).toEqual(["completed", true]);
@@ -276,6 +277,7 @@ describe("order and count of a whole home plan (AC-174, AC-150)", () => {
       room(T + 40, "A"),
       vac(T + 60, "returning"),
       vac(T + 70, "docked"),
+      { type: "clock", at: T + 70 + 360 },
     ]);
 
     expect(names(v)).toEqual(["A", "B", "C", "D"]);

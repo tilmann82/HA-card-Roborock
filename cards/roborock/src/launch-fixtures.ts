@@ -30,8 +30,11 @@ export const HISTORY_DONE: History = {
   error: [["none", W]],
 };
 
-/** Server time at which the tests look at the card after the old run: 70 s after it ended. */
-export const AFTER_RUN = T + 400;
+/**
+ * Server time at which the tests look at the card after the old run: the run docked at T + 330, the
+ * resume window (360 s, ADR 0010) expired at T + 690, so the result has been shown for 70 s.
+ */
+export const AFTER_RUN = T + 330 + 360 + 70;
 
 /** The rooms of the selected map and a job of Kitchen (22) and Hallway (19) written at `at`. */
 export const LAUNCH_ROOMS = MAPS[0]?.rooms ?? [];

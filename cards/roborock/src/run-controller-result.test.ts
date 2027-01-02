@@ -204,7 +204,8 @@ describe("RunController: result of a finished run after reloading (AC-155, AC-71
   });
 
   it("AC-155: the rebuilt result is the same as the view of a card that followed the run live", async () => {
-    const live = await start({ now: T + 340 });
+    // The resume window (360 s after `docked` at T + 330, ADR 0010) has expired in both cases.
+    const live = await start({ now: T + 330 + 360 + 10 });
     const reloaded = await start({ now: NEXT_DAY });
 
     expect(reloaded.controller.view).toEqual(live.controller.view);
@@ -484,6 +485,7 @@ describe("RunController: no plan, no result of a replayed run (AC-155, AC-81)", 
       }),
       src,
     );
+    await vi.advanceTimersByTimeAsync(400_000); // the resume window (360 s, ADR 0010) expires
 
     expect(controller.view.phase).toBe("ended");
   });
@@ -499,6 +501,7 @@ describe("RunController: no plan, no result of a replayed run (AC-155, AC-81)", 
     vi.setSystemTime((T + 340) * 1000);
     const docked = withLive(hass, { vacuum: ["docked", T + 330], status: ["charging", T + 331] });
     controller.sync(docked, src);
+    await vi.advanceTimersByTimeAsync(400_000); // the resume window (360 s, ADR 0010) expires
 
     controller.sync(withLive(docked, { status: ["idle", T + 339] }), src);
 

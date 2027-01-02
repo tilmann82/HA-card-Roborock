@@ -173,10 +173,17 @@ describe("job area: waiting state (AC-147, AC-85)", () => {
 });
 
 describe("job area: result pills (AC-153, AC-71, AC-76)", () => {
+  /** The resume window (360 s after `docked`, ADR 0010) expires: the result appears. */
+  async function expireWindow(ctx: Ctx): Promise<void> {
+    await vi.advanceTimersByTimeAsync(360_000);
+    await flush(ctx.card);
+  }
+
   async function endWithoutPlan(finalState: string, via: "returning" | "direct") {
     const ctx = await mountRun({ live: { ...LIVE_RUNNING, helper: ["", T - 2] } });
     if (via === "returning") await pushLive(ctx, { vacuum: ["returning", T + 300] }, T + 300);
     await pushLive(ctx, { vacuum: [finalState, T + 330] }, T + 330);
+    if (finalState === "docked") await expireWindow(ctx);
     return ctx;
   }
 
@@ -193,6 +200,7 @@ describe("job area: result pills (AC-153, AC-71, AC-76)", () => {
     });
     await pushLive(setup, { vacuum: ["returning", T + 300] }, T + 300);
     await pushLive(setup, { vacuum: ["docked", T + 330] }, T + 330);
+    await expireWindow(setup);
 
     expect(pills(setup.root)).toEqual(["Run ended"]);
   });
@@ -225,6 +233,7 @@ describe("job area: result pills (AC-153, AC-71, AC-76)", () => {
     const done = await mountRun();
     await pushLive(done, { vacuum: ["returning", T + 300] }, T + 300);
     await pushLive(done, { vacuum: ["docked", T + 330] }, T + 330);
+    await expireWindow(done);
 
     const symbolOf = (root: ParentNode): string | undefined =>
       inRegion(root, ".job-pill svg")[0]?.innerHTML;
@@ -241,6 +250,7 @@ describe("job area: result pills (AC-153, AC-71, AC-76)", () => {
     const ctx = await mountRun();
     await pushLive(ctx, { vacuum: ["returning", T + 300] }, T + 300);
     await pushLive(ctx, { vacuum: ["docked", T + 330] }, T + 330);
+    await expireWindow(ctx);
 
     expect(pills(ctx.root)).toEqual(["Abgeschlossen"]);
   });

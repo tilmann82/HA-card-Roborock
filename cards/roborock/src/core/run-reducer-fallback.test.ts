@@ -44,6 +44,11 @@ const withPlan: RunEvent[] = [vac(T - 100, "docked"), plan([22, 19]), vac(T, "cl
 const play = (events: readonly RunEvent[], from: RunState = createRunState()): RunState =>
   events.reduce((state, event) => reduce(state, event), from);
 const view = (events: readonly RunEvent[]): RunView => selectRunView(play(events));
+/** A docked run ends 360 s after its first `docked` (ADR 0010, AC-322): lets the resume window expire. */
+const afterWindow = (events: readonly RunEvent[]): RunEvent[] => [
+  ...events,
+  { type: "clock", at: (events.at(-1)?.at ?? 0) + 360 },
+];
 
 describe("a run without plan shows no room rows (AC-77, AC-80)", () => {
   it("AC-77: rooms reported without a plan do not appear as rows", () => {
@@ -133,29 +138,33 @@ describe("a run without plan shows no room rows (AC-77, AC-80)", () => {
 
 describe("the end of a run without plan (AC-153)", () => {
   it("AC-153: returning then docked ends the run as `ended`, not as `completed`", () => {
-    const v = view([
-      ...noPlan,
-      room(T + 10, "Kitchen"),
-      vac(T + 40, "returning"),
-      vac(T + 43, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...noPlan,
+        room(T + 10, "Kitchen"),
+        vac(T + 40, "returning"),
+        vac(T + 43, "docked"),
+      ]),
+    );
 
     expect(v.phase).toBe("ended");
   });
 
   it("AC-153: the 43 s scenario without any room report also ends as `ended` with the unknown-plan hint", () => {
-    const v = view([...noPlan, vac(T + 40, "returning"), vac(T + 43, "docked")]);
+    const v = view(afterWindow([...noPlan, vac(T + 40, "returning"), vac(T + 43, "docked")]));
 
     expect([v.phase, v.notice, v.rows]).toEqual(["ended", "plan_unknown", []]);
   });
 
   it("AC-153: the ended run has no active room and no row marked done", () => {
-    const v = view([
-      ...noPlan,
-      room(T + 10, "Kitchen"),
-      vac(T + 40, "returning"),
-      vac(T + 43, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...noPlan,
+        room(T + 10, "Kitchen"),
+        vac(T + 40, "returning"),
+        vac(T + 43, "docked"),
+      ]),
+    );
 
     expect([v.current, v.rows, v.done_count]).toEqual([null, [], 0]);
   });
@@ -168,43 +177,49 @@ describe("the end of a run without plan (AC-153)", () => {
     ["returning then idle", [vac(T + 20, "returning"), vac(T + 30, "idle")]],
     ["error then docked", [vac(T + 20, "error"), vac(T + 30, "docked")]],
   ])("AC-153: %s ends the run as `aborted`", (_name, ending) => {
-    const v = view([...noPlan, room(T + 10, "Kitchen"), ...ending]);
+    const v = view(afterWindow([...noPlan, room(T + 10, "Kitchen"), ...ending]));
 
     expect(v.phase).toBe("aborted");
   });
 
   it("AC-153: paused, returning, then docked is a regular end and gives `ended`", () => {
-    const v = view([
-      ...noPlan,
-      room(T + 10, "Kitchen"),
-      vac(T + 20, "paused"),
-      vac(T + 25, "cleaning"),
-      vac(T + 40, "returning"),
-      vac(T + 43, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...noPlan,
+        room(T + 10, "Kitchen"),
+        vac(T + 20, "paused"),
+        vac(T + 25, "cleaning"),
+        vac(T + 40, "returning"),
+        vac(T + 43, "docked"),
+      ]),
+    );
 
     expect(v.phase).toBe("ended");
   });
 
   it("AC-153: a run with a plan that completes regularly is still `completed`", () => {
-    const v = view([
-      ...withPlan,
-      room(T + 10, "Kitchen"),
-      room(T + 30, "Hallway"),
-      vac(T + 60, "returning"),
-      vac(T + 63, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...withPlan,
+        room(T + 10, "Kitchen"),
+        room(T + 30, "Hallway"),
+        vac(T + 60, "returning"),
+        vac(T + 63, "docked"),
+      ]),
+    );
 
     expect(v.phase).toBe("completed");
   });
 
   it("AC-153: a run with a plan and an open room that ends over returning stays `aborted`", () => {
-    const v = view([
-      ...withPlan,
-      room(T + 10, "Kitchen"),
-      vac(T + 60, "returning"),
-      vac(T + 63, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...withPlan,
+        room(T + 10, "Kitchen"),
+        vac(T + 60, "returning"),
+        vac(T + 63, "docked"),
+      ]),
+    );
 
     expect(v.phase).toBe("aborted");
   });
@@ -215,8 +230,9 @@ describe("the end of a run without plan (AC-153)", () => {
       room(T + 10, "Kitchen"),
       vac(T + 40, "returning"),
       vac(T + 43, "docked"),
-      room(T + 50, null),
-      room(T + 60, "Hallway"),
+      { type: "clock", at: T + 43 + 360 },
+      room(T + 500, null),
+      room(T + 510, "Hallway"),
     ]);
 
     expect([v.phase, v.rows, v.current]).toEqual(["ended", [], null]);
@@ -241,7 +257,7 @@ describe("the start of the run in the view (AC-159, ADR V-3)", () => {
   });
 
   it("AC-159: an ended run keeps its run start", () => {
-    const v = view([...noPlan, vac(T + 40, "returning"), vac(T + 43, "docked")]);
+    const v = view(afterWindow([...noPlan, vac(T + 40, "returning"), vac(T + 43, "docked")]));
 
     expect(v.started_at).toBe(T);
   });

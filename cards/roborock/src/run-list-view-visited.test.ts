@@ -161,6 +161,8 @@ describe("job list: end of a run with a briefly reported room (AC-71, AC-76)", (
 
     await pushLive(ctx, { vacuum: ["returning", T + 300] }, T + 300);
     await pushLive(ctx, { vacuum: ["docked", T + 330] }, T + 330);
+    await vi.advanceTimersByTimeAsync(360_000); // the resume window (360 s, ADR 0010) expires
+    await flush(ctx.card);
 
     expect(regionText(ctx.root)).toMatch(/Abgeschlossen/);
     expect(itemNames(ctx.root)).toEqual([
@@ -187,6 +189,8 @@ describe("job list: end of a run with a briefly reported room (AC-71, AC-76)", (
 
     await pushLive(ctx, { vacuum: ["returning", T + 300] }, T + 300);
     await pushLive(ctx, { vacuum: ["docked", T + 330] }, T + 330);
+    await vi.advanceTimersByTimeAsync(360_000); // the resume window (360 s, ADR 0010) expires
+    await flush(ctx.card);
 
     expect(regionText(ctx.root)).toMatch(/Abgebrochen/);
     expect(itemNames(ctx.root)).toEqual([

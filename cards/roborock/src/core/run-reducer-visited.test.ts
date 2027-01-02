@@ -80,7 +80,12 @@ const noPlan: RunEvent[] = [
   vac(T, "cleaning"),
   status(T + 1, "segment_cleaning"),
 ];
-const finish = (at: number): RunEvent[] => [vac(at, "returning"), vac(at + 60, "docked")];
+/** Regular way home; the run ends when the resume window (360 s after `docked`, ADR 0010) expires. */
+const finish = (at: number): RunEvent[] => [
+  vac(at, "returning"),
+  vac(at + 60, "docked"),
+  clock(at + 60 + 360),
+];
 
 const play = (events: readonly RunEvent[], from: RunState = createRunState()): RunState =>
   events.reduce((state, event) => reduce(state, event), from);
@@ -381,6 +386,7 @@ describe("run end (AC-71, AC-76)", () => {
       room(T + 10, "Kitchen"),
       room(T + 300, "Hallway"),
       vac(T + 700, "docked"),
+      clock(T + 700 + 360),
     ]);
 
     expect([v.phase, statuses(v)]).toEqual(["aborted", ["open", "done"]]);

@@ -10,12 +10,24 @@
  *   `RunState` is plain serializable data (structuredClone-able).
  * - `unavailable` and `unknown` vacuum states are skipped: the last known state counts as predecessor
  *   (AC-142). They never end a run and change nothing.
- * - Run start: only vacuum `docked`/`idle` -> `cleaning`. Every abort (`idle`, `docked` without a
- *   preceding `returning`, `docked` with other open rooms) keeps the running room open (phase
- *   `aborted`); only `returning` -> `docked` without further open rooms completes the run and closes
- *   the running room as done (AC-76). `paused` ends with `returning`.
+ * - Run start: only vacuum `docked`/`idle` -> `cleaning`. `idle` on an active run ends it at once
+ *   (AC-338). `docked` does not end it: it suspends the run (ADR 0010 AF-2, AC-322, AC-324). During the
+ *   suspension rows, plan and start time stay as they are, room values only update the room sensor
+ *   (AC-330), `idle`, `returning`, `paused` and `error` change nothing about the window (AC-338), and a
+ *   further `docked` does not restart it. `cleaning` within `RESUME_WINDOW_SECONDS` (360 s from the
+ *   first `docked`, limit inclusive) resumes the same run, no new run start (AC-321, AC-326, AC-335).
+ *   The window ends the run at the deadline (`nextDeadline`; rated before the next event: a vacuum event
+ *   strictly after it, any other event from it on). Rating: only `returning` -> `docked` (as first
+ *   `docked`) without further open rooms completes the run and closes the running room as done (AC-76,
+ *   AC-325); every other end (`docked` without `returning`, other open rooms, `idle`) keeps the running
+ *   room open (phase `aborted`). `paused` ends with `returning`. The prior grace period rests during
+ *   the suspension (AC-339).
  *   Whole home runs (AC-177 to AC-179, ADR W-4) end depending on the case: `completed` (all rooms
  *   reported), `ended` ("run ended"; rooms never reported are marked `unreported`) or `aborted`.
+ * - New start in the suspension (ADR 0010 E-5, AF-7, AC-341): an own `launch` ends the suspended run at
+ *   once; a `plan` event does so when its job is new: `job.started_at >= since - 30` and
+ *   `job.started_at > run start + 30` (else it is a repeat of the old job or a late plan, AC-141). The
+ *   next `cleaning` then begins a new run.
  * - Prior value (AC-146, AC-164, AC-165): the room value at the run start is only a prior value. It
  *   counts as a real report when the sensor changes (the new value counts, the prior never) or when
  *   the grace period `PRIOR_GRACE_SECONDS` (85 s of vacuum state `cleaning` since the run start;
@@ -132,10 +144,19 @@ export const START_GRACE_SECONDS = 90;
 /** Upper limit in seconds from the trigger until the expected run start expires (Y-1, AC-226). */
 export const START_MAX_SECONDS = 600;
 
-/** Next point in time at which `reduce` needs a `clock` event, or null (V-2). */
+/** Seconds from the first `docked` of a suspension until the run ends (AF-2, AC-322, AC-335). */
+export const RESUME_WINDOW_SECONDS = 360;
+
+/** Next point in time at which `reduce` needs a `clock` event, or null (V-2): earliest of three deadlines. */
 export function nextDeadline(state: RunState): number | null {
   const { launch, run } = machineOf(state);
-  return launch ? launchDeadline(launch) : priorDeadline(run);
+  const deadlines = [
+    launch ? launchDeadline(launch) : null,
+    priorDeadline(run),
+    resumeDeadline(run),
+  ];
+  const pending = deadlines.filter((deadline): deadline is number => deadline !== null);
+  return pending.length > 0 ? Math.min(...pending) : null;
 }
 
 type StartSign = "washing_the_mop" | "emptying_the_bin";
@@ -184,6 +205,9 @@ type PlanInput = { job: Job | null; map_flag: number | null; rooms: readonly Roo
 
 type RoomReport = { at: number; room: string | null };
 
+/** Docked run waiting for a resume: `since` = first `docked`, `returned` = it followed `returning`. */
+type Suspension = { since: number; returned: boolean };
+
 type Run = {
   /** Time of the run start and of the run start before it; used to check a late plan. */
   started: number;
@@ -191,6 +215,8 @@ type Run = {
   /** Room changes seen without plan, replayed when a late plan is adopted. */
   log: readonly RoomReport[];
   paused: boolean;
+  /** Set from the first `docked` until the resume or the end of the window (AF-2); null otherwise. */
+  suspended: Suspension | null;
   ended: "completed" | "ended" | "aborted" | null;
   /** Planned rows; null in the fallback. */
   plan: readonly PlanRow[] | null;
@@ -312,8 +338,25 @@ function finish(run: Run, returned: boolean): Run {
     plan: plan ? plan.map(closed) : null,
     reported: null,
     error: null,
+    suspended: null,
     ended,
   };
+}
+
+/** Ends a suspended run with the rating of its first `docked`; other machines stay as they are. */
+function endSuspension(machine: Machine): Machine {
+  const { run } = machine;
+  if (!isActive(run) || !run.suspended) return machine;
+  return withRun(machine, finish(run, run.suspended.returned));
+}
+
+/** A helper job written in the suspension that is neither a repeat of the old job nor a late plan (AF-7). */
+function startsNewRun(run: Run | null, job: Job | null): boolean {
+  if (!isActive(run) || !run.suspended || !job) return false;
+  return (
+    job.started_at >= run.suspended.since - MAX_PLAN_LEAD_SECONDS &&
+    job.started_at > run.started + MAX_PLAN_LEAD_SECONDS
+  );
 }
 
 const hasOtherOpenRoom = (run: Run): boolean =>
@@ -327,6 +370,7 @@ function startRun(machine: Machine, at: number): Machine {
     before_start: machine.last_start,
     log: [],
     paused: false,
+    suspended: null,
     ended: null,
     plan,
     whole_home: isWholeHome(machine.helper, plan),
@@ -341,8 +385,9 @@ function startRun(machine: Machine, at: number): Machine {
   return { ...machine, last_start: at, run, launch: null };
 }
 
-/** Own start call: covers the old result and shows `starting`; an active run stays as it is. */
-function onLaunch(machine: Machine, event: Extract<RunEvent, { type: "launch" }>): Machine {
+/** Own start call: ends a suspended run (E-5), covers the old result and shows `starting`; a running run stays. */
+function onLaunch(covered: Machine, event: Extract<RunEvent, { type: "launch" }>): Machine {
+  const machine = endSuspension(covered);
   if (isActive(machine.run)) return machine;
   const plan = event.job ? openRows(event.job, event.rooms) : null;
   // A sign that already changed before the call returned counts, one that was there before does not.
@@ -381,15 +426,27 @@ function priorDeadline(run: Run | null): number | null {
   return run.cleaning_since + PRIOR_GRACE_SECONDS - run.cleaning_spent;
 }
 
-/** Rates the prior value at the end of its period before any later event (AC-164, AC-148). */
-function settle(covered: Machine, at: number, status: boolean): Machine {
-  // A status report exactly at the deadline still counts as a sign of life (A-2: order, not time).
-  const expired = (launch: Launch): boolean => {
-    const deadline = launchDeadline(launch);
-    return status ? at > deadline : at >= deadline;
-  };
+/** End of the resume window of a suspended run, or null (AF-2 point 5). */
+function resumeDeadline(run: Run | null): number | null {
+  return isActive(run) && run.suspended ? run.suspended.since + RESUME_WINDOW_SECONDS : null;
+}
+
+/**
+ * Lets deadlines that passed before the event take effect (AC-164, AC-148, AC-322). The limit itself
+ * is inclusive for what may still arrive: a status report exactly at the start deadline still counts
+ * as a sign of life (A-2: order, not time), `cleaning` exactly at the window end still resumes.
+ */
+function settle(covered: Machine, event: RunEvent): Machine {
+  const { at } = event;
+  const expired = (deadline: number, inclusiveType: RunEvent["type"]): boolean =>
+    event.type === inclusiveType ? at > deadline : at >= deadline;
+  const uncovered =
+    covered.launch && expired(launchDeadline(covered.launch), "status")
+      ? { ...covered, launch: null }
+      : covered;
+  const windowEnd = resumeDeadline(uncovered.run);
   const machine =
-    covered.launch && expired(covered.launch) ? { ...covered, launch: null } : covered;
+    windowEnd !== null && expired(windowEnd, "vacuum") ? endSuspension(uncovered) : uncovered;
   const { run } = machine;
   const deadline = priorDeadline(run);
   if (!isActive(run) || deadline === null || at < deadline) return machine;
@@ -412,23 +469,42 @@ function trackCleaning(run: Run, at: number, state: VacuumState): Run {
 /** The error text lives only in the vacuum states `error` and `paused`. */
 const keepsError = (state: VacuumState): boolean => state === "error" || state === "paused";
 
+/** A vacuum state that neither suspends nor ends the run: time, error text and pause follow it. */
+function followVacuum(run: Run, at: number, state: VacuumState, previous: VacuumState | null): Run {
+  const error = state === previous || keepsError(state) ? run.error : null;
+  const paused =
+    state === "paused" || (state !== "cleaning" && state !== "returning" && run.paused);
+  return { ...trackCleaning(run, at, state), error, paused };
+}
+
+/** First `docked` of an active run: the run waits for a resume (AF-2 point 2). */
+function suspend(run: Run, at: number, previous: VacuumState | null): Run {
+  return {
+    ...trackCleaning(run, at, "docked"),
+    error: null,
+    paused: false,
+    suspended: { since: at, returned: previous === "returning" },
+  };
+}
+
 function onVacuum(machine: Machine, at: number, state: VacuumState): Machine {
   if (state === "unavailable" || state === "unknown") return machine;
   const previous = machine.vacuum;
   const next: Machine = { ...machine, vacuum: state };
+  const { run } = next;
+  if (isActive(run) && run.suspended) {
+    // Within the window only `cleaning` matters; a further `docked` or `idle` changes nothing (AC-338).
+    if (state === "docked" || state === "idle") return next;
+    const followed = followVacuum(run, at, state, previous);
+    return withRun(next, state === "cleaning" ? { ...followed, suspended: null } : followed);
+  }
   if (state === "cleaning" && (previous === "docked" || previous === "idle")) {
     return startRun(next, at);
   }
-  const { run } = next;
   if (!isActive(run)) return next;
-  if (state === "docked" || state === "idle") {
-    const returned = state === "docked" && previous === "returning";
-    return withRun(next, finish(run, returned));
-  }
-  const error = state === previous || keepsError(state) ? run.error : null;
-  const paused =
-    state === "paused" || (state !== "cleaning" && state !== "returning" && run.paused);
-  return withRun(next, { ...trackCleaning(run, at, state), error, paused });
+  if (state === "docked") return withRun(next, suspend(run, at, previous));
+  if (state === "idle") return withRun(next, finish(run, false));
+  return withRun(next, followVacuum(run, at, state, previous));
 }
 
 /** A room value from the sensor: the prior value and "no room" are no reports (AC-146). */
@@ -436,7 +512,7 @@ function onRoom(machine: Machine, at: number, room: string | null): Machine {
   const name = normalizeRoom(room);
   const tracked: Machine = { ...machine, room_now: name };
   const { run } = tracked;
-  if (!isActive(run)) return tracked;
+  if (!isActive(run) || run.suspended) return tracked; // rooms rest at the station (AC-330)
   if (!run.real && name === null) return tracked;
   if (run.prior_open && name === run.prior) return tracked;
   return report(withRun(tracked, { ...run, prior_open: false }), at, name);
@@ -512,7 +588,7 @@ export function createRunState(): RunState {
 }
 
 export function reduce(state: RunState, event: RunEvent): RunState {
-  const machine = settle(machineOf(state), event.at, event.type === "status");
+  const machine = settle(machineOf(state), event);
   switch (event.type) {
     case "vacuum":
       return onVacuum(machine, event.at, event.state);
@@ -528,7 +604,7 @@ export function reduce(state: RunState, event: RunEvent): RunState {
       return machine; // settle above already rated an expired prior value
     case "plan":
       return adoptLatePlan({
-        ...machine,
+        ...(startsNewRun(machine.run, event.job) ? endSuspension(machine) : machine),
         helper: { job: event.job, map_flag: event.map_flag, rooms: event.rooms },
       });
   }

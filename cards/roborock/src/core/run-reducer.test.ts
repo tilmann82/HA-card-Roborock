@@ -56,6 +56,11 @@ const play = (events: readonly RunEvent[], from: RunState = createRunState()): R
   events.reduce((state, event) => reduce(state, event), from);
 const view = (events: readonly RunEvent[]): RunView => selectRunView(play(events));
 const statuses = (v: RunView): RowStatus[] => v.rows.map((row) => row.status);
+/** A docked run ends 360 s after its first `docked` (ADR 0010, AC-322): lets the resume window expire. */
+const afterWindow = (events: readonly RunEvent[]): RunEvent[] => [
+  ...events,
+  { type: "clock", at: (events.at(-1)?.at ?? 0) + 360 },
+];
 
 describe("run start and plan assignment (F-3, AC-78, AC-79)", () => {
   it("AC-68: lists planned rooms in room list order with open status", () => {
@@ -259,20 +264,22 @@ describe("run end, pause and error (AC-71, AC-76, F-3, F-7)", () => {
   const midRun = [...begin(), room(T + 10, "Kitchen"), room(T + 400, "Hallway")];
 
   it("AC-71: completes the run when the robot returns and docks with all rooms done", () => {
-    const v = view([...midRun, vac(T + 800, "returning"), vac(T + 860, "docked")]);
+    const v = view(afterWindow([...midRun, vac(T + 800, "returning"), vac(T + 860, "docked")]));
 
     expect([v.phase, statuses(v)]).toEqual(["completed", ["done", "done"]]);
   });
 
   it("AC-71: keeps the completed run visible while the dock works", () => {
-    const v = view([
-      ...midRun,
-      vac(T + 800, "returning"),
-      vac(T + 860, "docked"),
-      status(T + 861, "emptying_the_bin"),
-      status(T + 900, "washing_the_mop"),
-      status(T + 1200, "charging"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...midRun,
+        vac(T + 800, "returning"),
+        vac(T + 860, "docked"),
+        status(T + 861, "emptying_the_bin"),
+        status(T + 900, "washing_the_mop"),
+        status(T + 1200, "charging"),
+      ]),
+    );
 
     expect([v.phase, statuses(v)]).toEqual(["completed", ["done", "done"]]);
   });
@@ -296,12 +303,14 @@ describe("run end, pause and error (AC-71, AC-76, F-3, F-7)", () => {
   });
 
   it("AC-76: a return to the dock with open rooms aborts and keeps the last active room open", () => {
-    const v = view([
-      ...begin(),
-      room(T + 10, "Kitchen"),
-      vac(T + 100, "returning"),
-      vac(T + 160, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...begin(),
+        room(T + 10, "Kitchen"),
+        vac(T + 100, "returning"),
+        vac(T + 160, "docked"),
+      ]),
+    );
 
     expect([v.phase, statuses(v)]).toEqual(["aborted", ["open", "open"]]);
   });
@@ -430,12 +439,14 @@ describe("fallback without a plan (AC-77, F-8)", () => {
   });
 
   it("AC-77: the unknown-plan notice stays after the run ended", () => {
-    const v = view([
-      ...noPlan,
-      room(T + 10, "Kitchen"),
-      vac(T + 100, "returning"),
-      vac(T + 160, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...noPlan,
+        room(T + 10, "Kitchen"),
+        vac(T + 100, "returning"),
+        vac(T + 160, "docked"),
+      ]),
+    );
 
     expect([v.phase, v.notice]).toEqual(["ended", "plan_unknown"]);
   });
@@ -510,7 +521,7 @@ describe("replays of recorded runs (structure of 2026-12-22)", () => {
       vac(T + 1300, "docked"),
       status(T + 1301, "washing_the_mop"),
     ];
-    const v = view(events);
+    const v = view(afterWindow(events));
 
     expect([v.phase, statuses(v), v.notice, v.error]).toEqual([
       "completed",
@@ -536,7 +547,7 @@ describe("replays of recorded runs (structure of 2026-12-22)", () => {
       vac(T + 1200, "returning"),
       vac(T + 1260, "docked"),
     ];
-    const v = view(events);
+    const v = view(afterWindow(events));
 
     expect([v.phase, statuses(v), v.passing]).toEqual(["completed", ["done", "done"], null]);
   });

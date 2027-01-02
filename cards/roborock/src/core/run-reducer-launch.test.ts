@@ -61,7 +61,10 @@ const view = (events: readonly RunEvent[], from?: RunState): RunView =>
   selectRunView(play(events, from));
 const names = (v: RunView): string[] => v.rows.map((row) => row.name);
 
-/** A finished run with plan Kitchen + Hallway, both done (result), robot docked at T + 70. */
+/**
+ * A finished run with plan Kitchen + Hallway, both done (result): robot docked at T + 70, the resume
+ * window (360 s, ADR 0010 AC-322) expired at T + 430.
+ */
 const completedRun: RunEvent[] = [
   vac(T - 100, "docked"),
   plan(T - 5, [22, 19]),
@@ -70,16 +73,19 @@ const completedRun: RunEvent[] = [
   room(T + 30, "Hallway"),
   vac(T + 60, "returning"),
   vac(T + 70, "docked"),
+  clock(T + 70 + 360),
 ];
-/** A finished run without plan (fallback result), robot docked. */
+/** A finished run without plan (fallback result), robot docked, resume window expired. */
 const endedWithoutPlan: RunEvent[] = [
   vac(T - 100, "docked"),
   vac(T, "cleaning"),
   room(T + 10, "Kitchen"),
   vac(T + 60, "returning"),
   vac(T + 70, "docked"),
+  clock(T + 70 + 360),
 ];
-const L = T + 200;
+/** Own start after the result has appeared (the resume window of the run before is over). */
+const L = T + 500;
 
 describe("the start grace period is a named constant (AC-166)", () => {
   it("AC-166: START_GRACE_SECONDS is 90", () => {

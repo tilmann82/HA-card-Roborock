@@ -62,7 +62,17 @@ const wholeHome = (): RunEvent[] => [
 ];
 
 /** Regular end: the robot drives home and docks. */
-const dockRegularly = (at: number): RunEvent[] => [vac(at, "returning"), vac(at + 10, "docked")];
+/** Regular end; the run ends when the resume window (360 s after `docked`, ADR 0010) expires. */
+const dockRegularly = (at: number): RunEvent[] => [
+  vac(at, "returning"),
+  vac(at + 10, "docked"),
+  { type: "clock", at: at + 10 + 360 },
+];
+/** A docked run ends 360 s after its first `docked` (ADR 0010, AC-322): lets the resume window expire. */
+const afterWindow = (events: readonly RunEvent[]): RunEvent[] => [
+  ...events,
+  { type: "clock", at: (events.at(-1)?.at ?? 0) + 360 },
+];
 
 describe("whole home run with every room reported (AC-177, AC-76)", () => {
   it("AC-76: ends as completed when all rooms were reported", () => {
@@ -189,9 +199,9 @@ describe("whole home run with a never reported room, regular end (AC-177)", () =
 
     const after = view([
       ...events,
-      room(T + 100, "D"),
-      vac(T + 110, "unavailable"),
-      { type: "clock", at: T + 500 },
+      room(T + 500, "D"),
+      vac(T + 510, "unavailable"),
+      { type: "clock", at: T + 900 },
     ]);
 
     expect(after).toEqual(before);
@@ -200,28 +210,32 @@ describe("whole home run with a never reported room, regular end (AC-177)", () =
 
 describe("whole home run with a never reported room, other regular ways home (AC-177, AC-142)", () => {
   it("AC-142: returning, unavailable, then docked ends as 'ended' with the never reported room 'unreported'", () => {
-    const v = view([
-      ...wholeHome(),
-      room(T + 10, "A"),
-      room(T + 20, "B"),
-      room(T + 30, "C"),
-      vac(T + 40, "returning"),
-      vac(T + 50, "unavailable"),
-      vac(T + 60, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...wholeHome(),
+        room(T + 10, "A"),
+        room(T + 20, "B"),
+        room(T + 30, "C"),
+        vac(T + 40, "returning"),
+        vac(T + 50, "unavailable"),
+        vac(T + 60, "docked"),
+      ]),
+    );
 
     expect([v.phase, rowsOf(v)]).toEqual(["ended", ["A:done", "B:done", "C:done", "D:unreported"]]);
   });
 
   it("AC-177: paused, then returning, then docked ends as 'ended'", () => {
-    const v = view([
-      ...wholeHome(),
-      room(T + 10, "A"),
-      room(T + 20, "B"),
-      vac(T + 30, "paused"),
-      vac(T + 40, "returning"),
-      vac(T + 50, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...wholeHome(),
+        room(T + 10, "A"),
+        room(T + 20, "B"),
+        vac(T + 30, "paused"),
+        vac(T + 40, "returning"),
+        vac(T + 50, "docked"),
+      ]),
+    );
 
     expect([v.phase, rowsOf(v)]).toEqual([
       "ended",
@@ -230,12 +244,14 @@ describe("whole home run with a never reported room, other regular ways home (AC
   });
 
   it("AC-177: 'return to dock' in the middle of the run ends as 'ended'", () => {
-    const v = view([
-      ...wholeHome(),
-      room(T + 10, "A"),
-      vac(T + 20, "returning"),
-      vac(T + 30, "docked"),
-    ]);
+    const v = view(
+      afterWindow([
+        ...wholeHome(),
+        room(T + 10, "A"),
+        vac(T + 20, "returning"),
+        vac(T + 30, "docked"),
+      ]),
+    );
 
     expect([v.phase, rowsOf(v)]).toEqual([
       "ended",
@@ -253,13 +269,13 @@ describe("whole home run that ends differently (AC-178)", () => {
   ];
 
   it.each(ends)("AC-178: %s is 'aborted'", (_name, end) => {
-    const v = view([...wholeHome(), room(T + 10, "A"), room(T + 20, "B"), ...end]);
+    const v = view(afterWindow([...wholeHome(), room(T + 10, "A"), room(T + 20, "B"), ...end]));
 
     expect(v.phase).toBe("aborted");
   });
 
   it.each(ends)("AC-178: %s leaves the left room done and the running room open", (_name, end) => {
-    const v = view([...wholeHome(), room(T + 10, "A"), room(T + 20, "B"), ...end]);
+    const v = view(afterWindow([...wholeHome(), room(T + 10, "A"), room(T + 20, "B"), ...end]));
 
     expect(rowsOf(v)).toEqual(["A:done", "B:open", "C:open", "D:open"]);
   });

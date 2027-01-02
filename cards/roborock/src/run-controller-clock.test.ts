@@ -151,8 +151,9 @@ describe("RunController: one timer for the prior grace period (AC-164)", () => {
   });
 
   it("AC-164: no timer is pending when no run is active", async () => {
+    // The resume window (360 s after `docked`, ADR 0010) has expired when the card loads.
     await start({
-      now: T + 10,
+      now: T + 5 + 360 + 10,
       live: { ...LIVE_WAIT, vacuum: ["docked", T + 5] },
       history: {
         ...HISTORY_WAIT,
@@ -259,6 +260,7 @@ describe("RunController: the timer follows every event (AC-165)", () => {
     await pass(20);
     controller.sync(withLive(hass, { vacuum: ["docked", T + 50] }), src);
     await flush();
+    await pass(360);
 
     expect([vi.getTimerCount(), controller.view.phase]).toEqual([0, "aborted"]);
   });

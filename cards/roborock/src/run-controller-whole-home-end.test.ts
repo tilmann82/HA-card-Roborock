@@ -46,6 +46,8 @@ async function flush(): Promise<void> {
 
 const DAY = 86_400;
 const NEXT_DAY = T + DAY;
+/** The run docked at T + 330; the resume window (360 s, ADR 0010) has expired 10 s ago. */
+const AFTER_WINDOW = T + 330 + 360 + 10;
 const WHOLE_HOME_JOB = jobText({ segments: [22, 19, 16, 17, 18], whole_home: true });
 
 const liveOf = (vacuum: Live["vacuum"]): Live => ({
@@ -110,13 +112,13 @@ const rowsOf = (controller: RunController): string[] =>
 
 describe("RunController: whole home run ended with rooms never reported (AC-177, AC-179, AC-155)", () => {
   it("AC-177: shows the phase 'ended' after the regular end", async () => {
-    const { controller } = await start(T + 340, LIVE_ENDED, HISTORY_ENDED);
+    const { controller } = await start(AFTER_WINDOW, LIVE_ENDED, HISTORY_ENDED);
 
     expect([controller.view.phase, controller.view.whole_home]).toEqual(["ended", true]);
   });
 
   it("AC-179: lists the visited rooms first, then the rooms never reported, each in room list order", async () => {
-    const { controller } = await start(T + 340, LIVE_ENDED, HISTORY_ENDED);
+    const { controller } = await start(AFTER_WINDOW, LIVE_ENDED, HISTORY_ENDED);
 
     expect(rowsOf(controller)).toEqual([
       "Kitchen:done",
@@ -128,7 +130,7 @@ describe("RunController: whole home run ended with rooms never reported (AC-177,
   });
 
   it("AC-155: the next day after reloading the result is the same", async () => {
-    const live = await start(T + 340, LIVE_ENDED, HISTORY_ENDED);
+    const live = await start(AFTER_WINDOW, LIVE_ENDED, HISTORY_ENDED);
     const reloaded = await start(NEXT_DAY, LIVE_ENDED, HISTORY_ENDED);
 
     expect(reloaded.controller.view).toEqual(live.controller.view);

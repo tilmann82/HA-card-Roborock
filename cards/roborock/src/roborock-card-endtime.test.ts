@@ -121,11 +121,18 @@ async function pushEnd(ctx: Ctx, state: string | null, at: number): Promise<void
   await flush(ctx.card);
 }
 
-/** Run with plan that ended regularly (completed) at T + 330. */
+/** The resume window (360 s after `docked`, ADR 0010) expires: the result appears at T + 690. */
+async function expireWindow(ctx: Ctx): Promise<void> {
+  await vi.advanceTimersByTimeAsync(360_000);
+  await flush(ctx.card);
+}
+
+/** Run with plan that docked regularly at T + 330 and is completed once the resume window expired. */
 async function mountCompleted(options: RunOptions = {}) {
   const ctx = await mountRun(options);
   await pushLive(ctx, { vacuum: ["returning", T + 300] }, T + 300);
   await pushLive(ctx, { vacuum: ["docked", T + 330] }, T + 330);
+  await expireWindow(ctx);
   return ctx;
 }
 
@@ -161,6 +168,7 @@ describe("end time line: shown with the result (AC-158)", () => {
     const ctx = await mountRun({ endState: VALID, live: { ...LIVE_RUNNING, helper: ["", T - 2] } });
     await pushLive(ctx, { vacuum: ["returning", T + 300] }, T + 300);
     await pushLive(ctx, { vacuum: ["docked", T + 330] }, T + 330);
+    await expireWindow(ctx);
 
     expect(regionText(ctx.root)).toContain("Beendet am 15.01. um 08:05");
   });
@@ -185,7 +193,7 @@ describe("end time line: shown with the result (AC-158)", () => {
   it("AC-158: the result pill and the end time stay visible when a state change follows (AC-154)", async () => {
     const ctx = await mountCompleted({ endState: VALID });
 
-    await pushLive(ctx, { status: ["idle", T + 400] }, T + 400);
+    await pushLive(ctx, { status: ["idle", T + 800] }, T + 800);
 
     expect(regionText(ctx.root)).toMatch(/Abgeschlossen.*Beendet am 15\.01\. um 08:05/);
   });
@@ -221,7 +229,7 @@ describe("end time line: plausibility (AC-159)", () => {
   it("AC-159: shows the end time as soon as the sensor reports a value after the run start", async () => {
     const ctx = await mountCompleted({ endState: BEFORE_START });
 
-    await pushEnd(ctx, VALID, T + 340);
+    await pushEnd(ctx, VALID, T + 800);
 
     expect(regionText(ctx.root)).toContain("Beendet am 15.01. um 08:05");
   });

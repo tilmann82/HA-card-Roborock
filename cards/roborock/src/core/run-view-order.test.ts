@@ -88,6 +88,7 @@ describe("rows are sorted running, open, done (AC-150)", () => {
       ...visit("Bathroom", "Kitchen", "Hallway"),
       vac(T + 100, "returning"),
       vac(T + 103, "docked"),
+      { type: "clock", at: T + 103 + 360 },
     ]);
 
     expect([v.phase, names(v)]).toEqual(["completed", ["Kitchen", "Hallway", "Bathroom"]]);
